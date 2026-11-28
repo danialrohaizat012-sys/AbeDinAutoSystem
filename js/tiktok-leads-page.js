@@ -46,7 +46,8 @@ function showView(v) {
 }
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
-  tab = b.dataset.tab; page = 0; setTitle(); showView('list'); load();
+  tab = b.dataset.tab; page = 0;
+  if (tab !== 'new' && tab !== 'all' && sort === 'new') { sort = 'contact'; $('sort').value = sort; } else if (tab === 'new' && sort === 'contact') { sort = 'new'; $('sort').value = sort; } setTitle(); showView('list'); load();
 });
 $('queues').addEventListener('click', (e) => {
   const b = e.target.closest('[data-queue]'); if (!b) return;
@@ -260,6 +261,7 @@ async function load() {
     }
     if (tab !== 'all') q = q.eq('status', tab);
     if (sort === 'az' || sort === 'za') q = q.order('name', { ascending: sort === 'az' });
+    if (sort === 'contact') q = q.order('last_contact_at', { ascending: false, nullsFirst: false });
     q = q.order('created_at', { ascending: sort === 'old' }).order('id');
     const { data, error } = await q.range(page * PAGE, page * PAGE + PAGE - 1);
     if (seq !== loadSeq) return;
