@@ -451,6 +451,7 @@ client.rpc('get_sewa_models').then(({ data, error }) => {
   binaPilihan();
   pick.hidden = false; pick.required = true; modelIn.hidden = true; modelIn.placeholder = 'Taip model yang dikehendaki';
   kumpIn.readOnly = true; kumpIn.placeholder = 'Diisi automatik';
+  const params=new URLSearchParams(location.search); const idx=MODELS.findIndex(m=>m.model===params.get('model')&&m.kumpulan===params.get('kumpulan')); if(idx>=0){pick.value=String(idx);pick.dispatchEvent(new Event('change'));}
 });
 const isAgen = () => $('#is_agen').checked;
 function binaPilihan() {
