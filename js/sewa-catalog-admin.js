@@ -1,0 +1,25 @@
+export async function mountCatalog(host,client){
+ const el=(tag,txt)=>{const x=document.createElement(tag);if(txt!=null)x.textContent=txt;return x};
+ const msg=el('p','Memuatkan…');host.replaceChildren(msg);
+ const {data:models,error}=await client.rpc('get_sewa_models');
+ const {data:meta,error:err}=await client.from('sewa_catalog').select('*');
+ if(error||err){msg.textContent=(error||err).message;return}
+ msg.textContent='Urus gambar dan paparan setiap model. Harga di menu Stok Kereta.';
+ for(const m of models||[]){
+ const old=(meta||[]).find(x=>x.model===m.model&&x.kumpulan===m.kumpulan)||{};
+ let images=Array.isArray(old.images)?old.images.filter(x=>typeof x==='string'):[];
+ const card=el('section');card.className='card';const title=el('h3',m.model+' · '+m.kumpulan);
+ const label=el('label',' Paparkan di website');const visible=el('input');visible.type='checkbox';visible.checked=old.visible!==false;label.prepend(visible);
+ const desc=el('textarea');desc.value=old.description||'';desc.placeholder='Penerangan kereta';desc.maxLength=1000;
+ const gallery=el('div'),status=el('p');status.setAttribute('role','status');
+ const file=el('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';
+ const save=el('button','Simpan tetapan');save.className='btn pri';
+ const upload=el('button','Upload gambar');upload.className='btn';
+ const persist=async()=>{const {error}=await client.from('sewa_catalog').upsert({model:m.model,kumpulan:m.kumpulan,visible:visible.checked,description:desc.value,images},{onConflict:'model,kumpulan'});if(error)throw error};
+ const run=async(fn)=>{save.disabled=upload.disabled=true;gallery.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();status.textContent='Disimpan.'}catch(e){status.textContent=e.message||String(e)}finally{save.disabled=upload.disabled=false;draw()}};
+ function draw(){gallery.replaceChildren();images.forEach((path,i)=>{const row=el('div');const img=el('img');img.src=client.storage.from('sewa-catalog-images').getPublicUrl(path).data.publicUrl;img.style.cssText='width:110px;height:80px;object-fit:cover;border-radius:8px';const main=el('button',i===0?'Gambar utama':'Jadikan utama');main.disabled=i===0;main.className='btn sm';main.onclick=()=>run(async()=>{const prev=images.slice();images.splice(i,1);images.unshift(path);try{await persist()}catch(e){images=prev;throw e}});const del=el('button','Buang');del.className='btn sm';del.onclick=()=>run(async()=>{const prev=images.slice();images.splice(i,1);try{await persist()}catch(e){images=prev;throw e}});row.append(img,main,del);gallery.append(row)})}
+ save.onclick=()=>run(persist);
+ upload.onclick=()=>run(async()=>{const f=file.files[0];if(!f||!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>5242880)throw Error('Pilih JPEG, PNG atau WebP maksimum 5 MB.');if(images.length>=10)throw Error('Maksimum 10 gambar.');const path=crypto.randomUUID()+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[f.type]);const {error}=await client.storage.from('sewa-catalog-images').upload(path,f,{contentType:f.type});if(error)throw error;images.push(path);try{await persist()}catch(e){images.pop();await client.storage.from('sewa-catalog-images').remove([path]);throw e}file.value=''});
+ card.append(title,label,desc,gallery,file,upload,save,status);host.append(card);draw();
+ }
+}
