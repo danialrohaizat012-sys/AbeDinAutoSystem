@@ -1,11 +1,18 @@
 // Resize in the browser before uploading; no original photo is sent to Storage.
-const MAX_IMAGES=10, MAX_INPUT=5*1024*1024, TARGET=500*1024;
+const MAX_IMAGES=10, MAX_INPUT=30*1024*1024, TARGET=500*1024;
+function validateRentalImage(file){
+ if(!file||!file.size)throw Error('Fail gambar kosong.');
+ if(file.size>MAX_INPUT)throw Error(file.name+' melebihi 30 MB.');
+ const known=/^image\/(jpeg|jpg|png|webp|heic|heif|heic-sequence|heif-sequence)$/i.test(file.type);
+ const byName=(!file.type||file.type==='application/octet-stream')&&/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name||'');
+ if(!known&&!byName)throw Error(file.name+' bukan format gambar yang disokong.');
+}
 async function compressRentalImage(file){
- if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>MAX_INPUT)throw Error('Pilih JPG, PNG atau WebP maksimum 5 MB setiap gambar.');
+ validateRentalImage(file);
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();
-  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Gambar tidak dapat dibaca.'));img.src=url});
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Tidak dapat membaca '+file.name+'. Jika HEIC tidak disokong pelayar, pilih gambar JPEG atau eksport gambar sebagai JPEG.'));img.src=url});
   if(!img.naturalWidth||!img.naturalHeight)throw Error('Saiz gambar tidak sah.');
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   if(!ctx)throw Error('Pelayar tidak menyokong pemprosesan gambar.');
@@ -18,7 +25,6 @@ async function compressRentalImage(file){
     let blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
     if(!blob||blob.type!=='image/webp')blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
     if(blob&&['image/jpeg','image/webp'].includes(blob.type)&&blob.size<=TARGET){
-     if(file.size<blob.size&&Math.max(img.naturalWidth,img.naturalHeight)<=1600)return file;
      return blob;
     }
    }
@@ -47,7 +53,7 @@ export async function mountCatalog(host,client){
  const fields={};for(const [key,label] of [['title','Tajuk banner'],['subtitle','Penerangan banner'],['promo','Teks promosi']]){const input=el('input');input.value=cfg[key]||'';input.maxLength=300;fields[key]=input;settings.append(el('label',label),input)}
  for(const [key,label] of [['promo_start','Mula promosi (waktu Malaysia)'],['promo_end','Tamat promosi (waktu Malaysia)']]){const input=el('input');input.type='datetime-local';input.value=cfg[key]||'';fields[key]=input;settings.append(el('label',label),input)}
  let banner=typeof cfg.banner==='string'?cfg.banner:'';const preview=el('img');preview.style.cssText='max-width:100%;max-height:180px;object-fit:cover';const showBanner=()=>{preview.hidden=!banner;if(banner)preview.src=client.storage.from('sewa-catalog-images').getPublicUrl(banner).data.publicUrl};showBanner();
- const bannerFile=el('input');bannerFile.type='file';bannerFile.accept='image/jpeg,image/png,image/webp';const removeBanner=el('button','Buang banner');removeBanner.type='button';removeBanner.className='btn';removeBanner.onclick=()=>{banner='';bannerFile.value='';showBanner()};settings.append(el('label','Gambar banner (simpan untuk upload)'),preview,bannerFile,removeBanner);
+ const bannerFile=el('input');bannerFile.type='file';bannerFile.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';const removeBanner=el('button','Buang banner');removeBanner.type='button';removeBanner.className='btn';removeBanner.onclick=()=>{banner='';bannerFile.value='';showBanner()};settings.append(el('label','Gambar banner (simpan untuk upload)'),preview,bannerFile,removeBanner);
  const enabled=el('input');enabled.type='checkbox';enabled.checked=cfg.promo_enabled===true;const lab=el('label',' Aktifkan promosi');lab.prepend(enabled);
  const btn=el('button','Simpan banner & promosi');btn.type='button';btn.className='btn pri';const info=el('p');info.setAttribute('role','status');btn.onclick=async()=>{btn.disabled=true;try{if(fields.promo_start.value&&fields.promo_end.value&&fields.promo_start.value>=fields.promo_end.value)throw Error('Tarikh tamat mesti selepas tarikh mula.');const f=bannerFile.files[0];if(f){const path=await uploadRentalImage(client,f);banner=path;bannerFile.value='';showBanner();if(activeTab!=='banner')preview.hidden=true}const value=JSON.stringify({...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()])),promo_enabled:enabled.checked,banner});const {error}=await client.from('sewa_settings').upsert({key:'website_catalog',value},{onConflict:'key'});if(error)throw error;info.textContent='Disimpan.'}catch(e){info.textContent=e.message}finally{btn.disabled=false}};settings.append(lab,btn,info);host.append(settings);
  const nav=el('div');nav.className='rental-admin-nav';host.insertBefore(nav,settings);
@@ -67,7 +73,7 @@ export async function mountCatalog(host,client){
  const label=el('label',' Paparkan di website');const visible=el('input');visible.type='checkbox';visible.checked=old.visible!==false;label.prepend(visible);
  const desc=el('textarea');desc.value=old.description||'';desc.placeholder='Penerangan kereta';desc.maxLength=1000;
  const gallery=el('div'),status=el('p');gallery.className='rental-gallery';status.setAttribute('role','status');
- const file=el('input');file.type='file';file.multiple=true;file.accept='image/jpeg,image/png,image/webp';const count=el('p');count.style.cssText='font-size:12px;margin:4px 0';const guidance=el('p','Pilih beberapa gambar sekaligus. Auto resize 1600px, maksimum 500 KB selepas mampatan.');guidance.style.cssText='font-size:12px;margin:4px 0';
+ const file=el('input');file.type='file';file.multiple=true;file.accept='image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';const count=el('p');count.style.cssText='font-size:12px;margin:4px 0';const guidance=el('p','Pilih beberapa gambar sekaligus (maksimum 30 MB setiap fail asal). Auto resize 1600px, maksimum 500 KB selepas mampatan.');guidance.style.cssText='font-size:12px;margin:4px 0';
  const save=el('button','Simpan tetapan');save.className='btn pri';
  const upload=el('button','Upload gambar pilihan');upload.className='btn';
  const persist=async()=>{const {error}=await client.from('sewa_catalog').upsert({model:m.model,kumpulan:m.kumpulan,visible:visible.checked,description:desc.value,images},{onConflict:'model,kumpulan'});if(error)throw error};
@@ -78,11 +84,11 @@ export async function mountCatalog(host,client){
   const files=Array.from(file.files||[]);
   if(!files.length)throw Error('Pilih sekurang-kurangnya satu gambar.');
   if(images.length+files.length>MAX_IMAGES)throw Error('Maksimum '+MAX_IMAGES+' gambar setiap model. Baki '+Math.max(0,MAX_IMAGES-images.length)+'.');
-  for(const f of files)if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>MAX_INPUT)throw Error('Setiap gambar mesti JPG, PNG atau WebP maksimum 5 MB.');
+  for(const f of files)validateRentalImage(f);
   const previous=images.slice(),added=[];
   try{
    for(let i=0;i<files.length;i++){
-    status.textContent='Memproses gambar '+(i+1)+' / '+files.length+'…';
+    status.textContent='Memproses gambar '+(i+1)+' / '+files.length+' — '+files[i].name+'…';
     added.push(await uploadRentalImage(client,files[i]));
    }
    images=previous.concat(added);await persist();file.value='';
