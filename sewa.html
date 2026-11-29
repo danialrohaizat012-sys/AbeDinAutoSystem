@@ -215,6 +215,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
  .anggar .tot b{font-size:21px}
 }
 .selected-car{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f8f9fc}.selected-car div{min-width:0;overflow-wrap:anywhere}.selected-car small,.selected-car strong{display:block}.selected-car small{font-size:11px;color:var(--muted)}.selected-car strong{font-size:14px;color:var(--navy)}.selected-car a{flex:none;color:var(--navy);font-size:12px;font-weight:700;padding:10px 0}.kal-grid{grid-template-columns:repeat(7,minmax(0,1fr))}.kal-grid button{aspect-ratio:auto;height:clamp(36px,7vw,52px);min-width:0}.selected-car[hidden],#model-fields[hidden],#model-harga[hidden]{display:none!important}
+.price-preview{margin-top:12px;padding:12px;border:1px solid #e6d6ad;border-radius:12px;background:#fffbf2;min-width:0}.price-preview h3{margin:0 0 6px;font-size:13px;letter-spacing:.035em;color:var(--navy)}.price-preview p{margin:0}.price-preview .preview-dates{font-size:12px;color:var(--muted);margin-bottom:7px;overflow-wrap:anywhere}.preview-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px dashed #e6d6ad}.preview-line b{text-align:right;color:var(--ink);overflow-wrap:anywhere}.preview-total{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--navy);color:#fff;border-radius:9px;margin-top:9px;padding:10px 12px}.preview-total span{font-size:12px;font-weight:600}.preview-total strong{color:#f6d677;font-size:clamp(19px,4vw,25px);text-align:right;overflow-wrap:anywhere}.price-preview .preview-note{margin-top:8px;font-size:11px;line-height:1.4}.price-preview [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -244,6 +245,18 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
         <div class="kal-grid" id="kal-grid"></div>
         <div class="kal-leg"><span><i class="k-ok"></i>Available</span><span><i class="k-sep"></i>Separa hari</span><span><i class="k-full"></i>Penuh</span><span><i class="k-pick"></i>Pilihan anda</span></div>
         <p class="hint" style="margin:6px 0 0">Tekan tarikh untuk pilih <b>tarikh ambil</b>, kemudian tekan sekali lagi untuk <b>tarikh pulang</b>.</p>
+      </div>
+      <div id="price-preview" class="price-preview" aria-live="polite">
+        <h3>Anggaran Harga Sewaan</h3>
+        <p id="preview-empty" class="hint">Pilih tarikh ambil dan pulang untuk lihat anggaran harga.</p>
+        <div id="preview-values" hidden>
+          <p id="preview-dates" class="preview-dates"></p>
+          <div class="preview-line"><span>Tempoh sewaan</span><b id="preview-duration"></b></div>
+          <div class="preview-line"><span>Jumlah sewa</span><b id="preview-rent"></b></div>
+          <div class="preview-line"><span>Deposit keselamatan</span><b id="preview-deposit"></b></div>
+          <div class="preview-total"><span>Jumlah sewa + deposit</span><strong id="preview-total"></strong></div>
+          <p class="hint preview-note">Anggaran berdasarkan tarikh dan masa pilihan. Caj tambahan seperti penghantaran atau pemandu, jika ada, akan dimaklumkan kemudian.</p>
+        </div>
       </div>
     </section>
 
@@ -620,14 +633,29 @@ function kiraBayaran(m, a, b) {
   const jumlahSewa = Math.round((sewa + tambahan) * 100) / 100;
   return { hari, baki, hJam, sewa, label, tambahan, jumlahSewa, deposit, total: Math.round((jumlahSewa + deposit) * 100) / 100 };
 }
+function paparPreviewHarga(k,a,b) {
+  const empty=$('#preview-empty'),values=$('#preview-values');
+  values.hidden=!k;empty.hidden=!!k;
+  if(!k){
+    empty.textContent=isAgen()?'Harga sewaan untuk agen akan dimaklumkan oleh Abe Din Car Rental.':!a||!b?'Pilih tarikh ambil dan pulang untuk lihat anggaran harga.':b<=a?'Tarikh dan masa pulang mesti selepas waktu ambil.':'Harga belum tersedia untuk model ini.';
+    return;
+  }
+  const fmt=d=>d.toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})+' '+d.toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'});
+  $('#preview-dates').textContent=fmt(a)+' → '+fmt(b);
+  $('#preview-duration').textContent=$('#tempoh').textContent.replace('Tempoh sewaan: ','');
+  $('#preview-rent').textContent=rmF(k.jumlahSewa);
+  $('#preview-deposit').textContent=rmF(k.deposit);
+  $('#preview-total').textContent=rmF(k.total);
+}
 function tempoh() {
   const a = dt($('#ambil_tarikh').value, $('#ambil_masa').value), b = dt($('#pulang_tarikh').value, $('#pulang_masa').value);
   if ($('#ambil_tarikh').value) $('#pulang_tarikh').min = $('#ambil_tarikh').value;
-  if (!a || !b || b <= a) { $('#tempoh').textContent = ''; $('#anggar').hidden = true; BAYARAN = null; return; }
+  if (!a || !b || b <= a) { $('#tempoh').textContent = ''; $('#anggar').hidden = true; BAYARAN = null; $('#pb-dep').textContent = 'Baki dibayar semasa ambil kenderaan'; $('#pb-penuh').textContent = 'Sewa + deposit sekali gus'; amaunBayar(); paparPreviewHarga(null,a,b); return; }
   const h = Math.round((b - a) / 36e5), d = Math.floor(h / 24), r = h % 24;
   $('#tempoh').textContent = `Tempoh sewaan: ${d ? d + ' hari ' : ''}${r ? r + ' jam' : ''}`.trim();
   const m = selectedModel(), an = $('#anggar'), k = isAgen() ? null : kiraBayaran(m, a, b);
   BAYARAN = k;
+  paparPreviewHarga(k,a,b);
   $('#pb-dep').textContent = k && k.deposit ? `Deposit ${rmF(k.deposit)} sekarang, baki ${rmF(k.jumlahSewa)} semasa ambil kenderaan` : 'Baki dibayar semasa ambil kenderaan';
   $('#pb-penuh').textContent = k ? `${rmF(k.total)} sekali gus (sewa + deposit)` : 'Sewa + deposit sekali gus';
   amaunBayar();
