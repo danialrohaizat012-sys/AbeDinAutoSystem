@@ -1,0 +1,3 @@
+create or replace function public.get_sewa_website_settings() returns jsonb language sql stable security definer set search_path='' as $$ select coalesce((select value::jsonb from public.sewa_settings where key='website_catalog'), '{}'::jsonb) $$;
+revoke all on function public.get_sewa_website_settings() from public;
+grant execute on function public.get_sewa_website_settings() to anon,authenticated;
