@@ -214,6 +214,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
  .dlg .foot .btn{width:100%}
  .anggar .tot b{font-size:21px}
 }
+.selected-car{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f8f9fc}.selected-car div{min-width:0;overflow-wrap:anywhere}.selected-car small,.selected-car strong{display:block}.selected-car small{font-size:11px;color:var(--muted)}.selected-car strong{font-size:14px;color:var(--navy)}.selected-car a{flex:none;color:var(--navy);font-size:12px;font-weight:700;padding:10px 0}.kal-grid{grid-template-columns:repeat(7,minmax(0,1fr))}.kal-grid button{aspect-ratio:auto;height:clamp(36px,7vw,52px);min-width:0}.selected-car[hidden],#model-fields[hidden],#model-harga[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -227,7 +228,27 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
 
   <form id="f" novalidate autocomplete="on">
     <section class="card">
-      <h2><span class="n">1</span>Maklumat Peribadi</h2>
+      <h2><span class="n">1</span>Tarikh Sewaan</h2>
+      <p class="lead">Pilih tarikh ambil dan pulang.</p>
+      <div id="selected-car" class="selected-car" hidden><div><small>Kenderaan pilihan anda</small><strong id="selected-car-name"></strong></div><a href="/rental/">Tukar kereta</a></div>
+      <p id="model-notice" class="hint" role="status" hidden></p>
+      <div class="grid" id="model-fields">
+        <div class="field"><label for="model-pick">1. Model <span class="req">*</span></label>
+          <select id="model-pick" hidden><option value="">— Pilih kereta —</option></select>
+          <input id="model" name="model" placeholder="cth: Perodua Bezza / Toyota Vellfire" maxlength="120" required style="margin-top:8px">
+          <div class="hint" id="model-harga" hidden></div><div class="msg">Sila pilih model kereta.</div></div>
+        <div class="field"><label for="kumpulan">2. Kumpulan <span class="opt">(jika ada)</span></label><input id="kumpulan" name="kumpulan" list="senarai-kumpulan" placeholder="cth: Sedan / MPV / SUV" maxlength="80"></div>
+      </div>
+          <div id="kal-box" class="kal-box" hidden>
+        <div class="kal-top"><button type="button" class="kal-nav" data-kal="-1" aria-label="Bulan sebelum">‹</button><b id="kal-bulan"></b><button type="button" class="kal-nav" data-kal="1" aria-label="Bulan berikut">›</button></div>
+        <div class="kal-grid" id="kal-grid"></div>
+        <div class="kal-leg"><span><i class="k-ok"></i>Available</span><span><i class="k-sep"></i>Separa hari</span><span><i class="k-full"></i>Penuh</span><span><i class="k-pick"></i>Pilihan anda</span></div>
+        <p class="hint" style="margin:6px 0 0">Tekan tarikh untuk pilih <b>tarikh ambil</b>, kemudian tekan sekali lagi untuk <b>tarikh pulang</b>.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2><span class="n">2</span>Maklumat Peribadi</h2>
       <p class="lead">Medan bertanda <span class="req">*</span> wajib diisi.</p>
       <div class="grid">
         <div class="field"><label for="tarikh">Tarikh</label><input id="tarikh" readonly></div>
@@ -249,24 +270,6 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
         <div class="field"><label for="negara">9. Negara <span class="req">*</span></label><input id="negara" name="negara" autocomplete="country-name" value="Malaysia" maxlength="80" required><div class="msg">Sila masukkan negara.</div></div>
         <div class="field"><label for="no_lesen">10. No Lesen Memandu <span class="req lesen-req">*</span></label><input id="no_lesen" name="no_lesen" placeholder="No lesen memandu" maxlength="40"><div class="msg">Wajib untuk Pandu Sendiri.</div></div>
         <div class="field"><label for="lesen_luput">11. Tarikh Luput Lesen <span class="req lesen-req">*</span></label><input id="lesen_luput" name="lesen_luput" type="date"><div class="msg">Lesen mesti sah sehingga tarikh pulang.</div></div>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2><span class="n">2</span>Maklumat Kenderaan</h2>
-      <p class="lead">Kereta yang ingin disewa.</p>
-      <div class="grid">
-        <div class="field"><label for="model-pick">1. Model <span class="req">*</span></label>
-          <select id="model-pick" hidden><option value="">— Pilih kereta —</option></select>
-          <input id="model" name="model" placeholder="cth: Perodua Bezza / Toyota Vellfire" maxlength="120" required style="margin-top:8px">
-          <div class="hint" id="model-harga"></div><div class="msg">Sila pilih model kereta.</div></div>
-        <div class="field"><label for="kumpulan">2. Kumpulan <span class="opt">(jika ada)</span></label><input id="kumpulan" name="kumpulan" list="senarai-kumpulan" placeholder="cth: Sedan / MPV / SUV" maxlength="80"></div>
-      </div>
-          <div id="kal-box" class="kal-box" hidden>
-        <div class="kal-top"><button type="button" class="kal-nav" data-kal="-1" aria-label="Bulan sebelum">‹</button><b id="kal-bulan"></b><button type="button" class="kal-nav" data-kal="1" aria-label="Bulan berikut">›</button></div>
-        <div class="kal-grid" id="kal-grid"></div>
-        <div class="kal-leg"><span><i class="k-ok"></i>Available</span><span><i class="k-sep"></i>Separa hari</span><span><i class="k-full"></i>Penuh</span><span><i class="k-pick"></i>Pilihan anda</span></div>
-        <p class="hint" style="margin:6px 0 0">Tekan tarikh untuk pilih <b>tarikh ambil</b>, kemudian tekan sekali lagi untuk <b>tarikh pulang</b>.</p>
       </div>
     </section>
 
@@ -444,14 +447,31 @@ dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 // ---------- Model dari stok kereta (dashboard) ----------
 let MODELS = [];
 const pick = $('#model-pick'), modelIn = $('#model'), kumpIn = $('#kumpulan');
+const selectedModel = () => /^\d+$/.test(pick.value) ? MODELS[Number(pick.value)] : undefined;
 const rmF = n => 'RM' + Number(n).toLocaleString('ms-MY', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 client.rpc('get_sewa_models').then(({ data, error }) => {
   MODELS = !error && Array.isArray(data) ? data : [];
-  if (!MODELS.length) return;                       // tiada stok: kekal medan taip biasa
+  const params = new URLSearchParams(location.search);
+  const requested = params.has('model');
+  const notice = $('#model-notice');
+  if (!MODELS.length) {
+    if (requested) { notice.textContent = 'Model tidak dapat disahkan. Sila muat semula atau kembali ke katalog.'; notice.hidden = false; }
+    return;
+  }
   binaPilihan();
   pick.hidden = false; pick.required = true; modelIn.hidden = true; modelIn.placeholder = 'Taip model yang dikehendaki';
   kumpIn.readOnly = true; kumpIn.placeholder = 'Diisi automatik';
-  const params=new URLSearchParams(location.search); const idx=MODELS.findIndex(m=>m.model===params.get('model')&&m.kumpulan===params.get('kumpulan')); if(idx>=0){pick.value=String(idx);pick.dispatchEvent(new Event('change'));}
+  const idx = MODELS.findIndex(m => m.model === params.get('model') && String(m.kumpulan || '') === String(params.get('kumpulan') || ''));
+  if (requested && idx >= 0) {
+    pick.value = String(idx);
+    pick.dispatchEvent(new Event('change'));
+    $('#selected-car-name').textContent = MODELS[idx].model;
+    $('#selected-car').hidden = false;
+    $('#model-fields').hidden = true;
+  } else if (requested) {
+    notice.textContent = 'Model pilihan tidak tersedia. Sila pilih model lain atau kembali ke katalog.';
+    notice.hidden = false;
+  }
 });
 const isAgen = () => $('#is_agen').checked;
 function binaPilihan() {
@@ -461,7 +481,7 @@ function binaPilihan() {
   pick.value = sel;
 }
 function paparHarga() {
-  const m = MODELS[+pick.value], pk = m && Array.isArray(m.pakej) ? m.pakej : [];
+  const m = selectedModel(), pk = m && Array.isArray(m.pakej) ? m.pakej : [];
   $('#model-harga').innerHTML = isAgen() ? '' : pk.length ? 'Harga sehari: ' + pk.map((x, i) => `<b>${x.hari} hari${i === pk.length - 1 && pk.length > 1 ? '+' : ''} ${rmF(x.harga)}</b>`).join(' · ') : (m && Number(m.harga_hari) > 0 ? `Harga sewa: <b>${rmF(m.harga_hari)} sehari</b>` : '');
 }
 $('#is_agen').addEventListener('change', () => {
@@ -470,7 +490,7 @@ $('#is_agen').addEventListener('change', () => {
   paparHarga(); tempoh();
 });
 pick.addEventListener('change', () => {
-  const v = pick.value, m = MODELS[+v];
+  const v = pick.value, m = selectedModel();
   if (v === 'lain') { modelIn.hidden = false; modelIn.value = ''; kumpIn.readOnly = false; kumpIn.value = ''; kumpIn.placeholder = 'cth: Sedan / MPV / SUV'; modelIn.focus(); }
   else if (m) { modelIn.hidden = true; modelIn.value = m.model; kumpIn.value = m.kumpulan === 'Lain-lain' ? '' : m.kumpulan; kumpIn.readOnly = true; }
   else { modelIn.hidden = true; modelIn.value = ''; kumpIn.value = ''; }
@@ -501,13 +521,13 @@ function keadaanHari(row, d) {
   return n && penuh >= n ? 'penuh' : ada ? 'sep' : 'ok';
 }
 async function lukisKal() {
-  const m = MODELS[+pick.value], box = $('#kal-box');
+  const m = selectedModel(), box = $('#kal-box');
   if (!m) { box.hidden = true; return; }
   box.hidden = false;
   const y = kalBulan.getFullYear(), mo = kalBulan.getMonth(), nd = new Date(y, mo + 1, 0).getDate();
   $('#kal-bulan').textContent = kalBulan.toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' });
   const rows = await ambilKal(ymd(new Date(y, mo, 1)), ymd(new Date(y, mo, nd)));
-  if (MODELS[+pick.value] !== m) return;
+  if (selectedModel() !== m) return;
   const row = rows.find(r => r.model === m.model);
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const at = $('#ambil_tarikh').value, pt = $('#pulang_tarikh').value;
@@ -535,7 +555,7 @@ $('#kal-box').addEventListener('click', e => {
 });
 let semakId = 0;
 async function semakAda() {
-  const m = MODELS[+pick.value], el = $('#avail');
+  const m = selectedModel(), el = $('#avail');
   const a = dt($('#ambil_tarikh').value, $('#ambil_masa').value), b = dt($('#pulang_tarikh').value, $('#pulang_masa').value);
   AVAIL = null;
   if (!m || !a || !b || b <= a) { el.hidden = true; return; }
@@ -606,15 +626,13 @@ function tempoh() {
   if (!a || !b || b <= a) { $('#tempoh').textContent = ''; $('#anggar').hidden = true; BAYARAN = null; return; }
   const h = Math.round((b - a) / 36e5), d = Math.floor(h / 24), r = h % 24;
   $('#tempoh').textContent = `Tempoh sewaan: ${d ? d + ' hari ' : ''}${r ? r + ' jam' : ''}`.trim();
-  const m = MODELS[+pick.value], an = $('#anggar'), k = isAgen() ? null : kiraBayaran(m, a, b);
+  const m = selectedModel(), an = $('#anggar'), k = isAgen() ? null : kiraBayaran(m, a, b);
   BAYARAN = k;
   $('#pb-dep').textContent = k && k.deposit ? `Deposit ${rmF(k.deposit)} sekarang, baki ${rmF(k.jumlahSewa)} semasa ambil kenderaan` : 'Baki dibayar semasa ambil kenderaan';
   $('#pb-penuh').textContent = k ? `${rmF(k.total)} sekali gus (sewa + deposit)` : 'Sewa + deposit sekali gus';
   amaunBayar();
   if (!k) { an.hidden = true; return; }
   an.innerHTML = `<h4>Ringkasan Bayaran</h4>
-    <div class="r"><span>${k.label}</span><span>${rmF(k.sewa)}</span></div>
-    ${k.baki ? `<div class="r"><span>Tambahan masa ${k.baki} jam${k.hJam ? ' × ' + rmF(k.hJam) : ''}</span><span>${rmF(k.tambahan)}</span></div>` : ''}
     <div class="r"><span>Jumlah sewa</span><span>${rmF(k.jumlahSewa)}</span></div>
     ${k.deposit ? `<div class="r"><span>Sekuriti deposit <small>(dipulangkan)</small></span><span>${rmF(k.deposit)}</span></div>` : ''}
     <div class="tot"><span>Jumlah perlu dibayar</span><b>${rmF(k.total)}</b></div>
