@@ -412,7 +412,7 @@ export function mountSewa(host, ctx) {
       ${shareCard()}
       <div class="tabs">${['semua', ...Object.keys(STATUS)].map(k => `<button class="tab" data-f="${k}" aria-pressed="${S.filter === k}">${k === 'semua' ? 'Semua' : STATUS[k]}<i>${counts[k]}</i></button>`).join('')}
       <button class="tab" data-a="kalendar" aria-pressed="false">📅 Kalendar</button>
-      <button class="tab" data-a="stok" aria-pressed="false">🚗 Stok Kereta<i>${S.kereta.length}</i></button>
+      <button class="tab" data-a="stok" aria-pressed="false">🚗 Stok Kereta<i>${S.kereta.length}</i></button>${owner ? '<button class="tab" data-a="catalog">Pengurusan Website</button>' : ''}
       ${owner ? `<button class="tab" data-a="terma" aria-pressed="false">⚙ Tetapan</button>${ctx.manageStaff ? '<button class="tab" data-a="staf" aria-pressed="false">👤 Staff</button>' : ''}` : ''}</div>
       <div class="row"><input id="q" placeholder="Cari nama, no rujukan, telefon, model…" value="${esc(S.q)}" style="flex:1;min-width:200px"><button class="btn" data-a="refresh">Refresh</button></div>
       ${S.error ? `<div class="card" style="border-color:#5a2a26;color:var(--bad)">${esc(S.error)}</div>` : ''}
@@ -899,6 +899,7 @@ export function mountSewa(host, ctx) {
     else if (a === 'back') { S.view = 'list'; S.msg = ''; render(); }
     else if (a === 'nota' && r) { update(r.id, { nota_staf: app.querySelector('#nota').value.trim() || null }, 'Nota disimpan.'); }
     else if (a === 'print' && r) printAgreement(r);
+    else if (a === 'catalog' && owner) { S.view = 'catalog'; app.innerHTML = '<button class="back" data-a="back">← Senarai Sewa</button><h2>Pengurusan Website</h2><a class="btn" href="/rental/" target="_blank" rel="noopener">Pratonton website</a><div id="catalog-admin"></div>'; const target=app.querySelector('#catalog-admin'); try { const {mountCatalog}=await import('./sewa-catalog-admin.js?v=1'); await mountCatalog(target,client); } catch(e){target.textContent=e.message;} }
     else if (a === 'stok') { S.view = 'stok'; render(); scrollTo(0, 0); }
     else if (a === 'kalendar') { S.view = 'kalendar'; render(); scrollTo(0, 0); }
     else if (a === 'kal-prev' || a === 'kal-next' || a === 'kal-today') {
