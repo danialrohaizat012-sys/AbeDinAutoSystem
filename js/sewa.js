@@ -899,7 +899,7 @@ export function mountSewa(host, ctx) {
     else if (a === 'back') { S.view = 'list'; S.msg = ''; render(); }
     else if (a === 'nota' && r) { update(r.id, { nota_staf: app.querySelector('#nota').value.trim() || null }, 'Nota disimpan.'); }
     else if (a === 'print' && r) printAgreement(r);
-    else if (a === 'catalog' && owner) { S.view = 'catalog'; app.innerHTML = '<button class="back" data-a="back">← Senarai Sewa</button><h2>Pengurusan Website</h2><a class="btn" href="/rental/" target="_blank" rel="noopener">Pratonton website</a><div id="catalog-admin"></div>'; const target=app.querySelector('#catalog-admin'); try { const {mountCatalog}=await import('./sewa-catalog-admin.js?v=5'); await mountCatalog(target,client); } catch(e){target.textContent=e.message;} }
+    else if (a === 'catalog' && owner) { S.view = 'catalog'; app.innerHTML = '<button class="back" data-a="back">← Senarai Sewa</button><h2>Pengurusan Website</h2><a class="btn" href="/rental/" target="_blank" rel="noopener">Pratonton website</a><div id="catalog-admin"></div>'; const target=app.querySelector('#catalog-admin'); try { const {mountCatalog}=await import('./sewa-catalog-admin.js?v=6'); await mountCatalog(target,client); } catch(e){target.textContent=e.message;} }
     else if (a === 'stok') { S.view = 'stok'; render(); scrollTo(0, 0); }
     else if (a === 'kalendar') { S.view = 'kalendar'; render(); scrollTo(0, 0); }
     else if (a === 'kal-prev' || a === 'kal-next' || a === 'kal-today') {
