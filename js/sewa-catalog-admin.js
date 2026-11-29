@@ -5,6 +5,11 @@ export async function mountCatalog(host,client){
  const {data:meta,error:err}=await client.from('sewa_catalog').select('*');
  if(error||err){msg.textContent=(error||err).message;return}
  msg.textContent='Urus gambar dan paparan setiap model. Harga di menu Stok Kereta.';
+ const settings=el('section');settings.className='card';settings.append(el('h3','Banner & Promosi'));
+ const result=await client.rpc('get_sewa_website_settings');const cfg=result.data||{};
+ const fields={};for(const [key,label] of [['title','Tajuk banner'],['subtitle','Penerangan banner'],['promo','Teks promosi']]){const input=el('input');input.value=cfg[key]||'';input.maxLength=300;fields[key]=input;settings.append(el('label',label),input)}
+ const enabled=el('input');enabled.type='checkbox';enabled.checked=cfg.promo_enabled===true;const lab=el('label',' Aktifkan promosi');lab.prepend(enabled);
+ const btn=el('button','Simpan banner & promosi');btn.className='btn pri';const info=el('p');btn.onclick=async()=>{btn.disabled=true;try{const value=JSON.stringify({...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()])),promo_enabled:enabled.checked});const {error}=await client.from('sewa_settings').upsert({key:'website_catalog',value},{onConflict:'key'});if(error)throw error;info.textContent='Disimpan.'}catch(e){info.textContent=e.message}finally{btn.disabled=false}};settings.append(lab,btn,info);host.append(settings);
  for(const m of models||[]){
  const old=(meta||[]).find(x=>x.model===m.model&&x.kumpulan===m.kumpulan)||{};
  let images=Array.isArray(old.images)?old.images.filter(x=>typeof x==='string'):[];
