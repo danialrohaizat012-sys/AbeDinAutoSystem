@@ -132,6 +132,14 @@ textarea{min-height:94px}
 #docActions{display:none}
 /* V134: langkah, draf, status */
 [hidden]{display:none!important}
+.jk{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jk button{font:inherit;text-align:left;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:12px;cursor:pointer;min-height:64px}
+.jk button b{display:block;font-size:15px}.jk button small{color:var(--muted);font-size:12.5px}
+.jk button.on{border-color:var(--brand);background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 15%,transparent)}
+.field.bad .jk button{border-color:var(--err)}
+.vh{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;pointer-events:none}
+.jk-doc{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:14px}
+.wajib{color:var(--err);font-weight:800}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
 .toolbar .btn{flex:1 1 140px;min-height:42px;padding:9px 12px;font-size:14px}
 #reset.tiny{flex:0 0 auto;border-color:transparent;background:transparent;color:var(--muted);font-weight:600}
@@ -224,12 +232,18 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
     <section class="card" data-step="2">
       <h2><span class="n">3</span>Maklumat Pekerjaan Pemohon</h2>
       <div class="grid">
-        <div class="field full"><label>Nama Majikan <span class="req">*</span></label><input name="majikan" required autocomplete="organization"><div class="msg">Sila isi nama majikan.</div></div>
-        <div class="field full"><label>Alamat Majikan <span class="req">*</span></label><textarea name="alamatMajikan" required></textarea><div class="msg">Sila isi alamat majikan.</div></div>
-        <div class="field"><label>Jawatan <span class="req">*</span></label><input name="jawatan" required autocomplete="organization-title"><div class="msg">Sila isi jawatan.</div></div>
-        <div class="field"><label>Tarikh Mula Berkhidmat <span class="req">*</span></label><input name="mulaKerja" required type="date"><div class="msg">Sila pilih tarikh.</div></div>
-        <div class="field"><label>Gred / Pangkat</label><input name="gred" placeholder="cth: N19 / Eksekutif"></div>
-        <div class="field"><label>No. Tel Pejabat / Majikan / HR <span class="req">*</span></label><input name="telPejabat" required type="tel" inputmode="tel" data-type="tel"><div class="msg">Sila isi no. telefon yang sah.</div></div>
+        <div class="field full" style="position:relative"><label>Anda bekerja atau berniaga sendiri? <span class="req">*</span></label>
+          <div class="jk" data-jk>
+            <button type="button" data-v="Bekerja"><b>💼 Bekerja</b><small>Makan gaji (kerajaan / swasta)</small></button>
+            <button type="button" data-v="Berniaga sendiri"><b>🏪 Berniaga sendiri</b><small>Ada syarikat / perniagaan (SSM)</small></button>
+          </div>
+          <input name="jenisKerja" required class="vh" tabindex="-1" aria-hidden="true"><div class="msg">Sila pilih salah satu.</div></div>
+        <div class="field full"><label id="lbMajikan">Nama Majikan <span class="req">*</span></label><input name="majikan" required autocomplete="organization"><div class="msg">Sila isi nama majikan.</div></div>
+        <div class="field full"><label id="lbAlamatMajikan">Alamat Majikan <span class="req">*</span></label><textarea name="alamatMajikan" required></textarea><div class="msg">Sila isi alamat majikan.</div></div>
+        <div class="field"><label id="lbJawatan">Jawatan <span class="req">*</span></label><input name="jawatan" required autocomplete="organization-title"><div class="msg">Sila isi jawatan.</div></div>
+        <div class="field"><label id="lbMula">Tarikh Mula Berkhidmat <span class="req">*</span></label><input name="mulaKerja" required type="date"><div class="msg">Sila pilih tarikh.</div></div>
+        <div class="field" id="fdGred"><label>Gred / Pangkat</label><input name="gred" placeholder="cth: N19 / Eksekutif"></div>
+        <div class="field"><label id="lbTelPejabat">No. Tel Pejabat / Majikan / HR <span class="req">*</span></label><input name="telPejabat" required type="tel" inputmode="tel" data-type="tel"><div class="msg">Sila isi no. telefon yang sah.</div></div>
       </div>
     </section>
 
@@ -254,6 +268,11 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
     <section class="card" id="docCard" data-step="5">
       <h2><span class="n">6</span>Dokumen Sokongan <span class="opt">(pilihan)</span></h2>
       <p class="hint" style="margin:-6px 0 14px">Nak mohon loan atau semak kelayakan? Hantar dokumen di sini. Gambar atau PDF, maksimum 7 MB setiap fail.</p>
+      <div class="jk-doc"><span>Senarai dokumen untuk: <b id="jkDocT">—</b></span></div>
+      <div class="jk" data-jk style="margin-bottom:14px">
+        <button type="button" data-v="Bekerja"><b>💼 Bekerja</b><small>Slip gaji + bank 3 bulan</small></button>
+        <button type="button" data-v="Berniaga sendiri"><b>🏪 Berniaga sendiri</b><small>SSM + bank 6 bulan</small></button>
+      </div>
       <div id="docSlots"></div>
     </section>
   </form>
@@ -391,6 +410,7 @@ function restore(d) {
   f.querySelectorAll('select[data-other]').forEach(s => { s._other.value = d['_o_' + s.name] || ''; s._sync(); });
   sama.checked = !!d._sama; aS.readOnly = sama.checked;
   const k = f.kereta.value; document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', k.includes(c.textContent)));
+  if (typeof applyJenis === 'function') applyJenis();
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch (e) {} }
 function load() { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) restore(d); } catch (e) {} }
@@ -416,12 +436,12 @@ function build() {
 13. Alamat Email : ${g('email')}
 
 *MAKLUMAT PEKERJAAN PEMOHON*
-1. Nama Majikan : ${g('majikan')}
-2. Alamat Majikan : ${g('alamatMajikan')}
+Jenis Pekerjaan : ${g('jenisKerja')}
+1. ${isNiaga() ? 'Nama Syarikat / Perniagaan' : 'Nama Majikan'} : ${g('majikan')}
+2. ${isNiaga() ? 'Alamat Perniagaan' : 'Alamat Majikan'} : ${g('alamatMajikan')}
 3. Jawatan : ${g('jawatan')}
-4. Tarikh Mula Berkhidmat : ${fmtDate(f.mulaKerja.value) || '-'}
-5. Gred / Pangkat : ${g('gred')}
-6. No. Tel Pejabat/Majikan/HR : ${g('telPejabat')}
+4. ${isNiaga() ? 'Tarikh Mula Berniaga' : 'Tarikh Mula Berkhidmat'} : ${fmtDate(f.mulaKerja.value) || '-'}
+${isNiaga() ? '' : `5. Gred / Pangkat : ${g('gred')}\n`}${isNiaga() ? '5. No. Tel Perniagaan' : '6. No. Tel Pejabat/Majikan/HR'} : ${g('telPejabat')}
 
 *MAKLUMAT PERUJUK/WARIS*
 1. Nama : ${g('warisNama')}
@@ -493,7 +513,7 @@ $('#copy').addEventListener('click', async () => {
 let armed = 0;
 $('#reset').addEventListener('click', e => {
   if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = 'Tekan lagi'; setTimeout(() => e.target.textContent = 'Kosongkan', 3000); return; }
-  f.reset(); sama.checked = false; aS.readOnly = false; clearDocs(); creds = null; syncPinBox(); $('#draftNote').textContent = ''; showStep(0);
+  f.reset(); sama.checked = false; aS.readOnly = false; clearDocs(); creds = null; syncPinBox(); applyJenis(); $('#draftNote').textContent = ''; showStep(0);
   f.querySelectorAll('select[data-other]').forEach(s => { s._other.value = ''; s._sync(); });
   document.querySelectorAll('.chip.on').forEach(c => c.classList.remove('on'));
   document.querySelectorAll('.field.bad').forEach(x => x.classList.remove('bad'));
@@ -509,19 +529,26 @@ const MAX_PDF = 7 * 1024 * 1024, MAX_SCAN_PDF = 4 * 1024 * 1024;
 const SLOT = {
   ic_depan: { t: 'IC (depan)', max: 1 }, ic_belakang: { t: 'IC (belakang)', max: 1 },
   lesen_depan: { t: 'Lesen (depan)', max: 1 }, lesen_belakang: { t: 'Lesen (belakang)', max: 1 },
-  bank: { t: 'Penyata bank', max: 6 }, slip: { t: 'Slip gaji', max: 6 }
+  bank: { t: 'Penyata bank', max: 12 }, slip: { t: 'Slip gaji', max: 6 }, ssm: { t: 'Salinan SSM', max: 3 }
 };
-const GROUPS = [
+const isNiaga = () => f.jenisKerja.value === 'Berniaga sendiri';
+const GROUPS_ALL = () => [
   ['Kad Pengenalan (IC)', 'Depan dan belakang.', ['ic_depan', 'ic_belakang']],
   ['Lesen memandu', 'Depan dan belakang. Tiada lesen pun tak apa, boleh langkau.', ['lesen_depan', 'lesen_belakang']],
-  ['Penyata bank', '3 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
-  ['Slip gaji', '3 bulan terkini.', ['slip']]
+  ...(isNiaga() ? [
+    ['Penyata bank 6 bulan', '<span class="wajib">WAJIB (penting).</span> 6 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
+    ['Salinan SSM', 'Perniagaan berdaftar <b>minimum 2 tahun</b> (cth: Borang 9 / sijil SSM).', ['ssm']]
+  ] : [
+    ['Penyata bank', '3 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
+    ['Slip gaji', '3 bulan terkini.', ['slip']]
+  ])
 ];
+const activeSlots = () => GROUPS_ALL().flatMap(g => g[2]);
 const docs = Object.fromEntries(Object.keys(SLOT).map(k => [k, []]));
 let pick = null; // { mode: 'scan' } atau { mode: 'slot', slot }
 
 const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
-const hasDocs = () => Object.values(docs).some(a => a.length);
+const hasDocs = () => activeSlots().some(k => docs[k].length);
 const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dot = t => /[.!?]$/.test(t) ? t : t + '.';
 
@@ -576,7 +603,7 @@ function addDoc(slot, item) {
   list.push(item); renderDocs(); return true;
 }
 function renderDocs() {
-  $('#docSlots').innerHTML = GROUPS.map(([title, hint, slots]) =>
+  $('#docSlots').innerHTML = GROUPS_ALL().map(([title, hint, slots]) =>
     `<div class="dgrp"><h3>${title}</h3><p class="hint">${hint}</p><div class="dslots${slots.length === 1 ? ' one' : ''}">` +
     slots.map(s => {
       const list = docs[s], multi = SLOT[s].max > 1, full = multi && list.length >= SLOT[s].max;
@@ -618,9 +645,9 @@ async function slotFiles(slot, files) {
   }
 }
 
-const AI_SLOT = { ic_depan: 'ic_depan', ic_belakang: 'ic_belakang', slip_gaji: 'slip', penyata_bank: 'bank' };
+const AI_SLOT = { ic_depan: 'ic_depan', ic_belakang: 'ic_belakang', slip_gaji: 'slip', penyata_bank: 'bank', ssm: 'ssm' };
 const AI_LABEL = { nama: 'Nama', ic: 'No. I/C', alamatTetap: 'Alamat tetap', agama: 'Agama', majikan: 'Nama majikan', alamatMajikan: 'Alamat majikan', jawatan: 'Jawatan', gred: 'Gred', mulaKerja: 'Tarikh mula berkhidmat' };
-const JENIS_T = { ic_depan: 'IC (depan)', ic_belakang: 'IC (belakang)', lesen: 'Lesen memandu', slip_gaji: 'Slip gaji', penyata_bank: 'Penyata bank' };
+const JENIS_T = { ic_depan: 'IC (depan)', ic_belakang: 'IC (belakang)', lesen: 'Lesen memandu', slip_gaji: 'Slip gaji', penyata_bank: 'Penyata bank', ssm: 'SSM' };
 
 function aiFill(name, value, filled) {
   const el = f[name]; if (!el || !value) return;
@@ -652,11 +679,13 @@ async function scanFiles(files) {
         const x = (await callFn('scan-permohonan', { consent: true, mime: d.mime, data: await toB64(d.blob) })).data || {};
         if (x.jenis === 'ic_depan') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); aiFill('alamatTetap', x.alamat, filled); aiFill('agama', x.agama, filled); }
         else if (x.jenis === 'lesen') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); }
-        else if (x.jenis === 'slip_gaji') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
+        else if (x.jenis === 'ssm') { setJenis('Berniaga sendiri'); aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
+        else if (x.jenis === 'slip_gaji') { if (!f.jenisKerja.value) setJenis('Bekerja'); }
+        if (x.jenis === 'slip_gaji') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
         if ((x.keyakinan || 0) < 0.5) low = true;
         const slot = x.jenis === 'lesen' ? (docs.lesen_depan.length ? 'lesen_belakang' : 'lesen_depan') : AI_SLOT[x.jenis];
         if (slot) { added = addDoc(slot, d); read.push(JENIS_T[x.jenis]); }
-        else notes.push(`${files.length > 1 ? nm + ': ' : ''}Dokumen tidak dikenali sebagai IC, lesen, slip gaji atau penyata bank`);
+        else notes.push(`${files.length > 1 ? nm + ': ' : ''}Dokumen tidak dikenali sebagai IC, lesen, slip gaji, SSM atau penyata bank`);
       } catch (err) {
         notes.push((files.length > 1 ? nm + ': ' : '') + (err.message || 'Gagal dibaca'));
       } finally { if (!added && d && d.url) URL.revokeObjectURL(d.url); }
@@ -679,8 +708,8 @@ function docBlock() {
   return '\n\n*DOKUMEN SOKONGAN*\n' + [
     `IC : depan ${ok('ic_depan')}, belakang ${ok('ic_belakang')}`,
     n('lesen_depan') || n('lesen_belakang') ? `Lesen : depan ${ok('lesen_depan')}, belakang ${ok('lesen_belakang')}` : 'Lesen : tiada',
-    `Penyata bank : ${n('bank')} fail`,
-    `Slip gaji : ${n('slip')} fail`
+    `Penyata bank${isNiaga() ? ' (6 bulan)' : ''} : ${n('bank')} fail`,
+    isNiaga() ? `SSM : ${n('ssm')} fail` : `Slip gaji : ${n('slip')} fail`
   ].join('\n') + '\n(Dokumen disimpan dalam sistem Abe Din Auto, menu Permohonan)';
 }
 function showSavedUi(withDocs) {
@@ -698,7 +727,7 @@ async function uploadDocs() {
   if (uploading || !savedApplicationId) return; uploading = true;
   const st = $('#saveStatus'); $('#docActions').style.display = 'none';
   const list = [];
-  Object.keys(docs).forEach(slot => docs[slot].forEach(d => list.push({ slot, d })));
+  activeSlots().forEach(slot => docs[slot].forEach(d => list.push({ slot, d })));
   try {
     st.textContent = 'Menyediakan muat naik dokumen…';
     const s = await callFn('permohonan-docs', { action: 'start', application_id: savedApplicationId, files: list.map(x => ({ slot: x.slot, mime: x.d.mime, size: x.d.blob.size })) });
@@ -719,6 +748,28 @@ async function uploadDocs() {
   } finally { uploading = false; }
 }
 async function afterSaved() { if (hasDocs()) await uploadDocs(); else showSavedUi(false); }
+// V135: jenis pekerjaan (Bekerja / Berniaga sendiri)
+const JK_LABEL = {
+  'Bekerja': ['Nama Majikan', 'Alamat Majikan', 'Jawatan', 'Tarikh Mula Berkhidmat', 'No. Tel Pejabat / Majikan / HR'],
+  'Berniaga sendiri': ['Nama Syarikat / Perniagaan', 'Alamat Perniagaan', 'Jawatan (cth: Pemilik / Pengarah)', 'Tarikh Mula Berniaga', 'No. Tel Perniagaan']
+};
+function applyJenis() {
+  const v = f.jenisKerja.value, L = JK_LABEL[v] || JK_LABEL['Bekerja'];
+  document.querySelectorAll('[data-jk] button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  ['#lbMajikan', '#lbAlamatMajikan', '#lbJawatan', '#lbMula', '#lbTelPejabat'].forEach((id, i) => { $(id).firstChild.textContent = L[i] + ' '; });
+  $('#fdGred').hidden = v === 'Berniaga sendiri';
+  $('#jkDocT').textContent = v || 'Pilih di bawah';
+  renderDocs();
+}
+function setJenis(v) {
+  if (f.jenisKerja.value === v) return applyJenis();
+  f.jenisKerja.value = v;
+  f.jenisKerja.dispatchEvent(new Event('input', { bubbles: true }));
+  applyJenis();
+}
+document.querySelectorAll('[data-jk]').forEach(box => box.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setJenis(b.dataset.v); }));
+f.jenisKerja.addEventListener('focus', () => document.querySelector('[data-jk] button')?.focus());
+
 $('#docRetry').addEventListener('click', uploadDocs);
 $('#docSkip').addEventListener('click', () => { $('#saveStatus').textContent = 'Dokumen boleh dihantar terus melalui WhatsApp.'; showSavedUi(false); });
 renderDocs();
@@ -874,7 +925,7 @@ if (location.hash === '#status' || location.hash === '#draf') {
   setTimeout(() => openDlg(location.hash === '#status' ? 'status' : 'open'), 400);
 }
 syncPinBox();
-load(); progress();
+load(); progress(); applyJenis();
 showStep((() => { try { return +sessionStorage.getItem(KEY + '-step') || 0; } catch (_) { return 0; } })(), false);
 </script>
 <script type="module">
