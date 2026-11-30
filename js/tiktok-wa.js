@@ -312,6 +312,15 @@ function autoCard() {
   on.onchange = paintOn; paintOn();
   card.append(lo);
 
+  // Mod: siapa yang dihantar mesej
+  const MODES = [['new', 'Lead Baharu sahaja', 'Mesej pertama kepada lead yang belum pernah dihubungi'], ['followup', 'Susulan sahaja', 'Mesej susulan kepada lead yang pernah dihubungi tapi belum balas'], ['both', 'Kedua-dua', 'Lead Baharu dahulu, kemudian susulan']];
+  let mode = a.auto_mode || 'both';
+  card.append(mk('small', 'auto-lbl', 'Hantar kepada'));
+  const modes = mk('div', 'auto-modes'), modeNote = mk('p', 'wa-note');
+  const paintMode = () => { for (const b of modes.children) { const on = b.dataset.m === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } modeNote.textContent = MODES.find((m) => m[0] === mode)[2] + '. Lead yang pernah ada chat WhatsApp dilangkau.'; mx.disabled = mode === 'new'; };
+  for (const [m, t] of MODES) { const b = mk('button', 'day', t); b.type = 'button'; b.dataset.m = m; b.onclick = () => { mode = m; paintMode(); }; modes.append(b); }
+  card.append(modes, modeNote);
+
   card.append(mk('small', 'auto-lbl', 'Hari hantar'));
   const days = mk('div', 'auto-days'); const picked = new Set((a.auto_days || []).map(Number));
   for (const [d, t] of HARI) {
@@ -345,7 +354,7 @@ function autoCard() {
   const l3 = mk('label', null, 'Susulan auto setiap lead'); l3.append(mx);
   const lk = document.createElement('input'); lk.type = 'checkbox'; lk.checked = a.auto_link_enabled !== false;
   const l4 = mk('label', 'wa-check'); l4.append(lk, document.createTextNode(' Hantar pautan selepas pelanggan balas'));
-  grid2.append(l3, l4); card.append(grid2);
+  grid2.append(l3, l4); card.append(grid2); paintMode();
 
   const save = mk('button', 'btn primary', 'Simpan tetapan auto'); save.type = 'submit';
   const fst = mk('p', 'wa-note'); fst.setAttribute('role', 'status');
@@ -353,7 +362,8 @@ function autoCard() {
     if (!auto) return 'Tetapan belum dimuatkan.';
     const hari = HARI.filter(([d]) => (auto.auto_days || []).map(Number).includes(d)).map(([, t]) => t).join(', ') || '—';
     const masa = auto.auto_start === '00:00' && auto.auto_end === '24:00' ? '24 jam' : `${auto.auto_start}–${auto.auto_end}`;
-    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
+    const modeT = { new: 'Lead Baharu', followup: 'Susulan', both: 'Baharu + susulan' }[auto.auto_mode] || '';
+    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
   };
   fst.textContent = summary();
   card.append(save, fst);
@@ -362,7 +372,7 @@ function autoCard() {
     if (on.checked && !picked.size) { fst.textContent = 'Pilih sekurang-kurangnya satu hari.'; return; }
     if (st.value >= en.value) { fst.textContent = 'Masa mula mesti sebelum masa tamat.'; return; }
     save.disabled = true; fst.textContent = 'Menyimpan...';
-    const { data, error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked });
+    const { data, error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked, p_mode: mode });
     save.disabled = false;
     if (error) { fst.textContent = 'Gagal: ' + error.message; return; }
     auto = data; fst.textContent = 'Disimpan. ' + summary();

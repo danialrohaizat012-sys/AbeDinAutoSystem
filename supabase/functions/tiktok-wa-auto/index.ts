@@ -1,7 +1,8 @@
 // Abe Din Auto – Edge Function tiktok-wa-auto (V132)
 // Dipanggil pg_cron setiap 5 minit. Hantar PALING BANYAK satu mesej WAHA setiap panggilan:
 //   1) 'link'     : pelanggan dah balas → hantar pautan www.abedinauto.my sekali sahaja (jika staff belum jawab)
-//   2) 'followup' : lead Dihubungi/Berminat, belum balas, susulan dah sampai masa → hantar ayat susulan (tanpa pautan)
+//   2) 'first'    : lead Baharu yang belum pernah ada chat → mesej pertama (tanpa pautan) [mod new/both]
+//   3) 'followup' : lead Dihubungi/Berminat, belum balas, susulan dah sampai masa → hantar ayat susulan (tanpa pautan)
 // Keselamatan: header x-auto-token = hook_token. Had: hari & waktu yang owner tetapkan (MYT),
 // had harian & jarak minimum dikongsi dengan hantaran WAHA manual, maksimum N susulan auto setiap lead.
 // Sebelum susulan, sejarah chat disemak: jika pelanggan pernah mesej kedai, lead tidak diganggu.
@@ -67,15 +68,15 @@ Deno.serve(async (req) => {
   let job: any = null, tplKind = "followup";
   // Cuba sehingga 5 lead dalam satu pusingan; lead yang dilangkau tidak membazir giliran
   for (let attempt = 0; attempt < 5 && !job; attempt++) {
-    const { data: jobs } = await admin.rpc("tiktok_auto_next", { p_max_followups: cfg.auto_max_followups, p_link: cfg.auto_link_enabled });
+    const { data: jobs } = await admin.rpc("tiktok_auto_next", { p_max_followups: cfg.auto_max_followups, p_link: cfg.auto_link_enabled, p_mode: cfg.auto_mode || "both" });
     const cand = jobs?.[0];
     if (!cand) break;
     if (dry && attempt > 0) break;
     const chatId = String(cand.phone).slice(1) + "@c.us";
-    let msgs: any[] = [];
+    let msgs: any[] = [], fetchOk = false;
     try {
       const r = await fetch(`${base}/api/${encodeURIComponent(cfg.session)}/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`, { headers: H, signal: AbortSignal.timeout(20000) });
-      if (r.ok) msgs = await r.json();
+      if (r.ok) { msgs = await r.json(); fetchOk = true; }
     } catch (_) { /* teruskan dengan berhati-hati */ }
     msgs = (Array.isArray(msgs) ? msgs : []).sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
     if (cand.job === "followup") {
@@ -88,6 +89,17 @@ Deno.serve(async (req) => {
         skipped.push("staff_baru_mesej"); if (dry) return json({ done: "tangguh_staff_baru_mesej", lead: cand.lead_id, dry }); continue;
       }
       tplKind = "followup";
+    } else if (cand.job === "first") {
+      // Mesej pertama hanya jika belum ada sebarang chat dengan nombor ini (jika semakan gagal, jangan hantar)
+      if (!fetchOk) { skipped.push("semak_chat_gagal"); break; }
+      if (msgs.length) {
+        if (!dry) {
+          await note(cand.lead_id, "Auto mesej pertama dilangkau: sudah ada chat WhatsApp dengan nombor ini. Sila semak chat.", null, owner);
+          await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", cand.lead_id).eq("status", "new");
+        }
+        skipped.push("sudah_ada_chat"); if (dry) return json({ done: "skip_sudah_ada_chat", lead: cand.lead_id, dry }); continue;
+      }
+      tplKind = "first";
     } else {
       if (msgs.length && msgs[0].fromMe === true) {
         if (!dry) await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", cand.lead_id);
@@ -121,5 +133,6 @@ Deno.serve(async (req) => {
   }
   await admin.from("tiktok_wa_sends").insert({ lead_id: job.lead_id, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: owner, kind: tplKind, auto: true });
   if (ok && job.job === "link") await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", job.lead_id);
+  if (ok && job.job === "first") await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", job.lead_id).eq("status", "new");
   return json({ ok, job: job.job, lead: job.lead_id, skipped, err: err || undefined });
 });

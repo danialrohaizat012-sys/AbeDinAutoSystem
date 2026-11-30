@@ -128,7 +128,8 @@ html.ada-light .status[data-v=new]{color:#8a6d00}
 .auto-card{border:1.5px solid var(--line)}.auto-card.is-on{border-color:color-mix(in srgb,var(--wa) 60%,transparent)}
 .auto-card .auto-switch{font-weight:700}.auto-card.is-on .auto-switch{color:#1fb85a}
 .auto-card .auto-lbl{font-size:12.5px;font-weight:600;color:var(--mut)}
-.auto-days{display:flex;flex-wrap:wrap;gap:6px}
+.auto-days,.auto-modes{display:flex;flex-wrap:wrap;gap:6px}
+.auto-modes .day{min-height:38px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:13px;cursor:pointer}.auto-modes .day.on{background:var(--y);border-color:var(--y);color:var(--yk)}
 .auto-days .day{min-width:48px;min-height:38px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:13px;cursor:pointer}
 .auto-days .day.on{background:var(--y);border-color:var(--y);color:var(--yk)}
 .auto-card .auto-247{width:100%}.auto-card .auto-247.on{background:color-mix(in srgb,var(--y) 18%,var(--card));border-color:var(--y);color:var(--tx)}
@@ -316,5 +317,5 @@ main{max-width:1480px;padding:0 18px 40px}
 </section>
 </div>
 </main>
-<script type="module" src="js/tiktok-leads-page.js?v=13"></script>
+<script type="module" src="js/tiktok-leads-page.js?v=14"></script>
 </html>

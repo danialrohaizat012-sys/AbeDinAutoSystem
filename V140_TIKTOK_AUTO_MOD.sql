@@ -1,0 +1,3 @@
+-- V140: Mod auto WAHA TikTok Lead – 'new' (mesej pertama kepada lead Baharu), 'followup' (susulan), 'both'.
+-- waha_config.auto_mode; tiktok_auto_next(p_max, p_link, p_mode) tambah kerja 'first';
+-- tiktok_auto_settings_set(..., p_mode). Dijalankan pada Supabase 30 Nov 2026 (migration v140_tiktok_auto_mod).
