@@ -105,6 +105,31 @@ textarea{min-height:94px}
  .wrap{padding-bottom:145px}
  .grid{column-gap:24px}
 }
+/* V133: scan AI + dokumen sokongan */
+.ai-card{border-color:color-mix(in srgb,var(--brand) 40%,var(--line));background:linear-gradient(160deg,var(--accent),var(--card) 65%)}
+.ai-btns{display:flex;gap:10px;flex-wrap:wrap}.ai-btns .btn{flex:1 1 170px;min-height:48px}
+.scan-status{margin:10px 0 0;font-size:14px;color:var(--muted);min-height:1.2em;overflow-wrap:anywhere}
+.scan-status.ok{color:var(--ok)}.scan-status.err{color:var(--err)}
+.field.ai label::after{content:"AI";margin-left:8px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:var(--accent);color:var(--brand);vertical-align:1px}
+.field.ai input,.field.ai textarea,.field.ai select{border-color:color-mix(in srgb,var(--brand) 55%,var(--line))}
+.opt{font-weight:600;color:var(--muted);font-size:13px}
+.dgrp{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.dgrp:last-child{margin-bottom:0}
+.dgrp h3{margin:0;font-size:15px}.dgrp>.hint{margin:3px 0 10px}
+.dslots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.dslots.one{grid-template-columns:minmax(0,1fr)}
+@media(max-width:560px){.dslots{grid-template-columns:minmax(0,1fr)}}
+.doc{border:1.5px dashed var(--line);border-radius:10px;padding:10px;min-width:0}
+.doc.has{border-style:solid;border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.doc-h{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:600;margin-bottom:8px}
+.doc-c{color:var(--muted);font-weight:500;white-space:nowrap}
+.doc-item{display:flex;align-items:center;gap:10px;margin-bottom:8px;min-width:0}
+.doc-th{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:800;color:var(--brand);flex:none}
+.doc-nm{flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-nm small{display:block;color:var(--muted)}
+.doc-x{flex:none;width:36px;height:36px;padding:0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:16px;line-height:1}
+.doc-btns{display:flex;gap:8px;flex-wrap:wrap}.doc-btns .btn{flex:1 1 120px;min-height:40px;padding:8px 10px;font-size:14px}
+.doc-btns[hidden]{display:none}
+#docActions{display:none}
 </style>
 </head>
 <body>
@@ -117,6 +142,17 @@ textarea{min-height:94px}
 
   <form id="f" novalidate>
     <div class="progress"><div class="bar"><i id="pb"></i></div><small id="pt">0% lengkap</small></div>
+
+    <section class="card ai-card" id="aiCard">
+      <h2><span class="n">✨</span>Isi Automatik dengan AI</h2>
+      <p class="hint" style="margin:-6px 0 14px">Ambil gambar atau upload <b>IC (depan)</b> dan <b>slip gaji</b>. AI akan isi maklumat borang untuk anda, dan dokumen terus dimasukkan ke bahagian Dokumen Sokongan.</p>
+      <div class="ai-btns">
+        <button type="button" class="btn primary" id="scanCam">📷 Ambil gambar</button>
+        <button type="button" class="btn" id="scanFile">📎 Pilih gambar / PDF</button>
+      </div>
+      <label class="check" style="margin:12px 0 0"><input type="checkbox" id="aiConsent"> Saya setuju gambar dokumen saya dihantar kepada perkhidmatan AI (Anthropic Claude) untuk dibaca dan mengisi borang ini.</label>
+      <p id="scanStatus" class="scan-status" role="status" aria-live="polite"></p>
+    </section>
 
     <section class="card">
       <h2><span class="n">1</span>Maklumat Pemohon</h2>
@@ -173,6 +209,11 @@ textarea{min-height:94px}
       </div>
       <div class="field"><label>Model / jenis kereta yang diminati <span class="req">*</span></label><textarea name="kereta" required placeholder="cth: Myvi 1.5 AV, warna putih, terpakai bawah 5 tahun"></textarea><div class="msg">Sila nyatakan kereta yang diminati.</div><div class="hint">Tekan pilihan di atas atau taip sendiri — boleh nyatakan model, warna, baru/terpakai.</div></div>
     </section>
+    <section class="card" id="docCard">
+      <h2><span class="n">5</span>Dokumen Sokongan <span class="opt">(pilihan)</span></h2>
+      <p class="hint" style="margin:-6px 0 14px">Nak mohon loan atau semak kelayakan? Hantar dokumen di sini. Gambar atau PDF, maksimum 7 MB setiap fail.</p>
+      <div id="docSlots"></div>
+    </section>
   </form>
 
   <div id="review">
@@ -184,9 +225,10 @@ textarea{min-height:94px}
         <a class="btn wa" id="wa" href="#" target="_blank" rel="noopener" style="display:none">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3Z"/></svg>
           Hantar melalui WhatsApp</a>
-        <label class="check" style="margin:5px 0"><input type="checkbox" id="consent"> Saya bersetuju maklumat saya disimpan dan diproses oleh Abe Din Auto untuk urusan permohonan pembiayaan kereta.</label>
+        <label class="check" style="margin:5px 0"><input type="checkbox" id="consent"> Saya bersetuju maklumat saya, termasuk dokumen yang dilampirkan, disimpan dan diproses oleh Abe Din Auto untuk urusan permohonan pembiayaan kereta.</label>
         <button type="button" class="btn primary" id="saveApplication">Hantar & Simpan Permohonan</button>
         <p id="saveStatus" role="status" aria-live="polite" class="hint"></p>
+        <div class="stack" id="docActions" style="margin-top:0"><button type="button" class="btn primary" id="docRetry">Cuba muat naik dokumen semula</button><button type="button" class="btn" id="docSkip">Teruskan tanpa dokumen</button></div>
         <button type="button" class="btn" id="copy">Salin Maklumat</button>
       </div>
       <div class="done" id="done" style="display:none"><div><b>Permohonan telah disimpan!</b> Nombor rujukan: <strong id="applicationRef"></strong>. Anda boleh hantar salinan melalui WhatsApp. Kami akan menghubungi anda.</div></div>
@@ -201,6 +243,8 @@ textarea{min-height:94px}
 </div><div class="in" id="barReview" style="display:none">
   <button type="button" class="btn" id="back">← Edit Semula</button>
 </div></div>
+<input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="inFile" accept="image/*,application/pdf" multiple hidden>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -325,7 +369,7 @@ function build() {
 4. Hubungan : ${g('warisHubungan')}
 
 *NAK JENIS KERETA APA?*
-${g('kereta')}`;
+${g('kereta')}${docBlock()}`;
 }
 
 let text = '';
@@ -348,11 +392,10 @@ $('#saveApplication').addEventListener('click', async () => {
     if (!id) throw new Error('Tiada pengesahan daripada sistem');
     savedApplicationId = id;
     $('#applicationRef').textContent = id.slice(0,8).toUpperCase();
-    $('#done').style.display = 'flex';
-    $('#wa').style.display = 'inline-flex';
     btn.style.display = 'none';
     $('#back').style.display = 'none';
     try { localStorage.removeItem(KEY); } catch (_) {}
+    await afterSaved(); // muat naik dokumen (jika ada), kemudian tunjuk butang WhatsApp
   } catch (err) {
     status.textContent = 'Permohonan belum disimpan. Sila cuba lagi. ' + (err?.message || '');
     btn.disabled = false; btn.textContent = 'Cuba Simpan Semula';
@@ -388,7 +431,7 @@ $('#copy').addEventListener('click', async () => {
 let armed = 0;
 $('#reset').addEventListener('click', e => {
   if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = 'Tekan lagi'; setTimeout(() => e.target.textContent = 'Kosongkan', 3000); return; }
-  f.reset(); sama.checked = false; aS.readOnly = false;
+  f.reset(); sama.checked = false; aS.readOnly = false; clearDocs();
   f.querySelectorAll('select[data-other]').forEach(s => { s._other.value = ''; s._sync(); });
   document.querySelectorAll('.chip.on').forEach(c => c.classList.remove('on'));
   document.querySelectorAll('.field.bad').forEach(x => x.classList.remove('bad'));
@@ -396,6 +439,227 @@ $('#reset').addEventListener('click', e => {
   e.target.textContent = 'Kosongkan'; armed = 0; progress(); toast('Borang dikosongkan');
 });
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200); }
+
+/* ===== V133: Isi automatik dengan AI + dokumen sokongan ===== */
+const FN_URL = 'https://buzpdyvvoiqgbeventwm.supabase.co/functions/v1/';
+const FN_KEY = 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0';
+const MAX_PDF = 7 * 1024 * 1024, MAX_SCAN_PDF = 4 * 1024 * 1024;
+const SLOT = {
+  ic_depan: { t: 'IC (depan)', max: 1 }, ic_belakang: { t: 'IC (belakang)', max: 1 },
+  lesen_depan: { t: 'Lesen (depan)', max: 1 }, lesen_belakang: { t: 'Lesen (belakang)', max: 1 },
+  bank: { t: 'Penyata bank', max: 6 }, slip: { t: 'Slip gaji', max: 6 }
+};
+const GROUPS = [
+  ['Kad Pengenalan (IC)', 'Depan dan belakang.', ['ic_depan', 'ic_belakang']],
+  ['Lesen memandu', 'Depan dan belakang. Tiada lesen pun tak apa, boleh langkau.', ['lesen_depan', 'lesen_belakang']],
+  ['Penyata bank', '3 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
+  ['Slip gaji', '3 bulan terkini.', ['slip']]
+];
+const docs = Object.fromEntries(Object.keys(SLOT).map(k => [k, []]));
+let pick = null; // { mode: 'scan' } atau { mode: 'slot', slot }
+
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const hasDocs = () => Object.values(docs).some(a => a.length);
+const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dot = t => /[.!?]$/.test(t) ? t : t + '.';
+
+async function callFn(name, body) {
+  let r;
+  try { r = await fetch(FN_URL + name, { method: 'POST', headers: { 'content-type': 'application/json', apikey: FN_KEY }, body: JSON.stringify(body) }); }
+  catch (_) { throw new Error('Sambungan internet bermasalah.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || 'Ralat sistem (' + r.status + ').');
+  return j;
+}
+
+// Gambar dikecilkan (maks 1800px, JPEG) supaya cepat dimuat naik dan dibaca AI.
+async function toJpeg(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (_) {
+    src = await new Promise((res, rej) => {
+      const u = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { URL.revokeObjectURL(u); res(img); };
+      img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('Format gambar tidak disokong. Guna JPG/PNG atau ambil gambar terus.')); };
+      img.src = u;
+    });
+  }
+  const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight, k = Math.min(1, 1800 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+  if (src.close) src.close();
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Gambar tidak dapat diproses.');
+  return blob;
+}
+async function prepare(file) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+  const base = (file.name || 'dokumen').replace(/\.[^.]+$/, '').slice(0, 60) || 'dokumen';
+  if (isPdf) {
+    if (file.size > MAX_PDF) throw new Error('PDF terlalu besar (maksimum 7 MB).');
+    return { blob: file, mime: 'application/pdf', name: base + '.pdf', url: '' };
+  }
+  if (file.type && !/^image\//.test(file.type)) throw new Error('Hanya gambar atau PDF dibenarkan.');
+  const blob = await toJpeg(file);
+  return { blob, mime: 'image/jpeg', name: base + '.jpg', url: URL.createObjectURL(blob) };
+}
+const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('Fail tidak dapat dibaca.')); r.readAsDataURL(blob); });
+
+function addDoc(slot, item) {
+  const list = docs[slot];
+  if (list.length >= SLOT[slot].max) {
+    if (SLOT[slot].max === 1) { const old = list.pop(); if (old && old.url) URL.revokeObjectURL(old.url); } // ganti gambar lama
+    else { toast(SLOT[slot].t + ': maksimum ' + SLOT[slot].max + ' fail'); return false; }
+  }
+  list.push(item); renderDocs(); return true;
+}
+function renderDocs() {
+  $('#docSlots').innerHTML = GROUPS.map(([title, hint, slots]) =>
+    `<div class="dgrp"><h3>${title}</h3><p class="hint">${hint}</p><div class="dslots${slots.length === 1 ? ' one' : ''}">` +
+    slots.map(s => {
+      const list = docs[s], multi = SLOT[s].max > 1, full = multi && list.length >= SLOT[s].max;
+      return `<div class="doc${list.length ? ' has' : ''}" data-slot="${s}"><div class="doc-h"><span>${SLOT[s].t}</span><span class="doc-c">${list.length ? (multi ? list.length + ' fail' : '✓') : ''}</span></div>` +
+        list.map((d, i) => `<div class="doc-item">${d.url ? `<img class="doc-th" src="${d.url}" alt="">` : '<span class="doc-th">PDF</span>'}<span class="doc-nm">${escH(d.name)}<small>${kb(d.blob.size)}</small></span><button type="button" class="doc-x" data-del="${s}" data-i="${i}" aria-label="Buang ${escH(d.name)}">✕</button></div>`).join('') +
+        `<div class="doc-btns"${full ? ' hidden' : ''}><button type="button" class="btn" data-cam="${s}">📷 ${list.length && !multi ? 'Ambil semula' : 'Ambil gambar'}</button><button type="button" class="btn" data-pick="${s}">📎 Pilih fail</button></div></div>`;
+    }).join('') + '</div></div>').join('');
+}
+function clearDocs() { Object.values(docs).forEach(l => { l.forEach(d => d.url && URL.revokeObjectURL(d.url)); l.length = 0; }); renderDocs(); }
+
+$('#docSlots').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) { const [d] = docs[del.dataset.del].splice(+del.dataset.i, 1); if (d && d.url) URL.revokeObjectURL(d.url); renderDocs(); return; }
+  const b = e.target.closest('[data-cam],[data-pick]'); if (!b) return;
+  const slot = b.dataset.cam || b.dataset.pick;
+  pick = { mode: 'slot', slot };
+  const inp = b.dataset.cam ? $('#inCam') : $('#inFile');
+  inp.multiple = !b.dataset.cam && SLOT[slot].max > 1;
+  inp.value = ''; inp.click();
+});
+
+function needConsent() {
+  if ($('#aiConsent').checked) return false;
+  $('#aiConsent').closest('label').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast('Sila tanda persetujuan AI dahulu'); return true;
+}
+$('#scanCam').addEventListener('click', () => { if (needConsent()) return; pick = { mode: 'scan' }; const i = $('#inCam'); i.value = ''; i.click(); });
+$('#scanFile').addEventListener('click', () => { if (needConsent()) return; pick = { mode: 'scan' }; const i = $('#inFile'); i.multiple = true; i.value = ''; i.click(); });
+['#inCam', '#inFile'].forEach(sel => $(sel).addEventListener('change', e => {
+  const files = [...(e.target.files || [])], p = pick; pick = null;
+  if (!files.length || !p) return;
+  if (p.mode === 'scan') scanFiles(files); else slotFiles(p.slot, files);
+}));
+
+async function slotFiles(slot, files) {
+  for (const file of files) {
+    try { const d = await prepare(file); if (!addDoc(slot, d)) { if (d.url) URL.revokeObjectURL(d.url); break; } }
+    catch (err) { toast(err.message || 'Fail tidak dapat ditambah'); }
+  }
+}
+
+const AI_SLOT = { ic_depan: 'ic_depan', ic_belakang: 'ic_belakang', slip_gaji: 'slip', penyata_bank: 'bank' };
+const AI_LABEL = { nama: 'Nama', ic: 'No. I/C', alamatTetap: 'Alamat tetap', agama: 'Agama', majikan: 'Nama majikan', alamatMajikan: 'Alamat majikan', jawatan: 'Jawatan', gred: 'Gred', mulaKerja: 'Tarikh mula berkhidmat' };
+const JENIS_T = { ic_depan: 'IC (depan)', ic_belakang: 'IC (belakang)', lesen: 'Lesen memandu', slip_gaji: 'Slip gaji', penyata_bank: 'Penyata bank' };
+
+function aiFill(name, value, filled) {
+  const el = f[name]; if (!el || !value) return;
+  if (el.value.trim() && el.dataset.ai !== '1') return; // jangan tindih apa yang pelanggan taip sendiri
+  el.value = value; el.dataset.ai = '1';
+  el.closest('.field')?.classList.add('ai');
+  el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  if (name === 'alamatTetap' && sama.checked) aS.value = value;
+  filled.push(AI_LABEL[name]);
+}
+// Pelanggan ubah sendiri ruangan yang diisi AI -> buang tanda AI.
+f.addEventListener('input', e => { const el = e.target; if (e.isTrusted && el.dataset && el.dataset.ai) { delete el.dataset.ai; el.closest('.field')?.classList.remove('ai'); } }, true);
+
+let scanning = false;
+async function scanFiles(files) {
+  if (scanning) return; scanning = true;
+  const st = $('#scanStatus'), btns = [$('#scanCam'), $('#scanFile')];
+  btns.forEach(b => b.disabled = true);
+  const read = [], filled = [], notes = [];
+  let low = false;
+  try {
+    for (let n = 0; n < files.length; n++) {
+      const nm = files[n].name || 'Dokumen';
+      st.className = 'scan-status'; st.textContent = `AI sedang membaca dokumen${files.length > 1 ? ` ${n + 1}/${files.length}` : ''}…`;
+      let d = null, added = false;
+      try {
+        d = await prepare(files[n]);
+        if (d.mime === 'application/pdf' && d.blob.size > MAX_SCAN_PDF) throw new Error('PDF terlalu besar untuk dibaca AI (maks 4 MB). Ambil gambar atau isi secara manual');
+        const x = (await callFn('scan-permohonan', { consent: true, mime: d.mime, data: await toB64(d.blob) })).data || {};
+        if (x.jenis === 'ic_depan') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); aiFill('alamatTetap', x.alamat, filled); aiFill('agama', x.agama, filled); }
+        else if (x.jenis === 'lesen') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); }
+        else if (x.jenis === 'slip_gaji') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
+        if ((x.keyakinan || 0) < 0.5) low = true;
+        const slot = x.jenis === 'lesen' ? (docs.lesen_depan.length ? 'lesen_belakang' : 'lesen_depan') : AI_SLOT[x.jenis];
+        if (slot) { added = addDoc(slot, d); read.push(JENIS_T[x.jenis]); }
+        else notes.push(`${files.length > 1 ? nm + ': ' : ''}Dokumen tidak dikenali sebagai IC, lesen, slip gaji atau penyata bank`);
+      } catch (err) {
+        notes.push((files.length > 1 ? nm + ': ' : '') + (err.message || 'Gagal dibaca'));
+      } finally { if (!added && d && d.url) URL.revokeObjectURL(d.url); }
+    }
+  } finally { scanning = false; btns.forEach(b => b.disabled = false); }
+  const got = [...new Set(filled)], parts = [];
+  if (read.length) parts.push('✓ Dibaca: ' + [...new Set(read)].join(', ') + '.');
+  if (got.length) parts.push('Diisi: ' + got.join(', ') + '. Sila semak ruangan bertanda AI.');
+  else if (read.length) parts.push('Tiada ruangan baharu diisi (ruangan sudah ada isi atau maklumat tidak jelas).');
+  if (low && read.length) parts.push('Bacaan kurang jelas, sila semak dengan teliti.');
+  notes.forEach(t => parts.push(dot(t)));
+  st.className = 'scan-status ' + (read.length ? 'ok' : 'err');
+  st.textContent = parts.join(' ');
+  if (got.includes('Alamat tetap') && !sama.checked && !aS.value.trim()) toast('Tanda "Alamat sekarang sama" jika alamat sekarang serupa');
+}
+
+function docBlock() {
+  if (!hasDocs()) return '';
+  const n = s => docs[s].length, ok = s => n(s) ? '✓' : '✗';
+  return '\n\n*DOKUMEN SOKONGAN*\n' + [
+    `IC : depan ${ok('ic_depan')}, belakang ${ok('ic_belakang')}`,
+    n('lesen_depan') || n('lesen_belakang') ? `Lesen : depan ${ok('lesen_depan')}, belakang ${ok('lesen_belakang')}` : 'Lesen : tiada',
+    `Penyata bank : ${n('bank')} fail`,
+    `Slip gaji : ${n('slip')} fail`
+  ].join('\n') + '\n(Dokumen disimpan dalam sistem Abe Din Auto, menu Permohonan)';
+}
+function showSavedUi(withDocs) {
+  if (!withDocs && hasDocs()) text = text.replace(/\n\n\*DOKUMEN SOKONGAN\*[\s\S]*$/, '\n\n*DOKUMEN SOKONGAN*\nBelum dimuat naik, akan dihantar melalui WhatsApp');
+  if (!text.includes('No. rujukan:')) text += '\n\nNo. rujukan: ' + savedApplicationId.slice(0, 8).toUpperCase();
+  $('#out').textContent = text;
+  const num = String(window.WHATSAPP_PENJUAL || '').replace(/\D/g, '');
+  $('#wa').href = (num ? `https://wa.me/${num}` : 'https://wa.me/') + '?text=' + encodeURIComponent(text);
+  $('#docActions').style.display = 'none';
+  $('#done').style.display = 'flex';
+  $('#wa').style.display = 'inline-flex';
+}
+let uploading = false;
+async function uploadDocs() {
+  if (uploading || !savedApplicationId) return; uploading = true;
+  const st = $('#saveStatus'); $('#docActions').style.display = 'none';
+  const list = [];
+  Object.keys(docs).forEach(slot => docs[slot].forEach(d => list.push({ slot, d })));
+  try {
+    st.textContent = 'Menyediakan muat naik dokumen…';
+    const s = await callFn('permohonan-docs', { action: 'start', application_id: savedApplicationId, files: list.map(x => ({ slot: x.slot, mime: x.d.mime, size: x.d.blob.size })) });
+    if (!Array.isArray(s.uploads) || s.uploads.length !== list.length) throw new Error('Respons sistem tidak lengkap.');
+    if (!window.adaCloud) throw new Error('Sambungan belum sedia. Cuba lagi.');
+    for (let k = 0; k < list.length; k++) {
+      st.textContent = `Memuat naik dokumen ${k + 1}/${list.length}…`;
+      await window.adaCloud.upload(s.uploads[k].path, s.uploads[k].token, list[k].d.blob, list[k].d.mime);
+    }
+    st.textContent = 'Menyemak dokumen…';
+    const fin = await callFn('permohonan-docs', { action: 'finish', application_id: savedApplicationId });
+    st.textContent = `✓ ${fin.count} dokumen berjaya dihantar.`;
+    showSavedUi(true);
+  } catch (err) {
+    if (/sudah diterima/.test(err?.message || '')) { st.textContent = '✓ Dokumen telah diterima.'; showSavedUi(true); return; }
+    st.textContent = 'Permohonan telah disimpan, tetapi dokumen belum berjaya dimuat naik. ' + (err?.message || '');
+    $('#docActions').style.display = 'grid';
+  } finally { uploading = false; }
+}
+async function afterSaved() { if (hasDocs()) await uploadDocs(); else showSavedUi(false); }
+$('#docRetry').addEventListener('click', uploadDocs);
+$('#docSkip').addEventListener('click', () => { $('#saveStatus').textContent = 'Dokumen boleh dihantar terus melalui WhatsApp.'; showSavedUi(false); });
+renderDocs();
 
 load(); progress();
 </script>
@@ -408,6 +672,13 @@ window.submitBuyerApplication = async details => {
   const { data, error } = await client.rpc('submit_buyer_application', { p_details: details, p_consent: true });
   if (error) throw new Error('Sistem tidak dapat menerima permohonan buat masa ini.');
   return data;
+};
+// Muat naik dokumen ke bucket peribadi menggunakan URL bertoken daripada fungsi permohonan-docs.
+window.adaCloud = {
+  upload: async (path, token, blob, contentType) => {
+    const { error } = await client.storage.from('permohonan-docs').uploadToSignedUrl(path, token, blob, { contentType });
+    if (error) throw new Error('Muat naik gagal. Semak sambungan internet.');
+  }
 };
 client.rpc('get_public_settings').then(({ data }) => {
   const x = Array.isArray(data) ? data[0] : data;
