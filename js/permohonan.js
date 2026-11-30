@@ -141,6 +141,14 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-how{margin-top:14px;font-size:13px;color:var(--mute)}
 .pm-how summary{cursor:pointer;color:var(--fg);font-weight:600}
 .pm-how ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
+.pm-docs{grid-column:1/-1}
+.pm-doclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pm-doc{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none;color:var(--fg);background:var(--soft);min-width:0}
+.pm-doc:hover{border-color:var(--gold)}
+.pm-doc-th{width:52px;height:52px;border-radius:8px;overflow:hidden;display:grid;place-items:center;background:#0b0f10;font-size:12px;font-weight:800;color:var(--gold);flex:none}
+.pm-doc-th img{width:100%;height:100%;object-fit:cover}
+.pm-doc-t{font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}.pm-doc-t small{display:block;color:var(--mute);font-weight:500}
+.pm-docs .app-actions{margin-top:10px}
 @container (max-width:680px){
   .pm-share-grid,.pm-detail{grid-template-columns:1fr}
   .pm-act>.btn{flex:1 1 calc(50% - 6px)}
@@ -225,6 +233,7 @@ const recordText = a => [
   'Status: '+(a.read_at?'Sudah Baca':'Belum Baca'),
   'Tarikh: '+new Date(a.created_at).toLocaleString('ms-MY'),
   'Rujukan: '+a.id,
+  'Dokumen: '+docsOf(a).length+' fail',
   ...Object.entries(fieldNames).map(([key,label])=>label+': '+(detailsOf(a)[key]??'-')),
   ...Object.entries(detailsOf(a)).filter(([key])=>!(key in fieldNames)).map(([key,value])=>key+': '+String(value))
 ].join('\n');
@@ -253,11 +262,38 @@ function editForm(a){
   '</div><div class="app-actions"><button class="btn" type="button" data-op="paste" data-id="'+esc(a.id)+'">Paste dari clipboard</button><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-op="cancel" data-id="'+esc(a.id)+'">Batal</button></div></form>';
 }
 const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
+// V133: dokumen sokongan (bucket peribadi permohonan-docs). URL bertandatangan 5 minit, dicache.
+const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji'};
+const docsOf=a=>Array.isArray(a.documents)?a.documents.filter(x=>x&&typeof x.path==='string'):[];
+const signedCache=new Map();
+function docsSection(a){
+ const list=docsOf(a);if(!list.length)return '';
+ const order=Object.keys(DOC_T);
+ const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name)));
+ return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan ('+list.length+')</h5><div class="pm-doclist">'+items.map(x=>{
+  const n=/-(\d)\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
+  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip')&&n?' '+n[1]:'');
+  return '<a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>';
+ }).join('')+'</div>'+(ctx.profile?.role==='owner'?'<div class="app-actions"><button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam dokumen</button></div>':'')+'</div>';
+}
+async function hydrateDocs(){
+ if(!expandedId||!app||!ctx.client)return;
+ const a=getRecord(expandedId),list=a?docsOf(a):[];if(!list.length)return;
+ const now=Date.now(),need=list.map(x=>x.path).filter(p=>{const c=signedCache.get(p);return !c||c.exp<now+30000});
+ if(need.length){
+  const {data,error}=await ctx.client.storage.from('permohonan-docs').createSignedUrls(need,300);
+  if(!error&&Array.isArray(data))data.forEach(r=>{if(r&&r.signedUrl&&r.path)signedCache.set(r.path,{url:r.signedUrl,exp:now+300000})});
+ }
+ app.querySelectorAll('a.pm-doc[data-doc-path]').forEach(el=>{
+  const c=signedCache.get(el.dataset.docPath);if(!c)return;
+  el.href=c.url;const img=el.querySelector('img');if(img&&img.getAttribute('src')!==c.url){img.src=c.url;img.hidden=false}
+ });
+}
 function detailView(a){
  const d=detailsOf(a),known=new Set(groups.flatMap(g=>g[1]));
  const extra=Object.keys(d).filter(k=>!known.has(k)&&d[k]!==''&&d[k]!=null);
  const sec=(t,keys)=>{const rows=keys.filter(k=>d[k]!==undefined&&d[k]!==''&&d[k]!=null);if(!rows.length)return '';return '<div class="pm-dsec"><h5>'+esc(t)+'</h5><dl>'+rows.map(k=>'<div><dt>'+esc(fieldNames[k]||k)+'</dt><dd>'+esc(d[k])+'</dd></div>').join('')+'</dl></div>'};
- return '<div class="pm-detail">'+groups.map(g=>sec(g[0],g[1])).join('')+(extra.length?sec('Lain-lain',extra):'')+'<p class="hint">Rujukan: '+esc(a.id)+'</p></div>';
+ return '<div class="pm-detail">'+groups.map(g=>sec(g[0],g[1])).join('')+(extra.length?sec('Lain-lain',extra):'')+docsSection(a)+'<p class="hint">Rujukan: '+esc(a.id)+'</p></div>';
 }
 function ago(t){const s=(Date.now()-new Date(t))/1000;if(s<3600)return Math.max(1,Math.round(s/60))+' min lalu';if(s<86400)return Math.round(s/3600)+' jam lalu';if(s<172800)return 'Semalam';return new Date(t).toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})}
 function renderApplications(){
@@ -278,7 +314,7 @@ function renderApplications(){
   const ini=String(a.applicant_name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
   return '<article class="pm-item'+(isUnread?' is-new':'')+(open?' is-open':'')+'">'+
    '<div class="pm-top"><span class="pm-av">'+esc(ini)+'</span><div class="pm-main"><div class="pm-name"><b>'+esc(a.applicant_name||'-')+'</b>'+(isUnread?'<span class="app-read unread">Baru</span>':'')+'</div>'+
-   '<div class="pm-meta">'+(a.car_interest?'<span class="pm-car">🚗 '+esc(a.car_interest)+'</span>':'')+(a.applicant_phone?'<span>📞 '+esc(a.applicant_phone)+'</span>':'')+'<span>🕒 '+esc(ago(a.created_at))+'</span></div></div></div>'+
+   '<div class="pm-meta">'+(a.car_interest?'<span class="pm-car">🚗 '+esc(a.car_interest)+'</span>':'')+(a.applicant_phone?'<span>📞 '+esc(a.applicant_phone)+'</span>':'')+(docsOf(a).length?'<span>📎 '+docsOf(a).length+' dokumen</span>':'')+'<span>🕒 '+esc(ago(a.created_at))+'</span></div></div></div>'+
    '<div class="pm-act">'+(wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">WhatsApp</a>':'<button class="btn" disabled>Tiada telefon</button>')+
    '<button type="button" class="btn'+(open?' on':'')+'" data-op="view" data-id="'+esc(a.id)+'">'+(open?'Tutup':'Lihat butiran')+'</button>'+
    '<button type="button" class="btn '+(isUnread?'pri':'')+'" data-op="read" data-id="'+esc(a.id)+'">'+(isUnread?'✓ Sudah baca':'Belum baca')+'</button>'+
@@ -289,6 +325,7 @@ function renderApplications(){
     '<button type="button" class="btn app-delete" data-op="delete" data-id="'+esc(a.id)+'">Padam</button></div></details></div>'+
    (open?detailView(a):'')+(editingId===a.id?editForm(a):'')+'</article>';
  }).join('')+(globalThis.adaPg?globalThis.adaPg.nav('apps',rows.length):''):'<div class="pm-empty">'+(applications.length?(q?'Tiada padanan untuk carian ini.':'Tiada permohonan bagi status ini.'):'Belum ada permohonan diterima. Kongsi borang kepada pelanggan di bawah.')+'</div>';
+ hydrateDocs().catch(()=>{});
 }
 
 async function loadApplications(){
@@ -296,7 +333,7 @@ async function loadApplications(){
  if(!target||!ctx.client)return;
  target.textContent='Memuatkan rekod…';
  const {data,error}=await ctx.client.from('buyer_applications')
-   .select('id,created_at,applicant_name,applicant_phone,applicant_email,car_interest,details,status,read_at,read_by')
+   .select('id,created_at,applicant_name,applicant_phone,applicant_email,car_interest,details,status,read_at,read_by,documents')
    .is('deleted_at',null).order('created_at',{ascending:false}).limit(300);
  if(!app?.contains(target))return;
  if(error){target.textContent='Rekod tidak dapat dimuatkan: '+(error.message||'Semak akses staff.');return;}
@@ -359,12 +396,22 @@ async function handleApplicationAction(button){
   if(!confirm('Padam permohonan '+a.applicant_name+' daripada senarai? Rekod akan diarkibkan untuk audit.'))return;
   if(!confirm('Sahkan sekali lagi: rekod akan hilang daripada senarai aktif. Teruskan?'))return;
  }
- if(op!=='read'&&op!=='delete')return;
+ if(op==='deldocs'){
+  if(ctx.profile?.role!=='owner')return;
+  if(!confirm('Padam semua dokumen sokongan '+a.applicant_name+'? Fail IC, lesen, penyata bank dan slip gaji akan dipadam terus.'))return;
+  if(!confirm('Sahkan sekali lagi: dokumen tidak boleh dipulihkan. Teruskan?'))return;
+ }
+ if(op!=='read'&&op!=='delete'&&op!=='deldocs')return;
  busy=true;button.disabled=true;
  try{
   if(op==='read'){
    const readAt=a.read_at?null:new Date().toISOString();
    await updateApplication(a,{read_at:readAt,read_by:readAt?(ctx.profile?.id||null):null},readAt?'Ditanda Sudah Baca.':'Ditanda Belum Baca.');
+  }else if(op==='deldocs'){
+   const paths=docsOf(a).map(x=>x.path);
+   if(paths.length){const {error:re}=await ctx.client.storage.from('permohonan-docs').remove(paths);if(re)throw re;}
+   paths.forEach(p=>signedCache.delete(p));
+   await updateApplication(a,{documents:[]},'Dokumen sokongan dipadam.');
   }else{
    const stamp=new Date().toISOString();
    await updateApplication(a,{deleted_at:stamp,deleted_by:ctx.profile?.id||null},'Permohonan diarkibkan daripada senarai.');
