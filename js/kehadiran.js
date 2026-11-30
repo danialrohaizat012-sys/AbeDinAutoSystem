@@ -102,6 +102,24 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .tw{overflow-x:auto;margin:0 -4px}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .kv .tot{font-weight:800;font-size:17px;color:var(--pri);border-top:1px solid var(--line);padding-top:6px}
+.gk-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.gk-kpi>div{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.gk-kpi b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}.gk-kpi small{color:var(--mute);font-size:12px}
+@container (max-width:620px){.gk-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gk-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mute)}.gk-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gk-rows{display:flex;flex-direction:column;gap:9px}
+.gk-row{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13.5px}
+.gk-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.gk-row .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.gk-bar{display:flex;gap:2px;height:18px;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--fg) 7%,transparent)}
+.gk-bar span{display:block;height:100%;min-width:0}.gk-bar span:first-child{border-radius:4px 0 0 4px}.gk-bar span:last-child{border-radius:0 4px 4px 0}
+.gk-trend{display:flex;align-items:flex-end;gap:2px;height:150px;padding-top:6px;border-bottom:1px solid var(--line)}
+.gk-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;position:relative;cursor:default}
+.gk-col .tot{background:color-mix(in srgb,var(--fg) 9%,transparent);border-radius:4px 4px 0 0;position:relative;display:flex;flex-direction:column;justify-content:flex-end}
+.gk-col .pr{background:#3aa96a;border-radius:4px 4px 0 0}
+.gk-col.we .tot{background:transparent}.gk-col:hover .tot{outline:1px solid var(--mute)}
+.gk-days{display:flex;gap:2px;font-size:10px;color:var(--mute)}.gk-days span{flex:1;text-align:center;min-width:0;overflow:hidden}
+.gk-tbl{width:100%;border-collapse:collapse;font-size:13px}.gk-tbl th,.gk-tbl td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}.gk-tbl th:first-child,.gk-tbl td:first-child{text-align:left}
+.gk-tbl th{color:var(--mute);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
 .big{font-size:26px;font-weight:800;color:var(--pri);font-variant-numeric:tabular-nums}
 .ov{color:var(--fg);font:15px/1.45 var(--f);position:fixed;inset:0;background:#000c;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:640px){.ov{align-items:center;padding:20px}}
@@ -459,7 +477,7 @@ const KIND = { in:"MASUK", out:"BALIK", rest_start:"REHAT", rest_end:"HABIS REHA
 const KIND_LABEL = { in:"Masuk", out:"Balik", rest_start:"Mula rehat", rest_end:"Habis rehat" };
 function tabs() {
   const n = (S.requests || []).filter(r => r.status === "pending").length;
-  const t = S.owner ? [["papan","Papan"],["punch","Punch"],["today","Harian"],["lulus",`Kelulusan${n ? ` <span class="badge">${n}</span>` : ""}`],["kalendar","Kalendar"],["gaji","Gaji & Laporan"],["tetapan","Tetapan"]]
+  const t = S.owner ? [["papan","Papan"],["grafik","Grafik"],["punch","Punch"],["today","Harian"],["lulus",`Kelulusan${n ? ` <span class="badge">${n}</span>` : ""}`],["kalendar","Kalendar"],["gaji","Gaji & Laporan"],["tetapan","Tetapan"]]
     : [["punch","Punch"],["rekod","Rekod Saya"]];
   return `<div class="tabs">${t.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join("")}</div>`;
 }
@@ -468,7 +486,7 @@ function render() {
   let h = `<div class="r"><h1>Kehadiran</h1><button class="sm" data-act="reload" title="Muat semula">↻</button></div>${tabs()}`;
   if (S.err) h += `<div class="notice err">${esc(S.err)}</div>`;
   if (!S.loaded) h += `<div class="card"><p class="mute">Memuatkan…</p></div>`;
-  else { const v = ({ papan:viewPapan, today:viewToday, gaji:viewGaji, tetapan:viewTetapan, rekod:viewRekod, lulus:viewLulus, kalendar:viewKalendar }[S.tab] || viewPunch)();
+  else { const v = ({ papan:viewPapan, grafik:viewGrafik, today:viewToday, gaji:viewGaji, tetapan:viewTetapan, rekod:viewRekod, lulus:viewLulus, kalendar:viewKalendar }[S.tab] || viewPunch)();
     h += v; }
   app.innerHTML = h;
   signPhotos(S.punches);
@@ -796,6 +814,56 @@ function printReport(ids) {
 const monthNameMs = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("ms-MY", { month:"long", year:"numeric", timeZone:"UTC" }); };
 
 /* --- Tetapan (Owner) --- */
+/* ---------- Grafik kehadiran (Owner) ---------- */
+const GK = { hadir:"#3aa96a", cuti:"#5b93e6", tiada:"#e5534b", lewat:"#d99a1e" };
+function viewGrafik() {
+  const staff = activeStaff().filter(s => s.role !== "owner" || S.punches.some(p => p.staff_id === s.id));
+  const rows = staff.map(s => {
+    const { days, c } = staffMonth(s.id);
+    const wd = days.filter(d => d.workday && !d.future);
+    const hadir = wd.filter(d => d.present).length, cuti = (c.paidLeave || 0) + (c.unpaidLeave || 0), tiada = Math.max(0, c.absent || 0);
+    const base = wd.length, rate = base ? Math.round(hadir / base * 100) : 0;
+    return { s, days, c, base, hadir, cuti, tiada, rate };
+  }).sort((a, b) => b.rate - a.rate || b.hadir - a.hadir);
+  const sum = (k) => rows.reduce((a, r) => a + (typeof k === "function" ? k(r) : r[k]), 0);
+  const base = sum("base"), hadir = sum("hadir"), rate = base ? Math.round(hadir / base * 100) : 0;
+  const lateN = sum(r => r.c.lateCount || 0), lateM = sum(r => r.c.lateMin || 0), otM = sum(r => r.c.otMin || 0), tiada = sum("tiada");
+  // trend harian
+  const [a, b] = monthRange(S.month), keys = []; for (let k = a; k < b; k = nextDay(k)) keys.push(k);
+  const trend = keys.map(k => { let sched = 0, pres = 0, late = 0, fut = false;
+    rows.forEach(r => { const d = r.days.find(x => x.key === k); if (!d) return; if (d.future) fut = true; if (d.workday && !d.future) { sched++; if (d.present) pres++; if (d.late > 0) late++; } });
+    return { k, sched, pres, late, fut }; });
+  const tmax = Math.max(1, ...trend.map(t => t.sched), rows.length);
+  const maxW = Math.max(1, ...rows.map(r => r.c.workedMin || 0)), maxL = Math.max(1, ...rows.map(r => r.c.lateCount || 0));
+  const seg = (n, tot, col, lbl) => n > 0 ? `<span style="flex:${n} 1 0;background:${col}" data-gk="${esc(lbl)}: ${n} hari"></span>` : "";
+  const ttl = r => `${r.s.full_name || "Staff"} — Hadir ${r.hadir}, Cuti ${r.cuti}, Tidak hadir ${r.tiada} daripada ${r.base} hari kerja`;
+  return `<div class="ap">
+  <div class="card full"><div class="r"><h3>Grafik kehadiran</h3>${monthInput()}</div>
+    <div class="gk-kpi">
+      <div><small>Kadar kehadiran</small><b>${base ? rate + "%" : "–"}</b><small>${hadir} / ${base} hari kerja</small></div>
+      <div><small>Tidak hadir</small><b>${tiada}</b><small>hari (tanpa cuti)</small></div>
+      <div><small>Lewat</small><b>${lateN}</b><small>kali · ${fmtMin(lateM)}</small></div>
+      <div><small>OT dibayar</small><b>${fmtMin(otM)}</b><small>${rows.length} staf</small></div>
+    </div></div>
+  <div class="card full"><div class="r"><h3>Kehadiran ikut staf</h3><div class="gk-leg"><span><i style="background:${GK.hadir}"></i>Hadir</span><span><i style="background:${GK.cuti}"></i>Cuti</span><span><i style="background:${GK.tiada}"></i>Tidak hadir</span></div></div>
+    ${rows.length ? `<div class="gk-rows">${rows.map(r => `<div class="gk-row" title="${esc(ttl(r))}" data-gk="${esc(ttl(r))}"><span class="nm">${esc(r.s.full_name || "Staff")}</span>
+      <div class="gk-bar">${r.base ? seg(r.hadir, r.base, GK.hadir, "Hadir") + seg(r.cuti, r.base, GK.cuti, "Cuti") + seg(r.tiada, r.base, GK.tiada, "Tidak hadir") : ""}</div>
+      <span class="val">${r.base ? r.rate + "%" : "–"}</span></div>`).join("")}</div>
+      <small class="mute">Peratus = hari hadir ÷ hari kerja yang sudah berlalu bulan ini. Hari rehat dan cuti umum tidak dikira.</small>` : `<p class="mute">Belum ada staf atau rekod bulan ini.</p>`}</div>
+  <div class="card full"><div class="r"><h3>Trend harian</h3><div class="gk-leg"><span><i style="background:${GK.hadir}"></i>Hadir</span><span><i style="background:color-mix(in srgb,var(--fg) 9%,transparent)"></i>Dijadual kerja</span></div></div>
+    <div class="gk-trend">${trend.map(t => { const d = new Date(t.k + "T00:00:00Z"), lbl = `${dayLabel(t.k)}: ${t.fut ? "belum berlaku" : `${t.pres}/${t.sched} hadir${t.late ? `, ${t.late} lewat` : ""}`}`;
+      return `<div class="gk-col ${t.sched ? "" : "we"}" title="${esc(lbl)}" data-gk="${esc(lbl)}"><div class="tot" style="height:${t.sched / tmax * 100}%"><div class="pr" style="height:${t.sched ? t.pres / t.sched * 100 : 0}%"></div></div></div>`; }).join("")}</div>
+    <div class="gk-days">${trend.map(t => { const n = +t.k.slice(8); return `<span>${n === 1 || n % 5 === 0 ? n : ""}</span>`; }).join("")}</div>
+    <small class="mute">Setiap lajur satu hari. Lajur kelabu = staf dijadual kerja, hijau = yang hadir. Sentuh/halakan pada lajur untuk butiran.</small></div>
+  <div class="card"><h3>Lewat ikut staf</h3>${rows.some(r => r.c.lateCount) ? `<div class="gk-rows">${[...rows].sort((x, y) => (y.c.lateCount || 0) - (x.c.lateCount || 0)).filter(r => r.c.lateCount).map(r => `<div class="gk-row" title="${esc(`${r.s.full_name}: ${r.c.lateCount} kali, ${fmtMin(r.c.lateMin)}`)}" data-gk="${esc(`${r.s.full_name}: ${r.c.lateCount} kali, ${fmtMin(r.c.lateMin)}`)}"><span class="nm">${esc(r.s.full_name || "Staff")}</span>
+      <div class="gk-bar" style="background:transparent"><span style="flex:0 0 ${(r.c.lateCount / maxL) * 100}%;background:${GK.lewat};border-radius:4px"></span></div><span class="val">${r.c.lateCount}×</span></div>`).join("")}</div>` : `<p class="mute">Tiada staf lewat bulan ini.</p>`}</div>
+  <div class="card"><h3>Jam kerja ikut staf</h3>${rows.length ? `<div class="gk-rows">${[...rows].sort((x, y) => (y.c.workedMin || 0) - (x.c.workedMin || 0)).map(r => `<div class="gk-row" title="${esc(`${r.s.full_name}: ${fmtMin(r.c.workedMin)} kerja${r.c.otMin ? `, OT ${fmtMin(r.c.otMin)}` : ""}`)}" data-gk="${esc(`${r.s.full_name}: ${fmtMin(r.c.workedMin)} kerja${r.c.otMin ? `, OT ${fmtMin(r.c.otMin)}` : ""}`)}"><span class="nm">${esc(r.s.full_name || "Staff")}</span>
+      <div class="gk-bar" style="background:transparent"><span style="flex:0 0 ${((r.c.workedMin || 0) / maxW) * 100}%;background:var(--pri);border-radius:4px"></span></div><span class="val">${Math.round((r.c.workedMin || 0) / 60)}j</span></div>`).join("")}</div>` : `<p class="mute">Tiada data.</p>`}</div>
+  <details class="card full"><summary style="cursor:pointer;font-weight:700">Jadual data</summary>
+    <div style="overflow-x:auto"><table class="gk-tbl"><thead><tr><th>Staf</th><th>Hari kerja</th><th>Hadir</th><th>Cuti</th><th>Tidak hadir</th><th>%</th><th>Lewat</th><th>Jam kerja</th><th>OT</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.s.full_name || "Staff")}</td><td>${r.base}</td><td>${r.hadir}</td><td>${r.cuti}</td><td>${r.tiada}</td><td>${r.base ? r.rate + "%" : "–"}</td><td>${r.c.lateCount || 0} · ${fmtMin(r.c.lateMin)}</td><td>${fmtMin(r.c.workedMin)}</td><td>${fmtMin(r.c.otMin)}</td></tr>`).join("")}</tbody></table></div></details>
+  </div>`;
+}
 function viewTetapan() {
   const st = S.settings;
   const days = [1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" name="wd" value="${d}" ${(st.work_days || []).includes(d) ? "checked" : ""}> ${DAYS[d]}</label>`).join("");
@@ -1230,7 +1298,7 @@ async function loadTab(silent) {
     if (!S.settings) await loadBase();
     let a, b; const t = nowKey();
     if (S.tab === "today") [a, b] = [S.day, nextDay(S.day)];
-    else if (["gaji","rekod","lulus","kalendar"].includes(S.tab)) [a, b] = monthRange(S.month);
+    else if (["gaji","rekod","lulus","kalendar","grafik"].includes(S.tab)) [a, b] = monthRange(S.month);
     else if (S.tab === "tetapan") [a, b] = [S.week, addDays(S.week, 7)];
     else [a, b] = [t, nextDay(t)];
     S.punches = S.tab === "tetapan" ? [] : await loadPunches(a, b);
@@ -1243,6 +1311,7 @@ async function loadTab(silent) {
   render();
 }
 function onClick(e) {
+  const gk = e.target.closest?.("[data-gk]"); if (gk && !e.target.closest("[data-tab],[data-act],[data-punch]")) { toast(gk.dataset.gk); return; }
   const t = e.target.closest("[data-tab],[data-act],[data-punch]"); if (!t) return;
   if (t.dataset.tab) { S.tab = t.dataset.tab; S.loaded = false; render(); loadTab(); return; }
   if (t.dataset.punch) return openPunch(t.dataset.punch);
