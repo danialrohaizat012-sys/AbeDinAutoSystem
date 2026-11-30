@@ -713,7 +713,7 @@ function showSavedUi(withDocs) {
   if (!text.includes('No. rujukan:')) text += '\n\nNo. rujukan: ' + savedApplicationId.slice(0, 8).toUpperCase();
   $('#out').textContent = text;
   const num = String(window.WHATSAPP_PENJUAL || '').replace(/\D/g, '');
-  $('#wa').href = (num ? `https://wa.me/${num}` : 'https://wa.me/') + '?text=' + encodeURIComponent(text);
+  $('#wa').href = (num ? `https://wa.me/${num}` : 'https://wa.me/') + '?text=' + encodeURIComponent(noticeText(withDocs));
   $('#docActions').style.display = 'none';
   $('#done').style.display = 'flex';
   $('#wa').style.display = 'inline-flex';
@@ -726,6 +726,24 @@ function showSavedUi(withDocs) {
   }
 }
 let waOpened = false;
+// Mesej WhatsApp: ucapan ringkas bahawa pelanggan telah melengkapkan borang (maklumat penuh tersimpan dalam sistem).
+function noticeText(withDocs) {
+  const v = n => valueOf(f[n]) || '-';
+  const nDocs = withDocs ? activeSlots().reduce((t, k) => t + docs[k].length, 0) : 0;
+  return [
+    'Assalamualaikum / Salam sejahtera Abe Din Auto 👋',
+    '',
+    `Saya *${v('nama')}* telah *melengkapkan borang permohonan semakan kelayakan* pembiayaan kereta.`,
+    '',
+    `No. rujukan : *${savedApplicationId.slice(0, 8).toUpperCase()}*`,
+    `No. telefon : ${v('tel')}`,
+    `Pekerjaan : ${v('jenisKerja')}`,
+    `Kereta diminati : ${v('kereta')}`,
+    `Dokumen : ${nDocs ? nDocs + ' fail telah dimuat naik' : 'belum dimuat naik'}`,
+    '',
+    'Mohon pihak Abe Din Auto semak permohonan saya. Terima kasih 🙏'
+  ].join('\n');
+}
 let uploading = false;
 async function uploadDocs() {
   if (uploading || !savedApplicationId) return; uploading = true;
