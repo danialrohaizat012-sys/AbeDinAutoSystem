@@ -308,7 +308,7 @@ function docsSection(a){
  (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
    '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
    '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
- (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Salin detail &amp; kongsi ke WhatsApp ('+list.length+' fail)</button><button type="button" class="btn" data-op="copysharetext" data-id="'+esc(a.id)+'">Salin teks penuh pemohon</button></div><p class="hint">Teks penuh disalin semasa perkongsian. Jika WhatsApp memendekkan teks, padam teks yang tidak lengkap dan tekan Paste sebelum hantar. Kongsi hanya dengan penerima yang dibenarkan.</p><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
+ (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Hantar dokumen sahaja ke WhatsApp ('+list.length+' fail)</button></div><p class="hint">Hanya dokumen sokongan asal dikongsi, tanpa teks atau PDF maklumat pemohon. Kongsi hanya dengan penerima yang dibenarkan.</p><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
  '<div class="app-actions">'+(list.length?'<button type="button" class="btn pri" data-op="dldocs" data-id="'+esc(a.id)+'">⬇ Muat turun semua</button>':'')+
  (edit?'':'<button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">✎ Edit / tambah dokumen</button>')+
  (owner&&list.length&&!edit?'<button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam semua dokumen</button>':'')+'</div></div>';
@@ -482,39 +482,36 @@ async function copyApplicantShareText(text){
  finally{node?.remove();try{active?.focus({preventScroll:true})}catch(_){}}
 }
 async function shareAllDocs(a,button){
- const list=docsOf(a),original='Salin detail & kongsi ke WhatsApp ('+list.length+' fail)',text=applicantShareText(a);
- const fallback='Peranti ini tidak menyokong perkongsian semua fail serentak. Gunakan Muat turun semua, kemudian lampirkan fail secara manual.';
- const key=JSON.stringify([a.id,ctx.profile?.id,text,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
+ const list=docsOf(a),original='Hantar dokumen sahaja ke WhatsApp ('+list.length+' fail)';
+ const fallback='Peranti ini tidak menyokong perkongsian semua fail serentak. Gunakan Muat turun semua, kemudian lampirkan dokumen sokongan asal sahaja secara manual.';
+ const key=JSON.stringify([a.id,ctx.profile?.id,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
  if(!list.length)return;
- // Start copying immediately within the click, without waiting before native sharing.
- const copyResult=copyApplicantShareText(text);
- const copyHint=async()=>await copyResult?' Teks penuh disalin. Jika mesej tidak lengkap, padam teks separa dan Paste sebelum hantar.':' Teks tidak dapat disalin automatik. Gunakan butang Salin teks penuh pemohon.';
- if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback+await copyHint());return}
+ if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback);return}
  let files=preparedDocs?.key===key&&preparedDocs.button===button?preparedDocs.files:null;
  const alreadyReady=!!files;
  clearPreparedDocs();
  button.disabled=true;
  try{
-  if(!files){button.textContent='Menyediakan detail & dokumen…';files=await getShareFiles(a,button)}
+  if(!files){button.textContent='Menyediakan dokumen…';files=await getShareFiles(a,button)}
   if(!button.isConnected||expandedId!==a.id)return;
-  if(files.length!==list.length)throw new Error('Detail atau dokumen tidak lengkap. Tiada fail dikongsi.');
-  if(!navigator.canShare({files})){shareStatus(button,fallback+await copyHint());return}
+  if(files.length!==list.length)throw new Error('Dokumen tidak lengkap. Tiada fail dikongsi.');
+  if(!navigator.canShare({files})){shareStatus(button,fallback);return}
   const ready=()=>{
    const state={key,button,files};
    state.timer=setTimeout(()=>{if(preparedDocs===state){clearPreparedDocs();if(button.isConnected){button.textContent=original;shareStatus(button,'Fail sementara tamat tempoh. Tekan untuk sediakan semula.')}}},60000);
    preparedDocs=state;button.textContent='Buka WhatsApp / Kongsi ('+files.length+' fail)';
-   shareStatus(button,'Maklumat pemohon dan semua dokumen sedia. Tekan sekali lagi, pilih WhatsApp dan penerima yang dibenarkan.');
+   shareStatus(button,'Semua dokumen sedia. Tekan sekali lagi, pilih WhatsApp dan penerima yang dibenarkan.');
   };
   if(navigator.userActivation?.isActive===false){ready();return}
   try{
-   await navigator.share(navigator.canShare({files,text})?{files,text}:{files});
-   shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.'+await copyHint());
+   await navigator.share({files});
+   shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.');
   }catch(e){
-   if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.'+await copyHint());return}
+   if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.');return}
    if(e.name==='NotAllowedError'&&!alreadyReady){ready();return}
-   shareStatus(button,fallback+await copyHint());
+   shareStatus(button,fallback);
   }
- }catch(e){shareStatus(button,(e.message||'Gagal menyediakan dokumen. Tiada fail dikongsi.')+await copyHint())}
+ }catch(e){shareStatus(button,(e.message||'Gagal menyediakan dokumen. Tiada fail dikongsi.'))}
  finally{button.disabled=false;if(preparedDocs?.button!==button)button.textContent=original}
 }
 async function downloadAllDocs(a,button){
