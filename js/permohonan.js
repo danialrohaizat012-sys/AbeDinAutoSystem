@@ -379,8 +379,8 @@ function applicantShareSections(a){
  return sections;
 }
 function applicantShareText(a){
- const sections=applicantShareSections(a);
- return ['*ABE DIN AUTO*','*BORANG PERMOHONAN PELANGGAN*',...sections.map((section,i)=>'──────────────\n*'+(i+1)+'. '+section.title.toUpperCase()+'*\n\n'+section.rows.map(([label,value])=>label+': '+value.replace(/\r\n|\r|\n/g,'\n    ')).join('\n')),'──────────────','_Sulit • Untuk urusan permohonan yang dibenarkan sahaja._'].join('\n\n');
+ const sections=applicantShareSections(a).filter(section=>section.title!=='Ringkasan permohonan');
+ return ['*ABE DIN AUTO*','*BORANG PERMOHONAN PELANGGAN*',...sections.map((section,i)=>'──────────────\n*'+String(i+1).padStart(2,'0')+'. '+section.title.toUpperCase()+'*\n\n'+section.rows.map(([label,value])=>label+': '+value.replace(/\r\n|\r|\n/g,'\n    ')).join('\n')),'──────────────','_Sulit • Untuk urusan permohonan yang dibenarkan sahaja._'].join('\n\n');
 }
 async function applicantDetailsPdf(a){
  const lib=await applicantPdfLib(),pdf=await lib.PDFDocument.create();
