@@ -157,6 +157,10 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-doc-t{font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}.pm-doc-t small{display:block;color:var(--mute);font-weight:500}
 .pm-docs .app-actions{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
 .pm-docs .app-actions .btn{flex:1 1 150px;min-height:42px}
+.pm-docs .pm-share-docs{flex:1 0 100%;background:#16834b;border-color:#16834b;color:#fff}
+.pm-docs .pm-share-docs:disabled{opacity:.7;cursor:wait}
+.pm-docshare-status{margin:7px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.pm-docshare-status:empty{display:none}
 .pm-docwrap{position:relative;min-width:0}
 .pm-docx{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:8px;border:1px solid rgba(228,119,119,.5);background:#141a1b;color:#ff9b9b;cursor:pointer;font-size:14px;line-height:1;padding:0}
 .pm-docadd{margin-top:12px;border:1px dashed var(--gold);border-radius:12px;padding:12px;display:grid;gap:10px}
@@ -299,6 +303,7 @@ function docsSection(a){
  (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
    '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
    '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
+ (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Hantar semua ke WhatsApp ('+list.length+')</button></div><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
  '<div class="app-actions">'+(list.length?'<button type="button" class="btn pri" data-op="dldocs" data-id="'+esc(a.id)+'">⬇ Muat turun semua</button>':'')+
  (edit?'':'<button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">✎ Edit / tambah dokumen</button>')+
  (owner&&list.length&&!edit?'<button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam semua dokumen</button>':'')+'</div></div>';
@@ -332,6 +337,72 @@ async function addStaffDocs(a,slot,files){
  await updateApplication(a,{documents:list},files.length+' dokumen ditambah.');
 }
 const safeName=s=>String(s||'pemohon').replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'_').slice(0,40)||'pemohon';
+// Prepare original stored files only on explicit request. Never share storage URLs.
+let preparedDocs=null;
+function clearPreparedDocs(){if(preparedDocs){clearTimeout(preparedDocs.timer);preparedDocs=null}}
+function shareStatus(button,message){const node=button.closest('.pm-docs')?.querySelector('.pm-docshare-status');if(node)node.textContent=message}
+function shareDocName(x,used){
+ const raw=String(x.name||x.path.split('/').pop()||'dokumen');
+ const ext=(raw.match(/\.([a-z0-9]+)$/i)||[])[1]||({ 'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[x.mime]||'bin');
+ const n=raw.match(/-(\d+)\.[^.]+$/);
+ const base=String(DOC_T[x.slot]||raw.replace(/\.[^.]+$/,'')).replace(/[^a-zA-Z0-9 _-]/g,'').trim().replace(/\s+/g,'_')||'Dokumen';
+ let name=base+(DOC_T[x.slot]&&n?'_'+n[1]:'')+'.'+ext,idx=2;
+ while(used.has(name))name=base+(DOC_T[x.slot]&&n?'_'+n[1]:'')+'_'+idx+++'.'+ext;
+ used.add(name);return name;
+}
+async function getShareFiles(a,button){
+ const list=docsOf(a),client=ctx.client,used=new Set();
+ const {data,error}=await client.storage.from('permohonan-docs').createSignedUrls(list.map(x=>x.path),300);
+ if(error||!Array.isArray(data))throw new Error('Gagal menyediakan dokumen.');
+ const urls=list.map(x=>data.find(y=>y.path===x.path)?.signedUrl);
+ if(urls.some(u=>!u))throw new Error('Ada dokumen tidak dapat diakses. Tiada fail dikongsi.');
+ const names=list.map(x=>shareDocName(x,used)),files=[];
+ for(let i=0;i<list.length;i+=4){
+  if(!button.isConnected)throw new Error('Paparan telah berubah. Cuba semula.');
+  const batch=await Promise.all(list.slice(i,i+4).map(async(x,j)=>{
+   const response=await fetch(urls[i+j],{cache:'no-store'});
+   if(!response.ok)throw new Error('Gagal membaca '+names[i+j]+'. Tiada fail dikongsi.');
+   const blob=await response.blob();
+   return new File([blob],names[i+j],{type:x.mime||blob.type||'application/octet-stream'});
+  }));
+  files.push(...batch);
+  shareStatus(button,'Menyediakan '+files.length+'/'+list.length+' fail…');
+ }
+ return files;
+}
+async function shareAllDocs(a,button){
+ const list=docsOf(a),original='Hantar semua ke WhatsApp ('+list.length+')';
+ const fallback='Peranti ini tidak menyokong perkongsian semua fail serentak. Gunakan Muat turun semua, kemudian lampirkan fail secara manual.';
+ const key=JSON.stringify([a.id,ctx.profile?.id,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
+ if(!list.length)return;
+ if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback);return}
+ let files=preparedDocs?.key===key&&preparedDocs.button===button?preparedDocs.files:null;
+ const alreadyReady=!!files;
+ clearPreparedDocs();
+ button.disabled=true;
+ try{
+  if(!files){button.textContent='Menyediakan dokumen…';files=await getShareFiles(a,button)}
+  if(!button.isConnected||expandedId!==a.id)return;
+  if(files.length!==list.length)throw new Error('Dokumen tidak lengkap. Tiada fail dikongsi.');
+  if(!navigator.canShare({files})){shareStatus(button,fallback);return}
+  const ready=()=>{
+   const state={key,button,files};
+   state.timer=setTimeout(()=>{if(preparedDocs===state){clearPreparedDocs();if(button.isConnected){button.textContent=original;shareStatus(button,'Fail sementara tamat tempoh. Tekan untuk sediakan semula.')}}},60000);
+   preparedDocs=state;button.textContent='Buka WhatsApp / Kongsi ('+files.length+' fail)';
+   shareStatus(button,'Semua fail sedia. Tekan sekali lagi, pilih WhatsApp dan penerima yang dibenarkan.');
+  };
+  if(navigator.userActivation?.isActive===false){ready();return}
+  try{
+   await navigator.share({files});
+   shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.');
+  }catch(e){
+   if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.');return}
+   if(e.name==='NotAllowedError'&&!alreadyReady){ready();return}
+   shareStatus(button,fallback);
+  }
+ }catch(e){shareStatus(button,e.message||'Gagal menyediakan dokumen. Tiada fail dikongsi.')}
+ finally{button.disabled=false;if(preparedDocs?.button!==button)button.textContent=original}
+}
 async function downloadAllDocs(a,button){
  const list=docsOf(a);if(!list.length)return;
  const old=button.textContent;
@@ -375,6 +446,7 @@ function detailView(a){
 }
 function ago(t){const s=(Date.now()-new Date(t))/1000;if(s<3600)return Math.max(1,Math.round(s/60))+' min lalu';if(s<86400)return Math.round(s/3600)+' jam lalu';if(s<172800)return 'Semalam';return new Date(t).toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})}
 function renderApplications(){
+ clearPreparedDocs();
  const target=app?.querySelector('#applications');if(!target)return;
  const q=String(S.q||'').trim().toLowerCase();
  const base=q?applications.filter(a=>[a.applicant_name,a.applicant_phone,a.car_interest,a.applicant_email].some(x=>String(x||'').toLowerCase().includes(q))):applications;
@@ -475,6 +547,7 @@ async function handleApplicationAction(button){
   if(!confirm('Sahkan sekali lagi: rekod akan hilang daripada senarai aktif. Teruskan?'))return;
  }
  if(op==='editdocs'){docEditId=docEditId===id?null:id;expandedId=id;renderApplications();return;}
+ if(op==='sharedocs'){busy=true;try{await shareAllDocs(a,button)}finally{busy=false}return;}
  if(op==='dldocs'||op==='adddocs'||op==='deldoc'){
   if(op==='deldoc'&&(ctx.profile?.role!=='owner'||!confirm('Padam dokumen ini? Fail tidak boleh dipulihkan.')))return;
   busy=true;button.disabled=true;const old=button.textContent;
@@ -558,6 +631,7 @@ async function copy(text, btn) {
 }
 
 export function mountPermohonan(el, c) {
+  clearPreparedDocs();
   ctx = c || {};
   const root = el.shadowRoot || el.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>${CSS}</style><div class="shell"><div class="wrap" id="app"></div></div>`;
