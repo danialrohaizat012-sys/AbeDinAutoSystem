@@ -362,36 +362,81 @@ function applicantPdfLib(){
  }).catch(e=>{applicantPdfLibPromise=null;throw e});
  return applicantPdfLibPromise;
 }
-function applicantShareText(a){
+function applicantShareSections(a){
  const d=detailsOf(a),current={nama:a.applicant_name,tel:a.applicant_phone,email:a.applicant_email,kereta:a.car_interest};
- const value=k=>{const v=current[k]??d[k];return v==null||v===''?'-':typeof v==='object'?JSON.stringify(v):String(v)};
- const known=new Set(groups.flatMap(g=>g[1]));
- const lines=['ABE DIN AUTO | MAKLUMAT PERMOHONAN','Rujukan: '+a.id,'Tarikh: '+new Date(a.created_at).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'}),'Dokumen sokongan: '+docsOf(a).length+' fail'];
- for(const [title,keys] of groups){lines.push('',title.toUpperCase());for(const k of keys)lines.push((fieldNames[k]||k)+': '+value(k))}
+ const fmt=v=>v==null||v===''?'-':typeof v==='object'?JSON.stringify(v):String(v);
+ const value=k=>fmt(current[k]??d[k]);
+ const labels={nama:'Nama penuh',ic:'No. kad pengenalan',tel:'No. telefon',email:'Emel',kahwin:'Status perkahwinan',mulaKerja:'Tarikh mula kerja',warisTel:'No. telefon waris'};
+ const label=k=>labels[k]||fieldNames[k]||k;
+ const sections=[{title:'Ringkasan permohonan',rows:[['Rujukan',fmt(a.id)],['Tarikh permohonan',new Date(a.created_at).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'})],['Dokumen sokongan',docsOf(a).length+' fail']]}];
+ const layout=[['Maklumat peribadi',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Maklumat alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Maklumat pekerjaan / perniagaan',['jenisKerja','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Maklumat waris / rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Maklumat kenderaan',['kereta']]];
+ const known=new Set(layout.flatMap(g=>g[1]));
+ for(const [title,keys] of layout)sections.push({title,rows:keys.map(k=>[label(k),value(k)])});
  const extra=Object.keys(d).filter(k=>!known.has(k));
- if(extra.length){lines.push('','MAKLUMAT TAMBAHAN');for(const k of extra)lines.push((fieldNames[k]||k)+': '+value(k))}
- // Preserve historical values if an indexed field differs from its stored form value.
+ if(extra.length)sections.push({title:'Maklumat tambahan',rows:extra.map(k=>[label(k),value(k)])});
  const differences=Object.keys(current).filter(k=>current[k]!=null&&d[k]!=null&&String(current[k])!==String(d[k]));
- if(differences.length){lines.push('','MAKLUMAT ASAL BORANG');for(const k of differences)lines.push((fieldNames[k]||k)+': '+(typeof d[k]==='object'?JSON.stringify(d[k]):String(d[k])))}
- return lines.join('\n');
+ if(differences.length)sections.push({title:'Maklumat asal borang',rows:differences.map(k=>[label(k),fmt(d[k])])});
+ return sections;
 }
-async function applicantDetailsPdf(a,text){
+function applicantShareText(a){
+ const sections=applicantShareSections(a);
+ return ['*ABE DIN AUTO*','*BORANG PERMOHONAN PELANGGAN*',...sections.map((section,i)=>'──────────────\n*'+(i+1)+'. '+section.title.toUpperCase()+'*\n\n'+section.rows.map(([label,value])=>label+': '+value.replace(/\r\n|\r|\n/g,'\n    ')).join('\n')),'──────────────','_Sulit • Untuk urusan permohonan yang dibenarkan sahaja._'].join('\n\n');
+}
+async function applicantDetailsPdf(a){
  const lib=await applicantPdfLib(),pdf=await lib.PDFDocument.create();
  const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=1754;
  const g=canvas.getContext('2d');if(!g)throw new Error('PDF maklumat pemohon tidak dapat dijana.');
- const left=80,width=1080,bottom=1600;let y=0,pageNo=0;
- const start=()=>{pageNo++;g.fillStyle='#ffffff';g.fillRect(0,0,1240,1754);g.fillStyle='#19202a';g.fillRect(0,0,1240,135);g.fillStyle='#d8ad57';g.font='bold 38px Arial,sans-serif';g.fillText('ABE DIN AUTO',left,65);g.fillStyle='#ffffff';g.font='25px Arial,sans-serif';g.fillText('Maklumat permohonan pelanggan',left,105);y=195};
- const flush=async()=>{g.fillStyle='#667085';g.font='23px Arial,sans-serif';g.fillText('Dokumen sulit • Halaman '+pageNo,left,1690);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Gagal menjana halaman PDF.');const img=await pdf.embedPng(await blob.arrayBuffer());const page=pdf.addPage([595.28,841.89]);page.drawImage(img,{x:0,y:0,width:595.28,height:841.89})};
- const line=async(v,bold)=>{if(y>bottom){await flush();start()}g.fillStyle=bold?'#785415':'#182230';g.font=(bold?'bold ':'')+'27px Arial,sans-serif';g.fillText(v,left,y);y+=40};
+ const left=72,right=1168,labelX=90,valueX=485,labelWidth=370,valueWidth=660,bottom=1610;
+ const font=(size,bold=false)=>(bold?'bold ':'')+size+'px Arial,sans-serif';
+ let y=0,pageNo=0;
+ const start=()=>{pageNo++;g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.fillStyle='#18212b';g.fillRect(0,0,1240,140);g.fillStyle='#d8ad57';g.fillRect(0,140,1240,7);g.font=font(38,true);g.fillText('ABE DIN AUTO',left,65);g.fillStyle='#fff';g.font=font(27);g.fillText('BORANG PERMOHONAN PELANGGAN',left,108);y=185};
+ const flush=async()=>{g.fillStyle='#d9dee5';g.fillRect(left,1650,right-left,2);g.fillStyle='#667085';g.font=font(22);g.fillText('SULIT  |  Untuk urusan permohonan yang dibenarkan sahaja',left,1690);g.textAlign='right';g.fillText('Halaman '+pageNo,right,1690);g.textAlign='left';const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Gagal menjana halaman PDF.');const img=await pdf.embedPng(await blob.arrayBuffer());const page=pdf.addPage([595.28,841.89]);page.drawImage(img,{x:0,y:0,width:595.28,height:841.89})};
+ function wrap(value,maxWidth,f){
+  g.font=f;const lines=[];
+  for(const paragraph of String(value).replace(/\r\n|\r/g,'\n').split('\n')){
+   if(!paragraph){lines.push('');continue}
+   let row='';
+   for(const part of paragraph.split(/(\s+)/u)){
+    if(!part)continue;
+    if(row&&g.measureText(row+part).width>maxWidth){lines.push(row.trimEnd());row=''}
+    if(!row&&!part.trim())continue;
+    for(const ch of part){if(row&&g.measureText(row+ch).width>maxWidth){lines.push(row.trimEnd());row=''}row+=ch}
+   }
+   if(row)lines.push(row.trimEnd());
+  }
+  return lines.length?lines:[''];
+ }
+ function heading(title,index,continued=false){
+  g.fillStyle='#eef1f5';g.fillRect(left,y,right-left,50);g.fillStyle='#b88a35';g.fillRect(left,y,7,50);g.fillStyle='#202b38';g.font=font(26,true);g.fillText(String(index+1).padStart(2,'0')+'  '+title+(continued?' (samb.)':''),labelX,y+34);y+=57;
+ }
  start();
- for(const raw of text.split('\n').slice(1)){
-  if(!raw.trim()){y+=16;continue}
-  const bold=raw===raw.toUpperCase()&&!raw.includes(':');
-  g.font=(bold?'bold ':'')+'27px Arial,sans-serif';
-  let row='';
-  // Split by Unicode code point so long fields and non-Latin text are never truncated.
-  for(const c of raw){if(row&&g.measureText(row+c).width>width){await line(row,bold);row=''}row+=c}
-  if(row)await line(row,bold);
+ const sections=applicantShareSections(a);
+ for(let si=0;si<sections.length;si++){
+  const section=sections[si];
+  if(y+120>bottom){await flush();start()}
+  heading(section.title,si);
+  for(let ri=0;ri<section.rows.length;ri++){
+   const [label,value]=section.rows[ri],lf=font(24,true),vf=font(25);
+   const labels=wrap(label,labelWidth,lf),values=wrap(value,valueWidth,vf);
+   const total=Math.max(labels.length,values.length);
+   const lineH=35,pad=11;
+   let offset=0;
+   // Keep normal rows intact; split exceptionally long rows across pages.
+   const fullHeight=total*lineH+2*pad;
+   if(y+fullHeight>bottom&&fullHeight<=bottom-185-57){await flush();start();heading(section.title,si,true)}
+   while(offset<total){
+    if(y+lineH+2*pad>bottom){await flush();start();heading(section.title,si,true)}
+    const capacity=Math.floor((bottom-y-2*pad)/lineH),count=Math.min(total-offset,capacity),h=count*lineH+2*pad;
+    g.fillStyle=ri%2===0?'#f9fafb':'#ffffff';g.fillRect(left,y,right-left,h);
+    g.fillStyle='#e3e7ed';g.fillRect(left,y+h-1,right-left,1);
+    g.font=lf;g.fillStyle='#465467';
+    for(let k=0;k<count;k++)if(labels[offset+k]!==undefined)g.fillText(labels[offset+k],labelX,y+pad+26+k*lineH);
+    g.font=vf;g.fillStyle='#18212b';
+    for(let k=0;k<count;k++)if(values[offset+k]!==undefined)g.fillText(values[offset+k],valueX,y+pad+26+k*lineH);
+    y+=h;offset+=count;
+   }
+  }
+  y+=19;
  }
  await flush();
  const bytes=await pdf.save();return new File([bytes],'00_Maklumat_Pemohon_'+safeName(a.applicant_name)+'.pdf',{type:'application/pdf'});
@@ -427,7 +472,7 @@ async function shareAllDocs(a,button){
  clearPreparedDocs();
  button.disabled=true;
  try{
-  if(!files){button.textContent='Menyediakan detail & dokumen…';const originals=await getShareFiles(a,button);shareStatus(button,'Menjana PDF maklumat pemohon…');files=[await applicantDetailsPdf(a,text),...originals]}
+  if(!files){button.textContent='Menyediakan detail & dokumen…';const originals=await getShareFiles(a,button);shareStatus(button,'Menjana PDF maklumat pemohon…');files=[await applicantDetailsPdf(a),...originals]}
   if(!button.isConnected||expandedId!==a.id)return;
   if(files.length!==list.length+1)throw new Error('Detail atau dokumen tidak lengkap. Tiada fail dikongsi.');
   if(!navigator.canShare({files})){shareStatus(button,fallback);return}
@@ -456,7 +501,7 @@ async function downloadAllDocs(a,button){
  if(error||!Array.isArray(data))throw new Error('Pautan dokumen tidak dapat dibuat.');
  const JSZip=(await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm')).default;
  const zip=new JSZip(),used=new Set();
- const detailsPdf=await applicantDetailsPdf(a,applicantShareText(a));
+ const detailsPdf=await applicantDetailsPdf(a);
  zip.file(detailsPdf.name,await detailsPdf.arrayBuffer());
  for(let i=0;i<list.length;i++){
   button.textContent='Memuat turun '+(i+1)+'/'+list.length+'…';
