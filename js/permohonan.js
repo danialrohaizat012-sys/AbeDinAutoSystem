@@ -142,7 +142,14 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-how summary{cursor:pointer;color:var(--fg);font-weight:600}
 .pm-how ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px}
 .pm-docs{grid-column:1/-1}
-.pm-doclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pm-docgroups{display:grid;gap:9px;margin-top:9px}
+.pm-docgroup{--doc-accent:#64748b;border:1px solid var(--line);border-inline-start:3px solid var(--doc-accent);border-radius:10px;padding:9px;min-width:0}
+.pm-docgroup-identity{--doc-accent:#3b82f6}.pm-docgroup-license{--doc-accent:#0d9488}.pm-docgroup-bank{--doc-accent:#16a34a}.pm-docgroup-salary{--doc-accent:#d97706}.pm-docgroup-business{--doc-accent:#8b5cf6}
+.pm-docgroup-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.pm-docgroup-head h6{margin:0;color:var(--fg);font-size:13px;font-weight:700;letter-spacing:0;text-transform:none}
+.pm-docgroup-head span{color:var(--mute);font-size:11px;white-space:nowrap}
+.pm-doclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:7px}
+@container (max-width:680px){.pm-doclist{grid-template-columns:repeat(auto-fill,minmax(min(100%,132px),1fr))}.pm-docgroup{padding:7px}.pm-docgroup .pm-doc{padding:6px;gap:6px}.pm-docgroup .pm-doc-th{width:36px;height:36px}.pm-docgroup .pm-doc-t{font-size:12px}}
 .pm-doc{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px;text-decoration:none;color:var(--fg);background:var(--soft);min-width:0}
 .pm-doc:hover{border-color:var(--gold)}
 .pm-doc-th{width:52px;height:52px;border-radius:8px;overflow:hidden;display:grid;place-items:center;background:#0b0f10;font-size:12px;font-weight:800;color:var(--gold);flex:none}
@@ -276,13 +283,19 @@ const signedCache=new Map();
 function docsSection(a){
  const list=docsOf(a),edit=docEditId===a.id,owner=ctx.profile?.role==='owner';
  if(!list.length&&!edit)return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan</h5><p class="hint" style="margin:0">Tiada dokumen dilampirkan.</p><div class="app-actions"><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">＋ Tambah dokumen</button></div></div>';
+ const categories=[['Kad pengenalan (IC)',['ic_depan','ic_belakang'],'identity'],['Lesen memandu',['lesen_depan','lesen_belakang'],'license'],['Penyata bank',['bank'],'bank'],['Slip gaji',['slip'],'salary'],['Dokumen perniagaan (SSM)',['ssm'],'business']];
  const order=Object.keys(DOC_T);
- const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name)));
- return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan ('+list.length+')</h5><div class="pm-doclist">'+items.map(x=>{
+ const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name),undefined,{numeric:true}));
+ const known=new Set(categories.flatMap(c=>c[1]));
+ const sections=categories.map(([title,slots,color])=>({title,color,items:items.filter(x=>slots.includes(x.slot))}));
+ sections.push({title:'Dokumen lain',color:'other',items:items.filter(x=>!known.has(x.slot))});
+ const card=x=>{
   const n=/-(\d{1,2})\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
   const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm')&&n?' '+n[1]:'');
   return '<div class="pm-docwrap"><a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>'+(edit&&owner?'<button type="button" class="pm-docx" data-op="deldoc" data-id="'+esc(a.id)+'" data-path="'+esc(x.path)+'" aria-label="Padam '+esc(label)+'">✕</button>':'')+'</div>';
- }).join('')+'</div>'+
+ };
+ const grouped=sections.filter(g=>g.items.length).map(g=>'<section class="pm-docgroup pm-docgroup-'+g.color+'"><div class="pm-docgroup-head"><h6>'+esc(g.title)+'</h6><span>'+g.items.length+' fail</span></div><div class="pm-doclist">'+g.items.map(card).join('')+'</div></section>').join('');
+ return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan ('+list.length+')</h5><div class="pm-docgroups">'+grouped+'</div>'+
  (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
    '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
    '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
