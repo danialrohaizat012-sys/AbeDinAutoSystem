@@ -13,18 +13,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 
 /* ---------- Header ---------- */
 .topbar{position:sticky;top:0;z-index:50;background:#fbf9f3cc;backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px);border-bottom:1px solid #e7e2d699}
-.topbar-in{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:68px;padding-top:env(safe-area-inset-top)}
+.topbar-in{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding-top:env(safe-area-inset-top)}
 .brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);min-width:0}
-.brand img{width:42px;height:42px;border-radius:50%;box-shadow:0 0 0 1px #0000000f,0 6px 16px -6px #00000059;flex:none}
+.brand img{width:32px;height:32px;border-radius:50%;box-shadow:0 0 0 1px #0000000f,0 6px 16px -6px #00000059;flex:none}
 .brand-text{display:flex;flex-direction:column;line-height:1.1;min-width:0}
-.brand-text b{font-size:clamp(15px,1.9vw,18px);font-weight:800;letter-spacing:-.03em;white-space:nowrap}
+.brand-text b{font-size:clamp(14px,1.6vw,16px);font-weight:800;letter-spacing:-.03em;white-space:nowrap}
 .brand-text b em{font-style:normal;color:var(--gold)}
-.brand-text small{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:3px}
+.brand-text small{display:none;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-top:3px}
 .rental-top-nav{display:flex;align-items:center;gap:6px}
-.rental-top-nav a{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600;transition:background .2s}
+.rental-top-nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600;transition:background .2s}
 .rental-top-nav a:hover{background:#0000000a}
 .rental-top-nav .nav-cta{background:var(--ink);color:#fff}.rental-top-nav .nav-cta:hover{background:#2a2a2c}
-.rental-top-nav a{white-space:nowrap}@media(max-width:520px){.brand-text small{display:none}.brand-text b{font-size:14px;white-space:normal;max-width:150px}.brand img{width:36px;height:36px}.rental-top-nav a.home-link{display:none}.rental-top-nav .nav-cta{padding:0 14px;font-size:12px;min-height:38px}}
+.rental-top-nav a{white-space:nowrap}@media(max-width:520px){.brand-text small{display:none}.brand-text b{font-size:13px;white-space:nowrap}.brand{gap:8px}.brand img{width:30px;height:30px}.rental-top-nav a.home-link{display:none}.rental-top-nav .nav-cta{padding:0 14px;font-size:12px;min-height:34px}}
 
 /* ---------- Buttons ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);color:var(--ink);min-height:48px;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:700;font-size:14px;letter-spacing:-.005em;text-align:center;border:0;cursor:pointer;font-family:inherit;box-shadow:0 10px 24px -10px #f5c400cc,inset 0 -2px 0 #0000001a;transition:transform .2s,box-shadow .2s,background .2s}
@@ -54,7 +54,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 @media(max-width:859px){.hero.has-image .banner-image{order:2;max-height:260px}.hero.has-image::before{display:none}}
 
 /* ---------- Search dock ---------- */
-.rental-search{position:relative;z-index:5;margin:calc(clamp(96px,11vw,140px) * -1 + 28px) 0 0;background:linear-gradient(180deg,#19191b,#0d0d0e);color:#fff;color-scheme:dark;border-radius:var(--radius);padding:clamp(12px,1.6vw,18px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;box-shadow:var(--shadow-lg),inset 0 1px 0 #ffffff14;scroll-margin-top:90px;animation:rise .9s cubic-bezier(.2,.7,.2,1) .25s both}
+.rental-search{position:relative;z-index:5;margin:calc(clamp(96px,11vw,140px) * -1 + 28px) 0 0;background:linear-gradient(180deg,#19191b,#0d0d0e);color:#fff;color-scheme:dark;border-radius:var(--radius);padding:clamp(12px,1.6vw,18px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px;align-items:end;box-shadow:var(--shadow-lg),inset 0 1px 0 #ffffff14;scroll-margin-top:70px;animation:rise .9s cubic-bezier(.2,.7,.2,1) .25s both}
 .rental-search label{display:block;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-soft);padding:4px 4px 0}
 .rental-search input{display:block;width:100%;min-width:0;min-height:52px;margin-top:7px;padding:10px 14px;border:1px solid #ffffff1c;border-radius:14px;font:inherit;font-size:16px;font-weight:600;background:#ffffff0d;color:#fff;appearance:none;-webkit-appearance:none;text-align:left;transition:border-color .2s,background .2s}
 .rental-search input:hover{border-color:#ffffff38}.rental-search input:focus{border-color:var(--accent);background:#ffffff14;outline:none}
@@ -173,7 +173,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .detail-page .back-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;margin-bottom:14px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}
 .detail-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
 .detail-media,.detail-copy{min-width:0;background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow)}
-.detail-copy{padding:clamp(18px,2.6vw,30px);position:sticky;top:88px}
+.detail-copy{padding:clamp(18px,2.6vw,30px);position:sticky;top:70px}
 .detail-media .photo-open{border-radius:14px}
 .detail-media .main-image{width:100%;aspect-ratio:4/3;object-fit:cover;background:#f6f6f4;display:block}
 .detail-copy h1{font-family:var(--serif);font-weight:400;font-size:clamp(34px,4.4vw,52px);line-height:1;letter-spacing:-.02em;margin:12px 0 14px;overflow-wrap:anywhere}
@@ -236,7 +236,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .viewer-thumbs img{display:block;width:58px;height:42px;object-fit:cover;border-radius:7px}
 @media(min-width:760px){.viewer{inset:0;margin:auto;width:min(96vw,1200px);height:min(94dvh,900px);border-radius:24px}}
 </style></head><body>
-<header class="topbar"><div class="wrap topbar-in"><a class="brand" href="/rental/" aria-label="AbeDin Auto & Car Rental — laman sewa"><img src="/abedin-car-rental-badge.webp" alt="" width="42" height="42"><span class="brand-text"><b><em>AbeDin</em> Auto &amp; Car Rental</b><small>Trust &amp; Reliability</small></span></a><nav class="rental-top-nav" aria-label="Navigasi utama"><a class="home-link" href="/">Utama</a><a class="nav-cta" href="/rental/status.html">Semak tempahan</a></nav></div></header>
+<header class="topbar"><div class="wrap topbar-in"><a class="brand" href="/rental/" aria-label="AbeDin Auto & Car Rental — laman sewa"><img src="/abedin-car-rental-badge.webp" alt="" width="32" height="32"><span class="brand-text"><b><em>AbeDin</em> Auto &amp; Car Rental</b><small>Trust &amp; Reliability</small></span></a><nav class="rental-top-nav" aria-label="Navigasi utama"><a class="home-link" href="/">Utama</a><a class="nav-cta" href="/rental/status.html">Semak tempahan</a></nav></div></header>
 <main>
 <section class="hero"><div class="hero-copy"><p class="eyebrow"><span class="dot" aria-hidden="true"></span>Sewa kereta · Kubang Kerian, Kota Bharu</p><h1 id="hero-title">Sewa kereta</h1><p id="hero-subtitle">Pilih model dan semak tarikh serta harga sewaan melalui borang tempahan.</p><div class="hero-actions"><a class="btn" href="/sewa.html">Borang tempahan <span class="arr" aria-hidden="true">→</span></a><a class="btn ghost" href="#katalog">Lihat katalog</a></div><p id="promo" hidden></p><ul class="hero-trust"><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Tempahan dalam talian</li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Tandatangan digital</li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Harga jelas sebelum tempah</li></ul></div></section>
 <div id="browse-page">
