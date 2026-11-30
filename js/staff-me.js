@@ -70,7 +70,7 @@ export function mountStaffMe(host, ctx) {
     const month = S.month;
     S.slipBusy = true; S.slipErr = ""; S.slip = null; S.payroll = null; render();
     try {
-      const m = await import("./kehadiran.js?v=30");
+      const m = await import("./kehadiran.js?v=31");
       const result = await loadPayrollSlip({client,profile:me,staffId:uid,month,computeSlip:m.computeSlip});
       if (S.slipToken !== token) return;
       S.payroll = result; S.slip = result.kind === "estimate" ? result.slip : null;

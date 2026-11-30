@@ -102,12 +102,27 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .tw{overflow-x:auto;margin:0 -4px}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .kv .tot{font-weight:800;font-size:17px;color:var(--pri);border-top:1px solid var(--line);padding-top:6px}
+.kp-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@container (max-width:620px){.kp-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kp-c{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.kp-c small{color:var(--mute);font-size:12px}.kp-c b{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.kp-pb{height:7px;border-radius:5px;background:color-mix(in srgb,var(--fg) 9%,transparent);position:relative;overflow:visible}
+.kp-pb i{display:block;height:100%;border-radius:5px}.kp-pb em{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg);opacity:.7}
+.kp-st{font-size:12px;font-weight:700}.kp-st.ok{color:#3aa96a}.kp-st.no{color:#e5534b}
+.kp-ch{display:flex;align-items:flex-end;gap:10px;height:150px;position:relative;padding:0 2px;border-bottom:1px solid var(--line)}
+.kp-ch .tg{position:absolute;left:0;right:0;border-top:2px dashed var(--fg);opacity:.55;pointer-events:none}
+.kp-ch .tg span{position:absolute;right:0;top:-18px;font-size:11px;color:var(--mute);background:var(--card);padding:0 4px}
+.kp-b{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px;min-width:0}
+.kp-b i{display:block;width:100%;max-width:46px;border-radius:5px 5px 0 0;min-height:2px}
+.kp-b small{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.kp-2{display:grid;grid-template-columns:1fr 1fr;gap:22px}@container (max-width:620px){.kp-2{grid-template-columns:1fr}}
+.kp-x{display:flex;gap:10px;padding:4px 2px 0}.kp-x span{flex:1;text-align:center;font-size:11.5px;color:var(--mute);min-width:0}
 .gk-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.gk-kpi>div{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
 .gk-kpi b{display:block;font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15}.gk-kpi small{color:var(--mute);font-size:12px}
 @container (max-width:620px){.gk-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .gk-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--mute)}.gk-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .gk-rows{display:flex;flex-direction:column;gap:9px}
-.gk-row{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13.5px}
+.gk-row{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 76px;gap:10px;align-items:center;font-size:13.5px}
 .gk-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
 .gk-row .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
 .gk-bar{display:flex;gap:2px;height:18px;border-radius:5px;overflow:hidden;background:color-mix(in srgb,var(--fg) 7%,transparent)}
@@ -577,7 +592,7 @@ function viewPunch() {
     </div>
     ${anywhereAllowed()?`<div class="mute" style="font-size:12px">📍 Bebas lokasi · GPS tetap direkod ketika punch.</div>`:noLoc ? `<div class="notice">${individualLocations(S.me)!==null ? "Tiada lokasi individu aktif. Hubungi Owner." : S.owner ? "Belum ada lokasi tag. Tambah di tab Tetapan supaya punch disemak ikut kawasan." : "Owner belum menetapkan lokasi kerja."}</div>` : `<div class="mute" style="font-size:12px">📍 Lokasi punch: ${allowedLocations().map(l=>esc(l.name)+" ("+esc(l.radius_m)+" m)").join(" · ")}${!st.enforce_geofence?" · Sekatan GPS tidak aktif":""}</div>`}
     ${summary}</div>
-    <div class="col"><div class="card"><h3>Punch saya hari ini</h3>${mine.length ? `<div class="pl">${[...mine].reverse().map(p => punchRow(p, false)).join("")}</div>` : `<p class="mute">Tiada punch lagi hari ini.</p>`}</div></div></div>`;
+    <div class="col"><div class="card"><h3>Punch saya hari ini</h3>${mine.length ? `<div class="pl">${[...mine].reverse().map(p => punchRow(p, false)).join("")}</div>` : `<p class="mute">Tiada punch lagi hari ini.</p>`}</div></div>${S.owner ? "" : kpiSection(S.me)}</div>`;
 }
 function dayChips(d) {
   return [d.sched.type === "ph" ? `<span class="chip pur">${esc(d.sched.ph.name)}</span>` : "",
@@ -814,17 +829,80 @@ function printReport(ids) {
 const monthNameMs = m => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("ms-MY", { month:"long", year:"numeric", timeZone:"UTC" }); };
 
 /* --- Tetapan (Owner) --- */
+/* ---------- KPI & penanda aras kehadiran ---------- */
+const MON = ["Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"];
+function kpiTargets() { const st = S.settings || {}; return { attend:+(st.kpi_attend_pct ?? 95), ontime:+(st.kpi_ontime_pct ?? 90), late:+(st.kpi_late_max ?? 2), absent:+(st.kpi_absent_max ?? 0) }; }
+function kpiMetrics(days, c) {
+  const el = days.filter(d => d.workday && !d.future), leave = el.filter(d => d.leave && !d.present).length;
+  const hadir = el.filter(d => d.present).length, base = el.length - leave, ontimeN = el.filter(d => d.present && !(d.late > 0)).length;
+  return { base, hadir, leave, attend: base > 0 ? Math.min(100, Math.round(hadir / base * 100)) : null, ontime: hadir ? Math.round(ontimeN / hadir * 100) : null,
+    late: c.lateCount || 0, lateMin: c.lateMin || 0, absent: Math.max(0, Math.round((c.absent || 0) * 10) / 10), worked: c.workedMin || 0 };
+}
+function kpiPass(m, t) { return { attend: m.attend == null ? null : m.attend >= t.attend, ontime: m.ontime == null ? null : m.ontime >= t.ontime, late: m.late <= t.late, absent: m.absent <= t.absent }; }
+const KPI = {};   // cache: staffId -> { st:"loading"|"ok"|"err", months:[{m, met}], err }
+async function kpiLoad(sid) {
+  const cur = nowKey().slice(0, 7), first = mAdd(cur, -5), [a] = monthRange(first), [, b] = monthRange(cur);
+  KPI[sid] = { st:"loading" };
+  try {
+    const c = S.client;
+    const [pu, ro, fl] = await Promise.all([
+      c.from("attendance_punches").select("*").eq("staff_id", sid).gte("punched_at", klIso(a, "00:00")).lt("punched_at", klIso(b, "00:00")).order("punched_at", { ascending:true }).limit(5000),
+      optional(c.from("attendance_roster").select("*").eq("staff_id", sid).gte("day", a).lt("day", b)),
+      optional(c.from("attendance_day_flags").select("*").eq("staff_id", sid).gte("day", a).lt("day", b)),
+    ]);
+    if (pu.error) throw pu.error;
+    const keepR = S.roster, keepF = S.flags; S.roster = { ...(keepR || {}) }; S.flags = { ...(keepF || {}) };
+    ro.forEach(r => S.roster[r.staff_id + "|" + r.day] = r); fl.forEach(f => S.flags[f.staff_id + "|" + f.day] = f);
+    const months = [];
+    try { for (let i = 0; i < 6; i++) { const m = mAdd(first, i), [x, y] = monthRange(m), days = computeDays(pu.data || [], sid, x, y), cc = computePay(days, S.pay[sid], sid); months.push({ m, met:kpiMetrics(days, cc) }); } }
+    finally { S.roster = keepR; S.flags = keepF; }
+    KPI[sid] = { st:"ok", months };
+  } catch (e) { KPI[sid] = { st:"err", err:errMsg(e) }; }
+  const box = root?.querySelector?.(`[data-kpi="${sid}"]`); if (box) box.outerHTML = kpiSection(sid);
+}
+function kpiChart(months, key, target, label) {
+  const tg = `<div class="tg" style="bottom:${target}%"></div>`;
+  return `<div><div class="r" style="margin-bottom:20px"><span class="mute" style="font-size:12.5px">${label}</span><span class="mute" style="font-size:11.5px"><span style="display:inline-block;width:16px;border-top:2px dashed currentColor;vertical-align:middle;margin-right:5px"></span>Sasaran ${target}%</span></div><div class="kp-ch">${tg}${months.map(({ m, met }) => { const v = met[key];
+      const col = v == null ? "transparent" : v >= target ? "#3aa96a" : "#e5534b", lbl = `${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}: ${v == null ? "tiada hari kerja" : v + "%"} (sasaran ${target}%)`;
+      return `<div class="kp-b" title="${esc(lbl)}" data-gk="${esc(lbl)}"><small>${v == null ? "–" : v + "%"}</small><i style="height:${v || 0}%;background:${col}"></i></div>`; }).join("")}</div>
+    <div class="kp-x">${months.map(({ m }) => `<span>${MON[+m.slice(5) - 1]}</span>`).join("")}</div></div>`;
+}
+function kpiCard(label, val, unit, pass, target, pct, better) {
+  const st = pass == null ? `<span class="kp-st">Belum ada data</span>` : pass ? `<span class="kp-st ok">✓ Capai sasaran</span>` : `<span class="kp-st no">✗ Belum capai</span>`;
+  const bar = pct == null ? "" : `<div class="kp-pb"><i style="width:${Math.max(0, Math.min(100, pct))}%;background:${pass ? "#3aa96a" : "#e5534b"}"></i>${better === "up" ? `<em style="left:calc(${target}% - 1px)"></em>` : ""}</div>`;
+  return `<div class="kp-c"><small>${label}</small><b>${val}${unit}</b>${bar}<small>Sasaran: ${better === "up" ? "≥ " + target + unit : "≤ " + target + unit}</small>${st}</div>`;
+}
+function kpiSection(sid) {
+  const k = KPI[sid], t = kpiTargets();
+  if (!k) { kpiLoad(sid); return `<div class="card full" data-kpi="${esc(sid)}"><h3>KPI Kehadiran Saya</h3><p class="mute">Memuatkan…</p></div>`; }
+  if (k.st === "loading") return `<div class="card full" data-kpi="${esc(sid)}"><h3>KPI Kehadiran Saya</h3><p class="mute">Memuatkan…</p></div>`;
+  if (k.st === "err") return `<div class="card full" data-kpi="${esc(sid)}"><h3>KPI Kehadiran Saya</h3><p class="mute">${esc(k.err)}</p></div>`;
+  const cur = k.months[k.months.length - 1], m = cur.met, ps = kpiPass(m, t), hit = Object.values(ps).filter(v => v === true).length, all = Object.values(ps).filter(v => v != null).length;
+  return `<div class="card full" data-kpi="${esc(sid)}"><div class="r"><h3>KPI Kehadiran Saya · ${MON[+cur.m.slice(5) - 1]} ${cur.m.slice(0, 4)}</h3><span class="chip ${hit === all && all ? "ok" : "warn"}">${hit}/${all} sasaran dicapai</span></div>
+    <div class="kp-cards">
+      ${kpiCard("Kehadiran", m.attend ?? "–", m.attend == null ? "" : "%", ps.attend, t.attend, m.attend, "up")}
+      ${kpiCard("Tepat masa", m.ontime ?? "–", m.ontime == null ? "" : "%", ps.ontime, t.ontime, m.ontime, "up")}
+      ${kpiCard("Lewat", m.late, " kali", ps.late, t.late, null, "down")}
+      ${kpiCard("Tidak hadir", m.absent, " hari", ps.absent, t.absent, null, "down")}
+    </div>
+    <div class="kp-2">${kpiChart(k.months, "attend", t.attend, "Kehadiran 6 bulan (%)")}${kpiChart(k.months, "ontime", t.ontime, "Tepat masa 6 bulan (%)")}</div>
+    <small class="mute">Kehadiran = hari hadir ÷ hari kerja (tolak cuti diluluskan). Tepat masa = hari hadir tanpa lewat. Penanda aras ditetapkan oleh Owner. Sentuh bar untuk butiran.</small></div>`;
+}
+
 /* ---------- Grafik kehadiran (Owner) ---------- */
 const GK = { hadir:"#3aa96a", cuti:"#5b93e6", tiada:"#e5534b", lewat:"#d99a1e" };
 function viewGrafik() {
+  const T = kpiTargets();
   const staff = activeStaff().filter(s => s.role !== "owner" || S.punches.some(p => p.staff_id === s.id));
   const rows = staff.map(s => {
     const { days, c } = staffMonth(s.id);
     const wd = days.filter(d => d.workday && !d.future);
     const hadir = wd.filter(d => d.present).length, cuti = (c.paidLeave || 0) + (c.unpaidLeave || 0), tiada = Math.max(0, c.absent || 0);
     const base = wd.length, rate = base ? Math.round(hadir / base * 100) : 0;
-    return { s, days, c, base, hadir, cuti, tiada, rate };
+    const km = kpiMetrics(days, c), kp = kpiPass(km, T), kHit = Object.values(kp).filter(v => v === true).length, kAll = Object.values(kp).filter(v => v != null).length;
+    return { s, days, c, base, hadir, cuti, tiada, rate, km, kHit, kAll };
   }).sort((a, b) => b.rate - a.rate || b.hadir - a.hadir);
+  const kpiOk = rows.filter(r => r.kAll && r.kHit === r.kAll).length;
   const sum = (k) => rows.reduce((a, r) => a + (typeof k === "function" ? k(r) : r[k]), 0);
   const base = sum("base"), hadir = sum("hadir"), rate = base ? Math.round(hadir / base * 100) : 0;
   const lateN = sum(r => r.c.lateCount || 0), lateM = sum(r => r.c.lateMin || 0), otM = sum(r => r.c.otMin || 0), tiada = sum("tiada");
@@ -848,8 +926,8 @@ function viewGrafik() {
   <div class="card full"><div class="r"><h3>Kehadiran ikut staf</h3><div class="gk-leg"><span><i style="background:${GK.hadir}"></i>Hadir</span><span><i style="background:${GK.cuti}"></i>Cuti</span><span><i style="background:${GK.tiada}"></i>Tidak hadir</span></div></div>
     ${rows.length ? `<div class="gk-rows">${rows.map(r => `<div class="gk-row" title="${esc(ttl(r))}" data-gk="${esc(ttl(r))}"><span class="nm">${esc(r.s.full_name || "Staff")}</span>
       <div class="gk-bar">${r.base ? seg(r.hadir, r.base, GK.hadir, "Hadir") + seg(r.cuti, r.base, GK.cuti, "Cuti") + seg(r.tiada, r.base, GK.tiada, "Tidak hadir") : ""}</div>
-      <span class="val">${r.base ? r.rate + "%" : "–"}</span></div>`).join("")}</div>
-      <small class="mute">Peratus = hari hadir ÷ hari kerja yang sudah berlalu bulan ini. Hari rehat dan cuti umum tidak dikira.</small>` : `<p class="mute">Belum ada staf atau rekod bulan ini.</p>`}</div>
+      <span class="val">${r.base ? r.rate + "%" : "–"}${r.km.attend != null ? (r.km.attend >= T.attend ? ' <span style="color:#3aa96a">✓</span>' : ' <span style="color:#e5534b">✗</span>') : ""}</span></div>`).join("")}</div>
+      <small class="mute">Peratus = hari hadir ÷ hari kerja yang sudah berlalu bulan ini. Hari rehat dan cuti umum tidak dikira. ✓/✗ = capai sasaran kehadiran ${T.attend}%.</small>` : `<p class="mute">Belum ada staf atau rekod bulan ini.</p>`}</div>
   <div class="card full"><div class="r"><h3>Trend harian</h3><div class="gk-leg"><span><i style="background:${GK.hadir}"></i>Hadir</span><span><i style="background:color-mix(in srgb,var(--fg) 9%,transparent)"></i>Dijadual kerja</span></div></div>
     <div class="gk-trend">${trend.map(t => { const d = new Date(t.k + "T00:00:00Z"), lbl = `${dayLabel(t.k)}: ${t.fut ? "belum berlaku" : `${t.pres}/${t.sched} hadir${t.late ? `, ${t.late} lewat` : ""}`}`;
       return `<div class="gk-col ${t.sched ? "" : "we"}" title="${esc(lbl)}" data-gk="${esc(lbl)}"><div class="tot" style="height:${t.sched / tmax * 100}%"><div class="pr" style="height:${t.sched ? t.pres / t.sched * 100 : 0}%"></div></div></div>`; }).join("")}</div>
@@ -859,9 +937,17 @@ function viewGrafik() {
       <div class="gk-bar" style="background:transparent"><span style="flex:0 0 ${(r.c.lateCount / maxL) * 100}%;background:${GK.lewat};border-radius:4px"></span></div><span class="val">${r.c.lateCount}×</span></div>`).join("")}</div>` : `<p class="mute">Tiada staf lewat bulan ini.</p>`}</div>
   <div class="card"><h3>Jam kerja ikut staf</h3>${rows.length ? `<div class="gk-rows">${[...rows].sort((x, y) => (y.c.workedMin || 0) - (x.c.workedMin || 0)).map(r => `<div class="gk-row" title="${esc(`${r.s.full_name}: ${fmtMin(r.c.workedMin)} kerja${r.c.otMin ? `, OT ${fmtMin(r.c.otMin)}` : ""}`)}" data-gk="${esc(`${r.s.full_name}: ${fmtMin(r.c.workedMin)} kerja${r.c.otMin ? `, OT ${fmtMin(r.c.otMin)}` : ""}`)}"><span class="nm">${esc(r.s.full_name || "Staff")}</span>
       <div class="gk-bar" style="background:transparent"><span style="flex:0 0 ${((r.c.workedMin || 0) / maxW) * 100}%;background:var(--pri);border-radius:4px"></span></div><span class="val">${Math.round((r.c.workedMin || 0) / 60)}j</span></div>`).join("")}</div>` : `<p class="mute">Tiada data.</p>`}</div>
+  <div class="card full"><div class="r"><h3>Penanda aras KPI staf</h3><span class="chip ${kpiOk === rows.length && rows.length ? "ok" : "warn"}">${kpiOk}/${rows.length} staf capai semua sasaran</span></div>
+    <form id="kpiform" class="g2" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <label class="fld"><span class="mute">Kehadiran minimum (%)</span><input class="field" name="kpi_attend_pct" type="number" min="0" max="100" value="${T.attend}"></label>
+      <label class="fld"><span class="mute">Tepat masa minimum (%)</span><input class="field" name="kpi_ontime_pct" type="number" min="0" max="100" value="${T.ontime}"></label>
+      <label class="fld"><span class="mute">Lewat maksimum (kali/bulan)</span><input class="field" name="kpi_late_max" type="number" min="0" max="31" value="${T.late}"></label>
+      <label class="fld"><span class="mute">Tidak hadir maksimum (hari)</span><input class="field" name="kpi_absent_max" type="number" min="0" max="31" step="0.5" value="${T.absent}"></label>
+      <div style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><button class="sm go" type="submit">Simpan penanda aras</button><span class="mute" style="font-size:12.5px">Semua staf nampak sasaran ini dan KPI masing-masing di bawah halaman Punch mereka.</span></div>
+    </form></div>
   <details class="card full"><summary style="cursor:pointer;font-weight:700">Jadual data</summary>
-    <div style="overflow-x:auto"><table class="gk-tbl"><thead><tr><th>Staf</th><th>Hari kerja</th><th>Hadir</th><th>Cuti</th><th>Tidak hadir</th><th>%</th><th>Lewat</th><th>Jam kerja</th><th>OT</th></tr></thead><tbody>
-    ${rows.map(r => `<tr><td>${esc(r.s.full_name || "Staff")}</td><td>${r.base}</td><td>${r.hadir}</td><td>${r.cuti}</td><td>${r.tiada}</td><td>${r.base ? r.rate + "%" : "–"}</td><td>${r.c.lateCount || 0} · ${fmtMin(r.c.lateMin)}</td><td>${fmtMin(r.c.workedMin)}</td><td>${fmtMin(r.c.otMin)}</td></tr>`).join("")}</tbody></table></div></details>
+    <div style="overflow-x:auto"><table class="gk-tbl"><thead><tr><th>Staf</th><th>Hari kerja</th><th>Hadir</th><th>Cuti</th><th>Tidak hadir</th><th>%</th><th>Tepat masa</th><th>Lewat</th><th>Jam kerja</th><th>OT</th><th>KPI</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${esc(r.s.full_name || "Staff")}</td><td>${r.base}</td><td>${r.hadir}</td><td>${r.cuti}</td><td>${r.tiada}</td><td>${r.base ? r.rate + "%" : "–"}</td><td>${r.km.ontime == null ? "–" : r.km.ontime + "%"}</td><td>${r.c.lateCount || 0} · ${fmtMin(r.c.lateMin)}</td><td>${fmtMin(r.c.workedMin)}</td><td>${fmtMin(r.c.otMin)}</td><td>${r.kHit}/${r.kAll}${r.kHit === r.kAll && r.kAll ? " ✓" : ""}</td></tr>`).join("")}</tbody></table></div></details>
   </div>`;
 }
 function viewTetapan() {
@@ -1385,6 +1471,12 @@ async function onSubmit(e) {
   e.preventDefault();
   const btn = f.querySelector("[type=submit]"); const fd = new FormData(f); btn && (btn.disabled = true);
   try {
+    if (f.id === "kpiform") {
+      const v = { kpi_attend_pct:Math.min(100, Math.max(0, +fd.get("kpi_attend_pct") || 0)), kpi_ontime_pct:Math.min(100, Math.max(0, +fd.get("kpi_ontime_pct") || 0)),
+        kpi_late_max:Math.max(0, +fd.get("kpi_late_max") || 0), kpi_absent_max:Math.max(0, +fd.get("kpi_absent_max") || 0) };
+      const { error } = await S.client.from("attendance_settings").update(v).eq("id", 1); if (error) throw error;
+      Object.assign(S.settings, v); toast("Penanda aras KPI disimpan"); render(); return;
+    }
     if (f.id === "f-set") {
       const v = { work_start:fd.get("work_start"), work_end:fd.get("work_end"), work_days:fd.getAll("wd").map(Number), grace_min:+fd.get("grace_min") || 0, ot_min_minutes:+fd.get("ot_min_minutes") || 0,
         break_min:+fd.get("break_min") || 0, ot_restday_mult:+fd.get("ot_restday_mult") || 1, ot_ph_mult:+fd.get("ot_ph_mult") || 1,
