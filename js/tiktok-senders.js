@@ -74,8 +74,15 @@ async function loadDetail() {
     const day = new Date(r.created_at).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', weekday: 'short', day: 'numeric', month: 'short' });
     if (period === 'all' && day !== lastDay) { list.append(mk('h5', 'sd-day', day)); lastDay = day; }
     const row = mk('div', 'sd-row');
-    const type = r.channel === 'manual' ? 'WhatsApp manual' : r.auto ? (r.kind === 'link' ? 'Auto · pautan' : 'Auto susulan') : 'Hantar WAHA' + (r.sent_by_name ? ' · ' + niceName(r.sent_by_name) : '');
+    const type = r.channel === 'manual' ? 'WhatsApp manual' : r.auto ? ({ link: 'Auto · pautan', first: 'Auto · mesej pertama' }[r.kind] || 'Auto susulan') : 'Hantar WAHA' + (r.sent_by_name ? ' · ' + niceName(r.sent_by_name) : '');
     row.append(mk('span', 'sd-time', fmtHour(r.created_at)), mk('span', 'sd-name', r.lead_name || '—'), mk('span', 'sd-phone', r.phone || ''), mk('span', 'sd-type t-' + (r.channel === 'manual' ? 'manual' : r.auto ? 'auto' : 'waha'), type));
+    // Butang WhatsApp kecil: buka chat pelanggan untuk follow up
+    if (/^\+601\d{8,9}$/.test(r.phone || '')) {
+      const wa = mk('a', 'sd-wa'); wa.href = 'https://wa.me/' + r.phone.slice(1); wa.target = '_blank'; wa.rel = 'noopener noreferrer';
+      wa.setAttribute('aria-label', 'WhatsApp ' + (r.lead_name || r.phone)); wa.title = 'Buka WhatsApp ' + (r.lead_name || '');
+      wa.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2.1.7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+      row.append(wa);
+    }
     list.append(row);
   }
   if (data.length >= 300) list.append(mk('p', 'sd-empty', 'Memaparkan 300 terkini.'));
