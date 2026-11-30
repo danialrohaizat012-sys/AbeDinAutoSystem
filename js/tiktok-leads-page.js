@@ -1,6 +1,7 @@
 // TikTok Lead – halaman utama (V2: susun atur iPad/PC, menu ikut status, susunan)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import * as WA from './tiktok-wa.js?v=7';
+import * as Senders from './tiktok-senders.js?v=1';
 
 const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
 const $ = (id) => document.getElementById(id);
@@ -62,7 +63,7 @@ $('search').onkeydown = (e) => { if (e.key === 'Enter') $('apply').click(); };
 $('search').addEventListener('search', () => { if (!$('search').value) { page = 0; load(); } });
 $('prev').onclick = () => { if (page > 0) { page--; load(); } };
 $('next').onclick = () => { page++; load(); };
-$('refresh').onclick = () => { loadCounts(); if (!$('view-list').hidden) load(); else if (!$('view-staff').hidden) loadStaffReport(); };
+$('refresh').onclick = () => { loadCounts(); Senders.refresh(); if (!$('view-list').hidden) load(); else if (!$('view-staff').hidden) loadStaffReport(); };
 
 // ---------- Kiraan ----------
 async function loadCounts() {
@@ -299,9 +300,9 @@ async function start() {
     if (me.role === 'owner') {
       for (const id of ['open-wa', 'open-staff', 'm-open-wa', 'm-open-staff', 'm-import', 'side-import', 'tools-wrap']) $(id).hidden = false;
     }
-    await WA.init(client, me, { onSent: loadCounts, onConfig: () => load(), senderName });
+    await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), senderName });
     setTitle(); setOn('tabs', 'data-tab', tab);
-    await Promise.all([loadCounts(), load()]);
+    await Promise.all([loadCounts(), load(), Senders.init(client)]);
   } catch (e) { $('status').textContent = e.message; }
 }
 client.auth.onAuthStateChange((event) => {

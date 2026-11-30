@@ -1,0 +1,5 @@
+-- V139: Statistik penghantar TikTok Lead (jalur "Penghantar" di atas senarai)
+-- tiktok_sender_stats(): WAHA + setiap staff (manual) – hari ini / semalam / total
+-- tiktok_sender_sends(key, period, limit): butiran setiap hantaran (jam, lead, jenis)
+-- Owner nampak semua; staff lain hanya rekod WhatsApp manual sendiri.
+-- (Dijalankan pada Supabase 30 Nov 2026 melalui migration v139_tiktok_penghantar.)

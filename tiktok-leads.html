@@ -105,6 +105,26 @@ html.ada-light .status[data-v=new]{color:#8a6d00}
 .wa-chip.auto{color:#c58bff;border-color:color-mix(in srgb,#c58bff 45%,transparent);background:color-mix(in srgb,#c58bff 12%,var(--card))}
 .lead>.reply{grid-column:1/-1;margin:0;font-size:13px;padding:7px 10px;border-radius:10px 10px 10px 3px;background:color-mix(in srgb,var(--wa) 12%,var(--card2));border:1px solid color-mix(in srgb,var(--wa) 30%,transparent)}
 .nav [data-queue=replied] .n{color:#1fb85a}
+.senders{margin:0 0 12px}
+.senders h4{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.senders h4 small{text-transform:none;letter-spacing:0;font-weight:500}
+.senders-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.sender{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;min-height:40px;padding:6px 8px 6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-weight:700;font-size:14px;cursor:pointer}
+.sender .n{min-width:28px;padding:2px 8px;border-radius:999px;background:var(--card2);font-size:13px;text-align:center}
+.sender.is-waha .n{background:color-mix(in srgb,var(--wa) 22%,var(--card));color:#1fb85a}
+.sender.on{border-color:var(--y);box-shadow:0 0 0 1px var(--y) inset}.sender.on .n{background:var(--y);color:var(--yk)}
+.senders-detail{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--rad);padding:12px;display:grid;gap:10px}
+.sd-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.sd-head strong{font-size:15px}
+.sd-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sd-tile{display:grid;gap:2px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--tx);cursor:pointer;text-align:left}
+.sd-tile b{font-size:22px}.sd-tile small{color:var(--mut);font-weight:600}
+.sd-tile.on{background:var(--y);border-color:var(--y)}.sd-tile.on b,.sd-tile.on small{color:var(--yk)}
+.sd-sub{margin:0;font-size:12.5px;color:var(--mut)}
+.sd-list{display:grid;gap:2px;max-height:420px;overflow:auto}
+.sd-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line);font-size:13.5px}
+.sd-time{font-weight:700;font-variant-numeric:tabular-nums}.sd-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-phone{grid-column:2;color:var(--mut);font-size:12px}.sd-type{grid-column:3;grid-row:1/3;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.sd-type.t-manual{color:#5aa9ff;background:color-mix(in srgb,#5aa9ff 12%,var(--card))}.sd-type.t-waha{color:#1fb85a;background:color-mix(in srgb,var(--wa) 12%,var(--card))}.sd-type.t-auto{color:#c58bff;background:color-mix(in srgb,#c58bff 12%,var(--card))}
+.sd-day{margin:8px 0 2px;font-size:12px;color:var(--y)}.sd-empty{margin:6px 0;color:var(--mut);font-size:13px}
 .auto-card{border:1.5px solid var(--line)}.auto-card.is-on{border-color:color-mix(in srgb,var(--wa) 60%,transparent)}
 .auto-card .auto-switch{font-weight:700}.auto-card.is-on .auto-switch{color:#1fb85a}
 .auto-card .auto-lbl{font-size:12.5px;font-weight:600;color:var(--mut)}
@@ -279,6 +299,7 @@ main{max-width:1480px;padding:0 18px 40px}
 </aside>
 <section class="content">
  <div id="view-list">
+  <section id="senders" class="senders" aria-label="Penghantar WhatsApp" hidden><h4>Penghantar <small>· hari ini</small></h4><div id="senders-strip" class="senders-strip"></div><div id="senders-detail" class="senders-detail" hidden></div></section>
   <div class="bar"><h2 id="view-title">Baharu<small id="view-sub"></small></h2>
    <div class="searchrow"><input id="search" type="search" placeholder="Cari nama atau telefon" maxlength="100" aria-label="Cari pelanggan"><button id="apply" class="primary" aria-label="Cari"><svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div>
    <div class="sortbox"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="sort" aria-label="Susunan"><option value="contact">Baru dihubungi</option><option value="new">Terbaharu masuk</option><option value="old">Terlama masuk</option><option value="az">Nama A–Z</option><option value="za">Nama Z–A</option></select></div>
@@ -293,5 +314,5 @@ main{max-width:1480px;padding:0 18px 40px}
 </section>
 </div>
 </main>
-<script type="module" src="js/tiktok-leads-page.js?v=11"></script>
+<script type="module" src="js/tiktok-leads-page.js?v=12"></script>
 </html>
