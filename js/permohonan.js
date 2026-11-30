@@ -303,7 +303,7 @@ function docsSection(a){
  (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
    '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
    '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
- (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Hantar semua ke WhatsApp ('+list.length+')</button></div><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
+ (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Hantar detail &amp; dokumen ke WhatsApp ('+(list.length+1)+' fail)</button></div><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
  '<div class="app-actions">'+(list.length?'<button type="button" class="btn pri" data-op="dldocs" data-id="'+esc(a.id)+'">⬇ Muat turun semua</button>':'')+
  (edit?'':'<button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">✎ Edit / tambah dokumen</button>')+
  (owner&&list.length&&!edit?'<button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam semua dokumen</button>':'')+'</div></div>';
@@ -350,6 +350,52 @@ function shareDocName(x,used){
  while(used.has(name))name=base+(DOC_T[x.slot]&&n?'_'+n[1]:'')+'_'+idx+++'.'+ext;
  used.add(name);return name;
 }
+// Local, private PDF attachment: keep every field even when the share target drops text.
+let applicantPdfLibPromise=null;
+function applicantPdfLib(){
+ if(window.PDFLib)return Promise.resolve(window.PDFLib);
+ if(!applicantPdfLibPromise)applicantPdfLibPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='/assets/vendor/pdf-lib.min.js';
+  script.onload=()=>window.PDFLib?resolve(window.PDFLib):reject(new Error('Pustaka PDF tidak tersedia.'));
+  script.onerror=()=>{script.remove();reject(new Error('Pustaka PDF gagal dimuatkan.'))};
+  document.head.appendChild(script);
+ }).catch(e=>{applicantPdfLibPromise=null;throw e});
+ return applicantPdfLibPromise;
+}
+function applicantShareText(a){
+ const d=detailsOf(a),current={nama:a.applicant_name,tel:a.applicant_phone,email:a.applicant_email,kereta:a.car_interest};
+ const value=k=>{const v=current[k]??d[k];return v==null||v===''?'-':typeof v==='object'?JSON.stringify(v):String(v)};
+ const known=new Set(groups.flatMap(g=>g[1]));
+ const lines=['ABE DIN AUTO | MAKLUMAT PERMOHONAN','Rujukan: '+a.id,'Tarikh: '+new Date(a.created_at).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'}),'Dokumen sokongan: '+docsOf(a).length+' fail'];
+ for(const [title,keys] of groups){lines.push('',title.toUpperCase());for(const k of keys)lines.push((fieldNames[k]||k)+': '+value(k))}
+ const extra=Object.keys(d).filter(k=>!known.has(k));
+ if(extra.length){lines.push('','MAKLUMAT TAMBAHAN');for(const k of extra)lines.push((fieldNames[k]||k)+': '+value(k))}
+ // Preserve historical values if an indexed field differs from its stored form value.
+ const differences=Object.keys(current).filter(k=>current[k]!=null&&d[k]!=null&&String(current[k])!==String(d[k]));
+ if(differences.length){lines.push('','MAKLUMAT ASAL BORANG');for(const k of differences)lines.push((fieldNames[k]||k)+': '+(typeof d[k]==='object'?JSON.stringify(d[k]):String(d[k])))}
+ return lines.join('\n');
+}
+async function applicantDetailsPdf(a,text){
+ const lib=await applicantPdfLib(),pdf=await lib.PDFDocument.create();
+ const canvas=document.createElement('canvas');canvas.width=1240;canvas.height=1754;
+ const g=canvas.getContext('2d');if(!g)throw new Error('PDF maklumat pemohon tidak dapat dijana.');
+ const left=80,width=1080,bottom=1600;let y=0,pageNo=0;
+ const start=()=>{pageNo++;g.fillStyle='#ffffff';g.fillRect(0,0,1240,1754);g.fillStyle='#19202a';g.fillRect(0,0,1240,135);g.fillStyle='#d8ad57';g.font='bold 38px Arial,sans-serif';g.fillText('ABE DIN AUTO',left,65);g.fillStyle='#ffffff';g.font='25px Arial,sans-serif';g.fillText('Maklumat permohonan pelanggan',left,105);y=195};
+ const flush=async()=>{g.fillStyle='#667085';g.font='23px Arial,sans-serif';g.fillText('Dokumen sulit • Halaman '+pageNo,left,1690);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Gagal menjana halaman PDF.');const img=await pdf.embedPng(await blob.arrayBuffer());const page=pdf.addPage([595.28,841.89]);page.drawImage(img,{x:0,y:0,width:595.28,height:841.89})};
+ const line=async(v,bold)=>{if(y>bottom){await flush();start()}g.fillStyle=bold?'#785415':'#182230';g.font=(bold?'bold ':'')+'27px Arial,sans-serif';g.fillText(v,left,y);y+=40};
+ start();
+ for(const raw of text.split('\n').slice(1)){
+  if(!raw.trim()){y+=16;continue}
+  const bold=raw===raw.toUpperCase()&&!raw.includes(':');
+  g.font=(bold?'bold ':'')+'27px Arial,sans-serif';
+  let row='';
+  // Split by Unicode code point so long fields and non-Latin text are never truncated.
+  for(const c of raw){if(row&&g.measureText(row+c).width>width){await line(row,bold);row=''}row+=c}
+  if(row)await line(row,bold);
+ }
+ await flush();
+ const bytes=await pdf.save();return new File([bytes],'00_Maklumat_Pemohon_'+safeName(a.applicant_name)+'.pdf',{type:'application/pdf'});
+}
 async function getShareFiles(a,button){
  const list=docsOf(a),client=ctx.client,used=new Set();
  const {data,error}=await client.storage.from('permohonan-docs').createSignedUrls(list.map(x=>x.path),300);
@@ -371,9 +417,9 @@ async function getShareFiles(a,button){
  return files;
 }
 async function shareAllDocs(a,button){
- const list=docsOf(a),original='Hantar semua ke WhatsApp ('+list.length+')';
+ const list=docsOf(a),original='Hantar detail & dokumen ke WhatsApp ('+(list.length+1)+' fail)',text=applicantShareText(a);
  const fallback='Peranti ini tidak menyokong perkongsian semua fail serentak. Gunakan Muat turun semua, kemudian lampirkan fail secara manual.';
- const key=JSON.stringify([a.id,ctx.profile?.id,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
+ const key=JSON.stringify([a.id,ctx.profile?.id,text,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
  if(!list.length)return;
  if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback);return}
  let files=preparedDocs?.key===key&&preparedDocs.button===button?preparedDocs.files:null;
@@ -381,19 +427,19 @@ async function shareAllDocs(a,button){
  clearPreparedDocs();
  button.disabled=true;
  try{
-  if(!files){button.textContent='Menyediakan dokumen…';files=await getShareFiles(a,button)}
+  if(!files){button.textContent='Menyediakan detail & dokumen…';const originals=await getShareFiles(a,button);shareStatus(button,'Menjana PDF maklumat pemohon…');files=[await applicantDetailsPdf(a,text),...originals]}
   if(!button.isConnected||expandedId!==a.id)return;
-  if(files.length!==list.length)throw new Error('Dokumen tidak lengkap. Tiada fail dikongsi.');
+  if(files.length!==list.length+1)throw new Error('Detail atau dokumen tidak lengkap. Tiada fail dikongsi.');
   if(!navigator.canShare({files})){shareStatus(button,fallback);return}
   const ready=()=>{
    const state={key,button,files};
    state.timer=setTimeout(()=>{if(preparedDocs===state){clearPreparedDocs();if(button.isConnected){button.textContent=original;shareStatus(button,'Fail sementara tamat tempoh. Tekan untuk sediakan semula.')}}},60000);
    preparedDocs=state;button.textContent='Buka WhatsApp / Kongsi ('+files.length+' fail)';
-   shareStatus(button,'Semua fail sedia. Tekan sekali lagi, pilih WhatsApp dan penerima yang dibenarkan.');
+   shareStatus(button,'Maklumat pemohon dan semua dokumen sedia. Tekan sekali lagi, pilih WhatsApp dan penerima yang dibenarkan.');
   };
   if(navigator.userActivation?.isActive===false){ready();return}
   try{
-   await navigator.share({files});
+   await navigator.share(navigator.canShare({files,text})?{files,text}:{files});
    shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.');
   }catch(e){
    if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.');return}
@@ -410,9 +456,11 @@ async function downloadAllDocs(a,button){
  if(error||!Array.isArray(data))throw new Error('Pautan dokumen tidak dapat dibuat.');
  const JSZip=(await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm')).default;
  const zip=new JSZip(),used=new Set();
+ const detailsPdf=await applicantDetailsPdf(a,applicantShareText(a));
+ zip.file(detailsPdf.name,await detailsPdf.arrayBuffer());
  for(let i=0;i<list.length;i++){
   button.textContent='Memuat turun '+(i+1)+'/'+list.length+'…';
-  const x=list[i],u=data.find(r=>r.path===x.path)?.signedUrl;if(!u)continue;
+  const x=list[i],u=data.find(r=>r.path===x.path)?.signedUrl;if(!u)throw new Error('Dokumen tidak lengkap. ZIP tidak dimuat turun.');
   const r=await fetch(u);if(!r.ok)throw new Error('Gagal memuat turun '+x.name);
   const n=/-(\d{1,2})\.([a-z]+)$/.exec(x.name||'');let fname=(DOC_T[x.slot]||x.slot).replace(/[()]/g,'').trim().replace(/\s+/g,'_')+(n?'_'+n[1]+'.'+n[2]:'_'+x.name);
   while(used.has(fname))fname='1_'+fname;used.add(fname);
@@ -423,7 +471,7 @@ async function downloadAllDocs(a,button){
  const url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='Dokumen_'+safeName(a.applicant_name)+'_'+a.id.slice(0,8).toUpperCase()+'.zip';
  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- notify('ZIP '+list.length+' dokumen dimuat turun.');
+ notify('ZIP maklumat pemohon dan '+list.length+' dokumen dimuat turun.');
 }
 async function hydrateDocs(){
  if(!expandedId||!app||!ctx.client)return;
