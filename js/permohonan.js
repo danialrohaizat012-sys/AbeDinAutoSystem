@@ -303,7 +303,7 @@ function docsSection(a){
  (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
    '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
    '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
- (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Hantar detail &amp; dokumen ke WhatsApp ('+(list.length+1)+' fail)</button></div><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
+ (list.length?'<div class="app-actions"><button type="button" class="btn wa pm-share-docs" data-op="sharedocs" data-id="'+esc(a.id)+'">Salin detail &amp; kongsi ke WhatsApp ('+(list.length+1)+' fail)</button><button type="button" class="btn" data-op="copysharetext" data-id="'+esc(a.id)+'">Salin teks penuh pemohon</button></div><p class="hint">Teks penuh disalin semasa perkongsian. Jika WhatsApp memendekkan teks, padam teks yang tidak lengkap dan tekan Paste sebelum hantar. Kongsi hanya dengan penerima yang dibenarkan.</p><p class="pm-docshare-status" role="status" aria-live="polite"></p>':'')+
  '<div class="app-actions">'+(list.length?'<button type="button" class="btn pri" data-op="dldocs" data-id="'+esc(a.id)+'">⬇ Muat turun semua</button>':'')+
  (edit?'':'<button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">✎ Edit / tambah dokumen</button>')+
  (owner&&list.length&&!edit?'<button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam semua dokumen</button>':'')+'</div></div>';
@@ -461,12 +461,30 @@ async function getShareFiles(a,button){
  }
  return files;
 }
+// Copy on an explicit staff action; do not expose private applicant details in a URL.
+async function copyApplicantShareText(text){
+ if(navigator.clipboard?.writeText){
+  try{await navigator.clipboard.writeText(text);return true}catch(_){}
+ }
+ let node;
+ const active=document.activeElement;
+ try{
+  node=document.createElement('textarea');node.value=text;node.readOnly=true;
+  node.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.appendChild(node);node.select();node.setSelectionRange(0,node.value.length);
+  return document.execCommand('copy')===true;
+ }catch(_){return false}
+ finally{node?.remove();try{active?.focus({preventScroll:true})}catch(_){}}
+}
 async function shareAllDocs(a,button){
- const list=docsOf(a),original='Hantar detail & dokumen ke WhatsApp ('+(list.length+1)+' fail)',text=applicantShareText(a);
+ const list=docsOf(a),original='Salin detail & kongsi ke WhatsApp ('+(list.length+1)+' fail)',text=applicantShareText(a);
  const fallback='Peranti ini tidak menyokong perkongsian semua fail serentak. Gunakan Muat turun semua, kemudian lampirkan fail secara manual.';
  const key=JSON.stringify([a.id,ctx.profile?.id,text,list.map(x=>[x.path,x.name,x.size,x.added_at])]);
  if(!list.length)return;
- if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback);return}
+ // Start copying immediately within the click, without waiting before native sharing.
+ const copyResult=copyApplicantShareText(text);
+ const copyHint=async()=>await copyResult?' Teks penuh disalin. Jika mesej tidak lengkap, padam teks separa dan Paste sebelum hantar.':' Teks tidak dapat disalin automatik. Gunakan butang Salin teks penuh pemohon.';
+ if(!navigator.share||!navigator.canShare||typeof File!=='function'){shareStatus(button,fallback+await copyHint());return}
  let files=preparedDocs?.key===key&&preparedDocs.button===button?preparedDocs.files:null;
  const alreadyReady=!!files;
  clearPreparedDocs();
@@ -475,7 +493,7 @@ async function shareAllDocs(a,button){
   if(!files){button.textContent='Menyediakan detail & dokumen…';const originals=await getShareFiles(a,button);shareStatus(button,'Menjana PDF maklumat pemohon…');files=[await applicantDetailsPdf(a),...originals]}
   if(!button.isConnected||expandedId!==a.id)return;
   if(files.length!==list.length+1)throw new Error('Detail atau dokumen tidak lengkap. Tiada fail dikongsi.');
-  if(!navigator.canShare({files})){shareStatus(button,fallback);return}
+  if(!navigator.canShare({files})){shareStatus(button,fallback+await copyHint());return}
   const ready=()=>{
    const state={key,button,files};
    state.timer=setTimeout(()=>{if(preparedDocs===state){clearPreparedDocs();if(button.isConnected){button.textContent=original;shareStatus(button,'Fail sementara tamat tempoh. Tekan untuk sediakan semula.')}}},60000);
@@ -485,13 +503,13 @@ async function shareAllDocs(a,button){
   if(navigator.userActivation?.isActive===false){ready();return}
   try{
    await navigator.share(navigator.canShare({files,text})?{files,text}:{files});
-   shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.');
+   shareStatus(button,'Fail diserahkan kepada menu perkongsian. Semak penghantaran dalam WhatsApp.'+await copyHint());
   }catch(e){
-   if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.');return}
+   if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.'+await copyHint());return}
    if(e.name==='NotAllowedError'&&!alreadyReady){ready();return}
-   shareStatus(button,fallback);
+   shareStatus(button,fallback+await copyHint());
   }
- }catch(e){shareStatus(button,e.message||'Gagal menyediakan dokumen. Tiada fail dikongsi.')}
+ }catch(e){shareStatus(button,(e.message||'Gagal menyediakan dokumen. Tiada fail dikongsi.')+await copyHint())}
  finally{button.disabled=false;if(preparedDocs?.button!==button)button.textContent=original}
 }
 async function downloadAllDocs(a,button){
@@ -640,6 +658,7 @@ async function handleApplicationAction(button){
   if(!confirm('Sahkan sekali lagi: rekod akan hilang daripada senarai aktif. Teruskan?'))return;
  }
  if(op==='editdocs'){docEditId=docEditId===id?null:id;expandedId=id;renderApplications();return;}
+ if(op==='copysharetext'){busy=true;button.disabled=true;try{const ok=await copyApplicantShareText(applicantShareText(a));shareStatus(button,ok?'Teks lengkap pemohon disalin. Paste dalam ruang mesej WhatsApp.':'Teks tidak dapat disalin. Semak kebenaran clipboard browser atau gunakan PDF maklumat pemohon.')}finally{busy=false;button.disabled=false}return;}
  if(op==='sharedocs'){busy=true;try{await shareAllDocs(a,button)}finally{busy=false}return;}
  if(op==='dldocs'||op==='adddocs'||op==='deldoc'){
   if(op==='deldoc'&&(ctx.profile?.role!=='owner'||!confirm('Padam dokumen ini? Fail tidak boleh dipulihkan.')))return;
