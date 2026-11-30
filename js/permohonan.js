@@ -220,7 +220,7 @@ let expandedId = null;
 let clipboardSnapshot = null;
 let viewFilter = 'all';
 let busy = false;
-const fieldNames={nama:'Nama',ic:'No. IC',tel:'Telefon',alamatTetap:'Alamat tetap',alamatSekarang:'Alamat sekarang',tempoh:'Tempoh menetap',tanggungan:'Tanggungan',kahwin:'Perkahwinan',bangsa:'Bangsa',agama:'Agama',rumah:'Rumah',pendidikan:'Pendidikan',email:'Emel',majikan:'Majikan',alamatMajikan:'Alamat majikan',jawatan:'Jawatan',mulaKerja:'Mula kerja',gred:'Gred',telPejabat:'Telefon pejabat',warisNama:'Nama waris',warisTel:'Telefon waris',warisHubungan:'Hubungan waris',warisAlamat:'Alamat waris',kereta:'Kereta diminati'};
+const fieldNames={nama:'Nama',ic:'No. IC',tel:'Telefon',alamatTetap:'Alamat tetap',alamatSekarang:'Alamat sekarang',tempoh:'Tempoh menetap',tanggungan:'Tanggungan',kahwin:'Perkahwinan',bangsa:'Bangsa',agama:'Agama',rumah:'Rumah',pendidikan:'Pendidikan',email:'Emel',jenisKerja:'Jenis pekerjaan',majikan:'Majikan / syarikat',alamatMajikan:'Alamat majikan',jawatan:'Jawatan',mulaKerja:'Mula kerja',gred:'Gred',telPejabat:'Telefon pejabat',warisNama:'Nama waris',warisTel:'Telefon waris',warisHubungan:'Hubungan waris',warisAlamat:'Alamat waris',kereta:'Kereta diminati'};
 const validRecordId = id => /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(id||''));
 const getRecord = id => applications.find(x=>x.id===id);
 const detailsOf = a => a.details && typeof a.details==='object' && !Array.isArray(a.details) ? a.details : {};
@@ -261,9 +261,9 @@ function editForm(a){
   detailKeys.map(key=>field('detail_'+key,fieldNames[key]||key,d[key])).join('')+
   '</div><div class="app-actions"><button class="btn" type="button" data-op="paste" data-id="'+esc(a.id)+'">Paste dari clipboard</button><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-op="cancel" data-id="'+esc(a.id)+'">Batal</button></div></form>';
 }
-const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
+const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['jenisKerja','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
 // V133: dokumen sokongan (bucket peribadi permohonan-docs). URL bertandatangan 5 minit, dicache.
-const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji'};
+const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji',ssm:'SSM'};
 const docsOf=a=>Array.isArray(a.documents)?a.documents.filter(x=>x&&typeof x.path==='string'):[];
 const signedCache=new Map();
 function docsSection(a){
@@ -271,8 +271,8 @@ function docsSection(a){
  const order=Object.keys(DOC_T);
  const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name)));
  return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan ('+list.length+')</h5><div class="pm-doclist">'+items.map(x=>{
-  const n=/-(\d)\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
-  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip')&&n?' '+n[1]:'');
+  const n=/-(\d{1,2})\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
+  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm')&&n?' '+n[1]:'');
   return '<a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>';
  }).join('')+'</div>'+(ctx.profile?.role==='owner'?'<div class="app-actions"><button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam dokumen</button></div>':'')+'</div>';
 }
