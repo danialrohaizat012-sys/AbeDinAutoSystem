@@ -535,9 +535,9 @@ pick.addEventListener('change', () => {
 const KAL = {}; let kalBulan = new Date(today.getFullYear(), today.getMonth(), 1), AVAIL = null;
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const pts = s => new Date(String(s).replace(' ', 'T'));
-async function ambilKal(dari, hingga) {
+async function ambilKal(dari, hingga, fresh=false) {
   const key = dari + '|' + hingga;
-  if (!KAL[key]) KAL[key] = client.rpc('get_sewa_kalendar', { p_dari: dari, p_hingga: hingga }).then(({ data, error }) => error ? [] : (data || []));
+  if (fresh || !KAL[key]) KAL[key] = client.rpc('get_sewa_kalendar', { p_dari: dari, p_hingga: hingga }).then(({ data, error }) => { if(error || !Array.isArray(data))return null; return data; }).catch(()=>null);
   return KAL[key];
 }
 function keadaanHari(row, d) {
@@ -560,8 +560,9 @@ async function lukisKal() {
   const y = kalBulan.getFullYear(), mo = kalBulan.getMonth(), nd = new Date(y, mo + 1, 0).getDate();
   $('#kal-bulan').textContent = kalBulan.toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' });
   const rows = await ambilKal(ymd(new Date(y, mo, 1)), ymd(new Date(y, mo, nd)));
-  if (selectedModel() !== m) return;
-  const row = rows.find(r => r.model === m.model);
+  if (selectedModel() !== m || kalBulan.getFullYear()!==y || kalBulan.getMonth()!==mo) return;
+  const row = rows?.find(r => r.model === m.model);
+  if(!row){$('#kal-grid').textContent='Kalendar belum dapat disahkan. Cuba semula atau isi tarikh di bawah.';return;}
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   const at = $('#ambil_tarikh').value, pt = $('#pulang_tarikh').value;
   let h = ['Ah', 'Is', 'Se', 'Ra', 'Kh', 'Ju', 'Sa'].map(x => `<div class="dh">${x}</div>`).join('');
@@ -587,21 +588,24 @@ $('#kal-box').addEventListener('click', e => {
   tempoh(); semakAda(); lukisKal();
 });
 let semakId = 0;
-async function semakAda() {
+async function semakAda(fresh=false) {
   const m = selectedModel(), el = $('#avail');
   const a = dt($('#ambil_tarikh').value, $('#ambil_masa').value), b = dt($('#pulang_tarikh').value, $('#pulang_masa').value);
   AVAIL = null;
-  if (!m || !a || !b || b <= a) { el.hidden = true; return; }
   const id = ++semakId;
-  const rows = await ambilKal($('#ambil_tarikh').value, $('#pulang_tarikh').value);
-  if (id !== semakId) return;
-  const row = rows.find(r => r.model === m.model), n = row ? row.bil_kereta : 0;
+  if (!m || !a || !b || b <= a) { el.hidden = true; return null; }
+  el.hidden=false;el.className='full hint';el.textContent='Menyemak ketersediaan…';
+  const rows = await ambilKal($('#ambil_tarikh').value, $('#pulang_tarikh').value,fresh);
+  if (id !== semakId) return null;
+  const row = rows?.find(r => r.model === m.model), n = Number(row?.bil_kereta||0);
+  if(!row || !Number.isInteger(n) || n<1 || !Array.isArray(row.slot) || row.slot.some(x=>!Number.isFinite(+pts(x.a))||!Number.isFinite(+pts(x.b)))){el.className='full avail no';el.textContent='Ketersediaan belum dapat disahkan. Cuba semula.';return null;}
   let bebas = 0;
   for (let k = 1; k <= n; k++) if (!(row.slot || []).some(x => x.k === k && pts(x.a) < b && pts(x.b) > a)) bebas++;
-  AVAIL = !row || bebas > 0;
+  AVAIL = bebas > 0;
   el.className = 'full avail ' + (AVAIL ? 'ok' : 'no');
   el.textContent = AVAIL ? `✓ ${m.model} available pada tarikh & masa ini.` : `✗ Maaf, ${m.model} sudah ditempah pada masa ini. Sila pilih tarikh/masa lain (rujuk kalendar) atau kereta lain.`;
   el.hidden = false;
+  return AVAIL;
 }
 
 // ---------- Jenis sewa ----------
@@ -817,7 +821,7 @@ function showBookingStep(step,scroll=true){
  if(scroll)$('#booking-progress').scrollIntoView({behavior:'smooth',block:'start'});
 }
 $('#booking-back').addEventListener('click',()=>showBookingStep(bookingStep-1));
-$('#booking-next').addEventListener('click',()=>{if(validate(bookingStep))showBookingStep(bookingStep+1);else $('#booking-step-error').textContent='Sila lengkapkan medan bertanda merah sebelum meneruskan.'});
+$('#booking-next').addEventListener('click',async()=>{const next=$('#booking-next');if(next.disabled)return;const step=bookingStep;if(!validate(step)){ $('#booking-step-error').textContent='Sila lengkapkan medan bertanda merah sebelum meneruskan.';return;}if(step===0&&selectedModel()){next.disabled=true;try{if(await semakAda(true)!==true){$('#booking-step-error').textContent='Sila semak ketersediaan atau pilih tarikh lain sebelum meneruskan.';return;}}finally{next.disabled=false}}if(bookingStep===step)showBookingStep(step+1);});
 const docsLink=form.querySelector('a[href="#docs"]');if(docsLink)docsLink.addEventListener('click',e=>{e.preventDefault();if(validate(bookingStep))showBookingStep(3);else $('#booking-step-error').textContent='Sila lengkapkan lokasi dan pilihan bayaran dahulu.'});
 function validate(step = null) {
   let first = null;
