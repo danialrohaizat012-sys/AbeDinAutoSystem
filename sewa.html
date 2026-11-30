@@ -481,6 +481,16 @@ client.rpc('get_sewa_models').then(({ data, error }) => {
     $('#selected-car-name').textContent = MODELS[idx].model;
     $('#selected-car').hidden = false;
     $('#model-fields').hidden = true;
+    // Dates selected on the rental homepage are advisory; use the original price and availability checks.
+    const start=params.get('ambil_tarikh')||'',end=params.get('pulang_tarikh')||'';
+    const sm=params.get('ambil_masa')||'09:00',em=params.get('pulang_masa')||'09:00';
+    const dateOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00'))&&iso(new Date(v+'T00:00:00'))===v;
+    const timeOk=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+    if(dateOk(start)&&dateOk(end)&&start>=iso(today)&&timeOk(sm)&&timeOk(em)&&dt(end,em)>dt(start,sm)){
+      $('#ambil_tarikh').value=start;$('#pulang_tarikh').value=end;$('#ambil_masa').value=sm;$('#pulang_masa').value=em;
+      kalBulan=new Date(Number(start.slice(0,4)),Number(start.slice(5,7))-1,1);
+      tempoh();semakAda();lukisKal();
+    }
   } else if (requested) {
     notice.textContent = 'Model pilihan tidak tersedia. Sila pilih model lain atau kembali ke katalog.';
     notice.hidden = false;
