@@ -148,7 +148,14 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-doc-th{width:52px;height:52px;border-radius:8px;overflow:hidden;display:grid;place-items:center;background:#0b0f10;font-size:12px;font-weight:800;color:var(--gold);flex:none}
 .pm-doc-th img{width:100%;height:100%;object-fit:cover}
 .pm-doc-t{font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}.pm-doc-t small{display:block;color:var(--mute);font-weight:500}
-.pm-docs .app-actions{margin-top:10px}
+.pm-docs .app-actions{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px}
+.pm-docs .app-actions .btn{flex:1 1 150px;min-height:42px}
+.pm-docwrap{position:relative;min-width:0}
+.pm-docx{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:8px;border:1px solid rgba(228,119,119,.5);background:#141a1b;color:#ff9b9b;cursor:pointer;font-size:14px;line-height:1;padding:0}
+.pm-docadd{margin-top:12px;border:1px dashed var(--gold);border-radius:12px;padding:12px;display:grid;gap:10px}
+.pm-docadd select,.pm-docadd input[type=file]{width:100%;font-size:14px}
+.pm-docadd select{background:#0b0f10;border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--fg)}
+.pm-docadd .hint{margin:0}
 @container (max-width:680px){
   .pm-share-grid,.pm-detail{grid-template-columns:1fr}
   .pm-act>.btn{flex:1 1 calc(50% - 6px)}
@@ -267,14 +274,72 @@ const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lese
 const docsOf=a=>Array.isArray(a.documents)?a.documents.filter(x=>x&&typeof x.path==='string'):[];
 const signedCache=new Map();
 function docsSection(a){
- const list=docsOf(a);if(!list.length)return '';
+ const list=docsOf(a),edit=docEditId===a.id,owner=ctx.profile?.role==='owner';
+ if(!list.length&&!edit)return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan</h5><p class="hint" style="margin:0">Tiada dokumen dilampirkan.</p><div class="app-actions"><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">＋ Tambah dokumen</button></div></div>';
  const order=Object.keys(DOC_T);
  const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name)));
  return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan ('+list.length+')</h5><div class="pm-doclist">'+items.map(x=>{
   const n=/-(\d{1,2})\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
   const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm')&&n?' '+n[1]:'');
-  return '<a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>';
- }).join('')+'</div>'+(ctx.profile?.role==='owner'?'<div class="app-actions"><button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam dokumen</button></div>':'')+'</div>';
+  return '<div class="pm-docwrap"><a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>'+(edit&&owner?'<button type="button" class="pm-docx" data-op="deldoc" data-id="'+esc(a.id)+'" data-path="'+esc(x.path)+'" aria-label="Padam '+esc(label)+'">✕</button>':'')+'</div>';
+ }).join('')+'</div>'+
+ (edit?'<div class="pm-docadd"><b>Tambah dokumen</b><label><span class="hint">Jenis dokumen</span><select data-docslot>'+Object.entries(DOC_T).map(([k,t])=>'<option value="'+k+'">'+esc(t)+'</option>').join('')+'</select></label>'+
+   '<input type="file" data-docfile multiple accept="image/*,application/pdf"><p class="hint">Gambar atau PDF. Gambar dikecilkan secara automatik.'+(owner?' Tekan ✕ pada dokumen untuk memadamnya.':'')+'</p>'+
+   '<div class="app-actions"><button type="button" class="btn pri" data-op="adddocs" data-id="'+esc(a.id)+'">Muat naik</button><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">Selesai</button></div></div>':'')+
+ '<div class="app-actions">'+(list.length?'<button type="button" class="btn pri" data-op="dldocs" data-id="'+esc(a.id)+'">⬇ Muat turun semua</button>':'')+
+ (edit?'':'<button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">✎ Edit / tambah dokumen</button>')+
+ (owner&&list.length&&!edit?'<button type="button" class="btn app-delete" data-op="deldocs" data-id="'+esc(a.id)+'">Padam semua dokumen</button>':'')+'</div></div>';
+}
+let docEditId=null;
+const docNum=(list,slot)=>list.filter(x=>x.slot===slot).reduce((m,x)=>{const n=/-(\d{1,2})\./.exec(String(x.name||''));return Math.max(m,n?+n[1]:0)},0);
+async function toJpeg(file){
+ let src;try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){
+  src=await new Promise((res,rej)=>{const u=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(u);res(img)};img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Format gambar tidak disokong: '+file.name))};img.src=u});}
+ const w=src.width||src.naturalWidth,h=src.height||src.naturalHeight,k=Math.min(1,2000/Math.max(w,h));
+ const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(src,0,0,c.width,c.height);if(src.close)src.close();
+ const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(!b)throw new Error('Gambar tidak dapat diproses: '+file.name);return b;
+}
+async function addStaffDocs(a,slot,files){
+ if(!DOC_T[slot])throw new Error('Jenis dokumen tidak sah.');
+ if(!files.length)throw new Error('Pilih fail dahulu.');
+ const list=docsOf(a).slice();let n=docNum(list,slot);
+ for(const file of files){
+  const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name||'');
+  let blob=file,mime='application/pdf',ext='pdf';
+  if(!pdf){blob=await toJpeg(file);mime='image/jpeg';ext='jpg'}
+  if(blob.size>8*1024*1024)throw new Error((file.name||'Fail')+' melebihi 8 MB.');
+  if(++n>99)throw new Error('Terlalu banyak fail untuk '+DOC_T[slot]+'.');
+  const name=slot+'-'+n+'.'+ext,path=a.id+'/'+name;
+  notify('Memuat naik '+(file.name||name)+'…');
+  const {error}=await ctx.client.storage.from('permohonan-docs').upload(path,blob,{contentType:mime,upsert:false});
+  if(error)throw new Error('Muat naik gagal: '+(error.message||''));
+  list.push({slot,name,path,mime,size:blob.size,added_by:ctx.profile?.id||null,added_at:new Date().toISOString()});
+ }
+ await updateApplication(a,{documents:list},files.length+' dokumen ditambah.');
+}
+const safeName=s=>String(s||'pemohon').replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'_').slice(0,40)||'pemohon';
+async function downloadAllDocs(a,button){
+ const list=docsOf(a);if(!list.length)return;
+ const old=button.textContent;
+ const {data,error}=await ctx.client.storage.from('permohonan-docs').createSignedUrls(list.map(x=>x.path),300);
+ if(error||!Array.isArray(data))throw new Error('Pautan dokumen tidak dapat dibuat.');
+ const JSZip=(await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm')).default;
+ const zip=new JSZip(),used=new Set();
+ for(let i=0;i<list.length;i++){
+  button.textContent='Memuat turun '+(i+1)+'/'+list.length+'…';
+  const x=list[i],u=data.find(r=>r.path===x.path)?.signedUrl;if(!u)continue;
+  const r=await fetch(u);if(!r.ok)throw new Error('Gagal memuat turun '+x.name);
+  const n=/-(\d{1,2})\.([a-z]+)$/.exec(x.name||'');let fname=(DOC_T[x.slot]||x.slot).replace(/[()]/g,'').trim().replace(/\s+/g,'_')+(n?'_'+n[1]+'.'+n[2]:'_'+x.name);
+  while(used.has(fname))fname='1_'+fname;used.add(fname);
+  zip.file(fname,await r.blob());
+ }
+ button.textContent='Menyediakan ZIP…';
+ const blob=await zip.generateAsync({type:'blob'});
+ const url=URL.createObjectURL(blob),link=document.createElement('a');
+ link.href=url;link.download='Dokumen_'+safeName(a.applicant_name)+'_'+a.id.slice(0,8).toUpperCase()+'.zip';
+ document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ notify('ZIP '+list.length+' dokumen dimuat turun.');
 }
 async function hydrateDocs(){
  if(!expandedId||!app||!ctx.client)return;
@@ -395,6 +460,25 @@ async function handleApplicationAction(button){
  if(op==='delete'){
   if(!confirm('Padam permohonan '+a.applicant_name+' daripada senarai? Rekod akan diarkibkan untuk audit.'))return;
   if(!confirm('Sahkan sekali lagi: rekod akan hilang daripada senarai aktif. Teruskan?'))return;
+ }
+ if(op==='editdocs'){docEditId=docEditId===id?null:id;expandedId=id;renderApplications();return;}
+ if(op==='dldocs'||op==='adddocs'||op==='deldoc'){
+  if(op==='deldoc'&&(ctx.profile?.role!=='owner'||!confirm('Padam dokumen ini? Fail tidak boleh dipulihkan.')))return;
+  busy=true;button.disabled=true;const old=button.textContent;
+  try{
+   if(op==='dldocs')await downloadAllDocs(a,button);
+   else if(op==='adddocs'){
+    const box=button.closest('.pm-docadd');button.textContent='Memuat naik…';
+    await addStaffDocs(a,box.querySelector('[data-docslot]').value,[...(box.querySelector('[data-docfile]').files||[])]);
+   }else{
+    const path=button.dataset.path;
+    const {error:re}=await ctx.client.storage.from('permohonan-docs').remove([path]);if(re)throw re;
+    signedCache.delete(path);
+    await updateApplication(a,{documents:docsOf(a).filter(x=>x.path!==path)},'Dokumen dipadam.');
+   }
+  }catch(e){notify(e.message||String(e),true)}
+  finally{busy=false;button.disabled=false;if(button.isConnected)button.textContent=old}
+  return;
  }
  if(op==='deldocs'){
   if(ctx.profile?.role!=='owner')return;

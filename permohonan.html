@@ -298,7 +298,7 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
         <div class="stack" id="docActions" style="margin-top:0"><button type="button" class="btn primary" id="docRetry">Cuba muat naik dokumen semula</button><button type="button" class="btn" id="docSkip">Teruskan tanpa dokumen</button></div>
         <button type="button" class="btn" id="copy">Salin Maklumat</button>
       </div>
-      <div class="done" id="done" style="display:none"><div><b>Permohonan telah disimpan!</b> Nombor rujukan: <strong id="applicationRef"></strong>. Anda boleh hantar salinan melalui WhatsApp. Kami akan menghubungi anda. Semak status bila-bila masa di <b>abedinauto.my/permohonan.html#status</b> dengan no. telefon dan PIN anda.</div></div>
+      <div class="done" id="done" style="display:none"><div><p id="waHint" hidden style="margin:0 0 8px"><b>📲 Membuka WhatsApp…</b> Tekan butang <b>Hantar</b> dalam WhatsApp untuk menghantar maklumat borang kepada Abe Din Auto. Jika WhatsApp tidak terbuka, tekan butang hijau "Hantar melalui WhatsApp".</p><b>Permohonan telah disimpan!</b> Nombor rujukan: <strong id="applicationRef"></strong>. Anda boleh hantar salinan melalui WhatsApp. Kami akan menghubungi anda. Semak status bila-bila masa di <b>abedinauto.my/permohonan.html#status</b> dengan no. telefon dan PIN anda.</div></div>
     </section>
   </div>
   <p class="note">Maklumat anda hanya digunakan untuk tujuan permohonan pembiayaan kereta.</p>
@@ -721,7 +721,15 @@ function showSavedUi(withDocs) {
   $('#docActions').style.display = 'none';
   $('#done').style.display = 'flex';
   $('#wa').style.display = 'inline-flex';
+  // Terus buka WhatsApp Abe Din dengan maklumat borang (sekali sahaja).
+  if (!waOpened) {
+    waOpened = true;
+    $('#waHint').hidden = false;
+    $('#done').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => { window.location.href = $('#wa').href; }, 900);
+  }
 }
+let waOpened = false;
 let uploading = false;
 async function uploadDocs() {
   if (uploading || !savedApplicationId) return; uploading = true;
