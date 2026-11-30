@@ -59,49 +59,52 @@ Deno.serve(async (req) => {
   const { data: lastFail } = await admin.from("tiktok_wa_sends").select("created_at").eq("auto", true).eq("status", "failed").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).limit(1);
   if (!dry && lastFail?.length) return json({ skip: "rehat_selepas_gagal" });
 
-  const { data: jobs } = await admin.rpc("tiktok_auto_next", { p_max_followups: cfg.auto_max_followups, p_link: cfg.auto_link_enabled });
-  const job = jobs?.[0];
-  if (!job) return json({ skip: "tiada_kerja" });
-
-  const chatId = String(job.phone).slice(1) + "@c.us";
   const H: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (cfg.api_key) H["X-Api-Key"] = cfg.api_key;
   const base = String(cfg.base_url).replace(/\/$/, "");
   const owner = cfg.owner_id as string;
-
-  // Sejarah chat terkini (baru → lama)
-  let msgs: any[] = [];
-  try {
-    const r = await fetch(`${base}/api/${encodeURIComponent(cfg.session)}/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`, { headers: H, signal: AbortSignal.timeout(20000) });
-    if (r.ok) msgs = await r.json();
-  } catch (_) { /* teruskan dengan berhati-hati */ }
-  msgs = (Array.isArray(msgs) ? msgs : []).sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
-
-  let tplKind = job.job === "link" ? "link" : "followup";
-  if (job.job === "followup") {
-    const fromCustomer = msgs.find((m) => m.fromMe === false);
-    if (fromCustomer) {
-      if (!dry) await note(job.lead_id, "Auto susulan dibatalkan: pelanggan pernah mesej kedai di WhatsApp. Sila semak chat.", null, owner);
-      return json({ done: "skip_pelanggan_pernah_mesej", lead: job.lead_id, dry });
+  const skipped: string[] = [];
+  let job: any = null, tplKind = "followup";
+  // Cuba sehingga 5 lead dalam satu pusingan; lead yang dilangkau tidak membazir giliran
+  for (let attempt = 0; attempt < 5 && !job; attempt++) {
+    const { data: jobs } = await admin.rpc("tiktok_auto_next", { p_max_followups: cfg.auto_max_followups, p_link: cfg.auto_link_enabled });
+    const cand = jobs?.[0];
+    if (!cand) break;
+    if (dry && attempt > 0) break;
+    const chatId = String(cand.phone).slice(1) + "@c.us";
+    let msgs: any[] = [];
+    try {
+      const r = await fetch(`${base}/api/${encodeURIComponent(cfg.session)}/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`, { headers: H, signal: AbortSignal.timeout(20000) });
+      if (r.ok) msgs = await r.json();
+    } catch (_) { /* teruskan dengan berhati-hati */ }
+    msgs = (Array.isArray(msgs) ? msgs : []).sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+    if (cand.job === "followup") {
+      if (msgs.find((m) => m.fromMe === false)) {
+        if (!dry) await note(cand.lead_id, "Auto susulan dibatalkan: pelanggan pernah mesej kedai di WhatsApp. Sila semak chat.", null, owner);
+        skipped.push("pelanggan_pernah_mesej"); if (dry) return json({ done: "skip_pelanggan_pernah_mesej", lead: cand.lead_id, dry }); continue;
+      }
+      if (msgs.find((m) => m.fromMe === true && Date.now() / 1000 - Number(m.timestamp || 0) < 44 * 3600)) {
+        if (!dry) await note(cand.lead_id, "Auto susulan ditangguh: staff baru mesej pelanggan ini.", new Date(Date.now() + 2 * 86400e3).toISOString(), owner);
+        skipped.push("staff_baru_mesej"); if (dry) return json({ done: "tangguh_staff_baru_mesej", lead: cand.lead_id, dry }); continue;
+      }
+      tplKind = "followup";
+    } else {
+      if (msgs.length && msgs[0].fromMe === true) {
+        if (!dry) await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", cand.lead_id);
+        skipped.push("staff_dah_jawab"); if (dry) return json({ done: "skip_staff_dah_jawab", lead: cand.lead_id, dry }); continue;
+      }
+      tplKind = "link";
     }
-    const recentStaff = msgs.find((m) => m.fromMe === true && Date.now() / 1000 - Number(m.timestamp || 0) < 44 * 3600);
-    if (recentStaff) {
-      if (!dry) await note(job.lead_id, "Auto susulan ditangguh: staff baru mesej pelanggan ini.", new Date(Date.now() + 2 * 86400e3).toISOString(), owner);
-      return json({ done: "tangguh_staff_baru_mesej", lead: job.lead_id, dry });
-    }
-  } else {
-    // Pautan hanya jika mesej terakhir dalam chat ialah daripada pelanggan (staff belum jawab)
-    if (msgs.length && msgs[0].fromMe === true) {
-      if (!dry) await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", job.lead_id);
-      return json({ done: "skip_staff_dah_jawab", lead: job.lead_id, dry });
-    }
+    job = cand;
   }
+  if (!job) return json({ skip: skipped.length ? "semua_dilangkau" : "tiada_kerja", skipped });
+  const chatId = String(job.phone).slice(1) + "@c.us";
 
   const { data: tpls } = await admin.from("tiktok_wa_templates").select("id,body").eq("active", true).eq("kind", tplKind);
   if (!tpls?.length) return json({ skip: "tiada_ayat_" + tplKind });
   const tpl = tpls[Math.floor(Math.random() * tpls.length)];
   const text = fill(tpl.body, job.name);
-  if (dry) return json({ dry: true, job: job.job, lead: job.lead_id, name: job.name, text, history: msgs.length });
+  if (dry) return json({ dry: true, job: job.job, lead: job.lead_id, name: job.name, text, skipped });
 
   let ok = false, err = "";
   try {
@@ -118,5 +121,5 @@ Deno.serve(async (req) => {
   }
   await admin.from("tiktok_wa_sends").insert({ lead_id: job.lead_id, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: owner, kind: tplKind, auto: true });
   if (ok && job.job === "link") await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", job.lead_id);
-  return json({ ok, job: job.job, lead: job.lead_id, err: err || undefined });
+  return json({ ok, job: job.job, lead: job.lead_id, skipped, err: err || undefined });
 });
