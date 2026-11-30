@@ -1,5 +1,6 @@
-// Abe Din Auto – Edge Function tiktok-wa (V128)
-//  - action "generate": owner jana ayat WhatsApp rawak (AI) untuk lead TikTok, setiap ayat ada {nama}
+// Abe Din Auto – Edge Function tiktok-wa (V132)
+//  - action "generate": owner jana ayat WhatsApp rawak (AI) untuk lead TikTok (kind: first / followup), setiap ayat ada {nama}
+//    V132: TIADA pautan dalam ayat (pautan hanya dihantar selepas pelanggan membalas, elak ban)
 //  - action "send"    : owner sahaja hantar satu mesej kepada lead melalui WAHA
 //    Had: WAHA mesti aktif, had harian, jarak minimum antara mesej, sekali sehari setiap lead.
 // Kunci AI: app_private.ai_config (sama seperti agent-promo-ai). Kunci WAHA: app_private.waha_config.
@@ -23,30 +24,36 @@ const STYLES = [
 ];
 const pick = <T,>(a: T[], n: number) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
 
-const RULES = `Konteks: Pelanggan ini SENDIRI mengisi borang minat di TikTok Abe Din Auto (kedai kereta terpakai di Kubang Kerian, Kota Bharu, Kelantan; dikenali sebagai "King Axia"). Ini mesej WhatsApp PERTAMA daripada staff Abe Din Auto untuk menyusul.
-Setiap ayat WAJIB ada:
-- Salam (contoh: "Assalamualaikum") ATAU ucapan terima kasih kerana isi borang di TikTok.
-- Perkenalkan diri dari Abe Din Auto, Kubang Kerian.
-- Soalan susulan tentang keperluan pelanggan, contohnya: kereta apa yang dicari, bajet bulanan, bayaran pendahuluan, untuk kegunaan apa, atau bila sesuai berbual. Pilih 1–2 soalan sahaja.
-Gaya:
+const RULES_STYLE = `Gaya:
 - Bahasa Melayu Malaysia SANTAI dan mesra, macam staff kedai bersembang di WhatsApp. Jangan terlalu formal atau kaku; boleh guna perkataan harian Malaysia seperti "nak", "tak", "je", "boleh", "jom", "ye". Tetap sopan. TIADA loghat atau dialek negeri.
 - Pendek: 2–4 ayat, maksimum 350 aksara.
 - WAJIB ada penanda {nama} tepat sekali (sistem gantikan dengan nama pelanggan).
 - Setiap ayat ada 1–3 emoji yang menarik dan sesuai dengan maksud ayat (contoh: 👋 😊 🙏 🚗 🚘 ✨ 🔥 💰 📲 👍 🤝), letak di tempat yang semula jadi. Jangan berlebihan dan jangan ulang emoji yang sama dalam satu ayat.
 - Setiap ayat MESTI berbeza: pembuka, susunan, perkataan dan soalan penutup lain-lain. Jangan ulang frasa yang sama.
+- Akhiri dengan soalan supaya pelanggan mudah membalas.
 Larangan:
-- JANGAN letak pautan/URL lain selain www.abedinauto.my (ikut arahan "Pautan" di bawah). JANGAN letak nombor telefon atau hashtag.
+- JANGAN letak sebarang pautan/URL/laman web (termasuk abedinauto.my). JANGAN letak nombor telefon atau hashtag.
 - JANGAN reka harga, diskaun, promosi, jaminan kelulusan atau janji yang tidak diberi.
 - JANGAN guna huruf besar semua atau nada jualan desakan.
 - JANGAN campur perkataan Bahasa Inggeris (contoh salah: "through", "interested", "form").
 - JANGAN guna Bahasa Indonesia langsung. Contoh perkataan DILARANG: nggak, gak, banget, aja, gimana, udah, dong, sih, kok, mobil, lho, deh, kayak, pengen, mau, tuh, bapak/ibu (sebagai sapaan), silakan. Guna perkataan Malaysia: tak, sangat, je, macam mana, dah, kereta, nak.`;
+const RULES_FIRST = `Konteks: Pelanggan ini SENDIRI mengisi borang minat di TikTok Abe Din Auto (kedai kereta terpakai di Kubang Kerian, Kota Bharu, Kelantan; dikenali sebagai "King Axia"). Ini mesej WhatsApp PERTAMA daripada staff Abe Din Auto untuk menyusul.
+Setiap ayat WAJIB ada:
+- Salam (contoh: "Assalamualaikum") ATAU ucapan terima kasih kerana isi borang di TikTok.
+- Perkenalkan diri dari Abe Din Auto, Kubang Kerian.
+- Soalan susulan tentang keperluan pelanggan, contohnya: kereta apa yang dicari, bajet bulanan, bayaran pendahuluan, untuk kegunaan apa, atau bila sesuai berbual. Pilih 1–2 soalan sahaja.
+`;
+const RULES_FOLLOW = `Konteks: Pelanggan ini pernah isi borang minat di TikTok Abe Din Auto (kedai kereta terpakai di Kubang Kerian, Kota Bharu, Kelantan; dikenali sebagai "King Axia"). Staff SUDAH hantar mesej pertama sebelum ini, tetapi pelanggan belum balas atau belum buat keputusan. Ini mesej SUSULAN.
+Setiap ayat WAJIB ada:
+- Sapaan mesra dengan nama (contoh: "Hai", "Assalamualaikum").
+- Ingatkan secara ringkas ini dari Abe Din Auto, Kubang Kerian.
+- Tanya sama ada masih cari kereta, ATAU tawar bantuan (contoh: cari kereta ikut bajet bulanan, semak kelayakan pinjaman, susun masa datang tengok kereta).
+- Jangan ulang ayat mesej pertama. Jangan nada mendesak, merayu atau tegur kerana pelanggan tak balas. Beri ruang, contohnya "kalau dah jumpa pun takpe".
+`;
+const rulesFor = (kind: string) => (kind === "followup" ? RULES_FOLLOW : RULES_FIRST) + RULES_STYLE;
 
-// Sesetengah ayat sertakan pautan katalog supaya pelanggan boleh semak kereta sendiri
-const SITE = "www.abedinauto.my";
-function linkPlan(count: number): string {
-  const withLink = Math.max(1, Math.round(count * 0.3));
-  return `Pautan: tepat ${withLink} daripada ${count} ayat (bercampur, bukan berturut-turut) mesti ajak pelanggan semak kereta sendiri di ${SITE} (tulis tepat begitu, tanpa https). Ayat lain TANPA sebarang pautan.`;
-}
+// V132: tiada pautan dalam mesej pertama/susulan. Pautan dihantar oleh tiktok-wa-auto selepas pelanggan membalas.
+const linkPlan = (_count: number) => "Pautan: JANGAN letak sebarang pautan atau nama laman web dalam mana-mana ayat.";
 const INDO = /\b(nggak|ngga|gak|enggak|banget|aja|gimana|udah|dong|sih|kok|mobil|lho|deh|kayak|pengen|mau|tuh|silakan)\b/i;
 
 async function aiConfig() {
@@ -76,11 +83,11 @@ async function askClaude(key: string, model: string, prompt: string, count: numb
 }
 
 function cleanTemplate(s: string): string | null {
-  let t = s.replace(/(https?:\/\/)?(www\.)?abedinauto\.my\/?/gi, "\u0000").replace(/https?:\/\/\S+|www\.\S+/gi, "").replace(/\u0000/g, SITE).replace(/#\w+/g, "").replace(/\{\s*nama\s*\}/gi, "{nama}").trim();
+  const t = s.replace(/#\w+/g, "").replace(/\{\s*nama\s*\}/gi, "{nama}").trim();
   if ((t.match(/\{nama\}/g) || []).length !== 1) return null;
   if (/\d{7,}/.test(t.replace(/\s|-/g, ""))) return null; // nombor telefon
   if (t.length < 10 || t.length > 450) return null;
-  if (/\b[a-z0-9-]+\.(com|my|ly|net|org|co|link|me)\b/i.test(t.replaceAll(SITE, ""))) return null; // pautan lain
+  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|my|ly|net|org|co|link|me)\b/i.test(t)) return null; // sebarang pautan
   if (INDO.test(t) || /\b(through|interested|form|car|thanks|thank you)\b/i.test(t)) return null; // Indonesia / Inggeris
   return t;
 }
@@ -114,12 +121,13 @@ Deno.serve(async (req) => {
     if (body.action === "generate") {
       if (role !== "owner") return json({ error: "Hanya owner boleh jana ayat." }, 403);
       const want = Math.min(Math.max(Number(body.count) || 50, 10), 60);
+      const kind = body.kind === "followup" ? "followup" : "first";
       const { key, model } = await aiConfig();
       if (!key) return json({ error: "AI belum disambung. Masukkan kunci API dalam Perbelanjaan → Tetapan AI." }, 503);
       const batches = Math.ceil(want / 25), per = Math.ceil(want / batches) + 4; // lebih sikit, ada yang ditapis
       const results = await Promise.all(Array.from({ length: batches }, (_, b) => {
         const styles = pick(STYLES, 5);
-        const prompt = `Tulis ${per} ayat WhatsApp berbeza untuk menyusul lead TikTok.\nCampurkan gaya ini: ${styles.join("; ")}.\n${RULES}\n${linkPlan(per)}\nKod rawak (variasi): ${crypto.randomUUID().slice(0, 8)}-${b}`;
+        const prompt = `Tulis ${per} ayat WhatsApp berbeza untuk ${kind === "followup" ? "mesej SUSULAN kepada lead TikTok yang sudah dihubungi" : "mesej PERTAMA kepada lead TikTok"}.\nCampurkan gaya ini: ${styles.join("; ")}.\n${rulesFor(kind)}\n${linkPlan(per)}\nKod rawak (variasi): ${crypto.randomUUID().slice(0, 8)}-${b}`;
         return askClaude(key, model, prompt, per).catch(() => [] as string[]);
       }));
       const seen = new Set<string>(), list: string[] = [];
@@ -130,10 +138,10 @@ Deno.serve(async (req) => {
         if (list.length >= want) break;
       }
       if (list.length < 10) return json({ error: "AI tidak memulangkan ayat yang cukup. Cuba lagi." }, 502);
-      if (body.replace !== false) await admin.from("tiktok_wa_templates").update({ active: false }).eq("active", true);
-      const { error } = await admin.from("tiktok_wa_templates").insert(list.map((b) => ({ body: b, created_by: uid })));
+      if (body.replace !== false) await admin.from("tiktok_wa_templates").update({ active: false }).eq("active", true).eq("kind", kind);
+      const { error } = await admin.from("tiktok_wa_templates").insert(list.map((b) => ({ body: b, created_by: uid, kind })));
       if (error) throw error;
-      return json({ ok: true, count: list.length });
+      return json({ ok: true, count: list.length, kind });
     }
 
     // ---------- Hantar melalui WAHA ----------
@@ -148,7 +156,7 @@ Deno.serve(async (req) => {
       if (!lead) return json({ error: "Lead tidak dijumpai." }, 404);
       if (role !== "owner" && lead.assigned_to !== uid) return json({ error: "Lead ini bukan milik anda." }, 403);
       if (!/^\+601\d{8,9}$/.test(lead.phone)) return json({ error: "Nombor telefon lead tidak sah." }, 400);
-      if (["closed", "not_interested"].includes(lead.status)) return json({ error: "Lead ini sudah Selesai / Tidak berminat." }, 409);
+      if (["closed", "not_interested", "unreachable"].includes(lead.status)) return json({ error: "Lead ini sudah Selesai / Tidak berminat / Tak dapat dihubungi." }, 409);
 
       const now = Date.now();
       const dayStart = new Date(new Date(now + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
@@ -162,15 +170,20 @@ Deno.serve(async (req) => {
       const gapLeft = last?.[0] ? cfg.min_gap_sec * 1000 - (now - new Date(last[0].created_at).getTime()) : 0;
       if (gapLeft > 0) return json({ error: `Tunggu ${Math.ceil(gapLeft / 1000)} saat lagi sebelum mesej seterusnya.`, code: "gap", wait: Math.ceil(gapLeft / 1000) }, 429);
 
-      let tq = admin.from("tiktok_wa_templates").select("id,body").eq("active", true);
-      if (UUID.test(tplId)) tq = tq.eq("id", tplId);
-      const { data: tpls } = await tq;
+      // Lead yang pernah dihubungi guna ayat susulan; jika tiada, guna ayat mesej pertama
+      const { count: prior } = await admin.from("tiktok_wa_sends").select("id", { count: "exact", head: true }).eq("lead_id", leadId).in("status", ["opened", "sent"]);
+      const wantKind = (prior || 0) > 0 || lead.status !== "new" ? "followup" : "first";
+      let tpls: { id: string; body: string }[] | null = null;
+      if (UUID.test(tplId)) ({ data: tpls } = await admin.from("tiktok_wa_templates").select("id,body").eq("active", true).eq("id", tplId));
+      else {
+        ({ data: tpls } = await admin.from("tiktok_wa_templates").select("id,body").eq("active", true).eq("kind", wantKind));
+        if (!tpls?.length) ({ data: tpls } = await admin.from("tiktok_wa_templates").select("id,body").eq("active", true).in("kind", ["first", "followup"]));
+      }
       if (!tpls?.length) return json({ error: "Tiada ayat aktif. Owner perlu jana ayat dahulu." }, 409);
       const tpl = tpls[Math.floor(Math.random() * tpls.length)];
       const text = fill(tpl.body, lead.name);
       const chatId = lead.phone.slice(1) + "@c.us";
-      // ngrok-skip-browser-warning: elak halaman amaran ngrok percuma; header lain diabaikan oleh WAHA
-      const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json", "ngrok-skip-browser-warning": "1", "user-agent": "AbeDinAuto-TikTokLead/1" };
+      const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json", "user-agent": "AbeDinAuto-TikTokLead/1" };
       if (cfg.api_key) headers["X-Api-Key"] = cfg.api_key;
       const call = (path: string, payload: unknown) =>
         fetch(cfg.base_url + path, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
@@ -194,7 +207,7 @@ Deno.serve(async (req) => {
       } catch (e) {
         err = "Tidak dapat sambung ke WAHA: " + String((e as Error)?.message || e).slice(0, 200);
       }
-      await admin.from("tiktok_wa_sends").insert({ lead_id: leadId, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: uid });
+      await admin.from("tiktok_wa_sends").insert({ lead_id: leadId, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: uid, kind: wantKind });
       if (!ok) return json({ error: err }, 502);
       if (lead.status === "new") await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", leadId);
       return json({ ok: true, text, sent_today: (today || 0) + 1, daily_limit: cfg.daily_limit, min_gap_sec: cfg.min_gap_sec });

@@ -101,6 +101,16 @@ html.ada-light .status[data-v=new]{color:#8a6d00}
 .wa-chip.waha{color:#1fb85a;border-color:color-mix(in srgb,var(--wa) 45%,transparent);background:color-mix(in srgb,var(--wa) 12%,var(--card))}
 .wa-chip.fail{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent);background:color-mix(in srgb,var(--red) 12%,var(--card))}
 .wa-chip small{font-weight:500;opacity:.85}
+.wa-chip.reply{color:#1fb85a;border-color:color-mix(in srgb,var(--wa) 60%,transparent);background:color-mix(in srgb,var(--wa) 22%,var(--card))}
+.wa-chip.auto{color:#c58bff;border-color:color-mix(in srgb,#c58bff 45%,transparent);background:color-mix(in srgb,#c58bff 12%,var(--card))}
+.lead>.reply{grid-column:1/-1;margin:0;font-size:13px;padding:7px 10px;border-radius:10px 10px 10px 3px;background:color-mix(in srgb,var(--wa) 12%,var(--card2));border:1px solid color-mix(in srgb,var(--wa) 30%,transparent)}
+.nav [data-queue=replied] .n{color:#1fb85a}
+.auto-card{border:1.5px solid var(--line)}.auto-card.is-on{border-color:color-mix(in srgb,var(--wa) 60%,transparent)}
+.auto-card .auto-switch{font-weight:700}.auto-card.is-on .auto-switch{color:#1fb85a}
+.auto-card .auto-lbl{font-size:12.5px;font-weight:600;color:var(--mut)}
+.auto-days{display:flex;flex-wrap:wrap;gap:6px}
+.auto-days .day{min-width:48px;min-height:38px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-weight:700;font-size:13px;cursor:pointer}
+.auto-days .day.on{background:var(--y);border-color:var(--y);color:var(--yk)}
 .pager{display:flex;gap:8px;justify-content:center;margin-top:6px}
 
 /* ===== V2 layout: iPad / PC ===== */
@@ -254,6 +264,7 @@ main{max-width:1480px;padding:0 18px 40px}
  </nav></div>
  <div><h4>Jadual follow up</h4><nav class="nav" id="queues">
   <button type="button" data-queue="" class="on"><span class="lbl">Semua jadual</span></button>
+  <button type="button" data-queue="replied"><span class="lbl">💬 Dah balas</span><span class="n" data-count="replied">0</span></button>
   <button type="button" data-queue="today"><span class="lbl">Hari ini</span><span class="n" data-count="due_today">0</span></button>
   <button type="button" data-queue="overdue"><span class="lbl">Tertunggak</span><span class="n" data-count="overdue">0</span></button>
   <button type="button" data-queue="never"><span class="lbl">Belum ada catatan</span><span class="n" data-count="never_followed">0</span></button>
@@ -282,5 +293,5 @@ main{max-width:1480px;padding:0 18px 40px}
 </section>
 </div>
 </main>
-<script type="module" src="js/tiktok-leads-page.js?v=10"></script>
+<script type="module" src="js/tiktok-leads-page.js?v=11"></script>
 </html>

@@ -1,13 +1,13 @@
 // TikTok Lead – halaman utama (V2: susun atur iPad/PC, menu ikut status, susunan)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as WA from './tiktok-wa.js?v=6';
+import * as WA from './tiktok-wa.js?v=7';
 
 const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
 const $ = (id) => document.getElementById(id);
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const STATES = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
 const TAB_TITLE = { ...STATES, all: 'Semua lead' };
-const QUEUE_TITLE = { today: 'Follow up hari ini', overdue: 'Tertunggak', never: 'Belum ada catatan', upcoming: 'Akan datang', unscheduled: 'Belum dijadualkan' };
+const QUEUE_TITLE = { replied: 'Dah balas', today: 'Follow up hari ini', overdue: 'Tertunggak', never: 'Belum ada catatan', upcoming: 'Akan datang', unscheduled: 'Belum dijadualkan' };
 const PAGE = 48;
 const fmtDate = (d) => new Date(d).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' });
 const fmtShort = (d) => new Date(d).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short' });
@@ -128,6 +128,7 @@ function leadCard(r) {
     finally { s.disabled = false; }
   };
   a.append(h, p, s, mk('p', 'meta', 'Masuk ' + fmtDate(r.created_at)));
+  if (r.last_reply) a.append(mk('p', 'reply', '💬 ' + (r.last_reply.length > 140 ? r.last_reply.slice(0, 140) + '…' : r.last_reply)));
 
   const ownerLabel = mk('p', 'owner');
   const paintOwner = (status = r.status) => { ownerLabel.textContent = 'Staff: ' + staffName(r.assigned_to, status); ownerLabel.classList.toggle('mine', r.assigned_to === me.id); };
@@ -252,7 +253,7 @@ async function load() {
   $('next').hidden = true; $('prev').hidden = true;
   try {
     let q = (queue ? client.rpc('tiktok_followup_queue', { p_filter: queue }) : client.from('tiktok_leads'))
-      .select('id,name,phone,city,state,occupation,status,created_at,assigned_to');
+      .select('id,name,phone,city,state,occupation,status,created_at,assigned_to,replied_at,last_reply');
     const term = $('search').value.trim().replace(/[^\p{L}\p{N}\s+]/gu, '');
     if (term) {
       const digits = term.replace(/\D/g, '');

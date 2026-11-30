@@ -1,5 +1,5 @@
 // TikTok Lead – mesej WhatsApp rawak (manual wa.me) + hantar melalui WAHA (Edge Function tiktok-wa)
-let client = null, me = null, hooks = {}, tpls = [], waha = null, leads = [], queueStop = false, queueBusy = false;
+let client = null, me = null, hooks = {}, tpls = [], waha = null, auto = null, leads = [], queueStop = false, queueBusy = false;
 const $ = (id) => document.getElementById(id);
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,8 +13,12 @@ export function firstName(name) {
   return f.length > 25 ? f.slice(0, 25) : f;
 }
 export const fill = (tpl, name) => tpl.replace('{nama}', firstName(name) || 'tuan/puan');
-const randomTpl = (exceptId) => {
-  const pool = tpls.length > 1 ? tpls.filter((t) => t.id !== exceptId) : tpls;
+// Jenis ayat: 'first' (lead Baharu), 'followup' (pernah dihubungi). Ayat 'link' hanya untuk auto selepas pelanggan balas.
+const kindFor = (x) => ((x?.sends || []).some((s) => s.status === 'opened' || s.status === 'sent') || (x?.r && x.r.status !== 'new')) ? 'followup' : 'first';
+const randomTpl = (kind, exceptId) => {
+  let pool = tpls.filter((t) => (t.kind || 'first') === kind);
+  if (!pool.length) pool = tpls.filter((t) => (t.kind || 'first') !== 'link');
+  if (pool.length > 1) pool = pool.filter((t) => t.id !== exceptId);
   return pool[Math.floor(Math.random() * pool.length)] || null;
 };
 
@@ -30,19 +34,24 @@ async function invoke(body) {
 }
 
 async function loadTemplates() {
-  const { data, error } = await client.from('tiktok_wa_templates').select('id,body').eq('active', true).order('created_at');
+  const { data, error } = await client.from('tiktok_wa_templates').select('id,body,kind').eq('active', true).order('created_at');
   tpls = error ? [] : (data || []);
 }
 async function loadWaha() {
   const { data, error } = await client.rpc('waha_config_status');
   waha = error ? null : data;
 }
+async function loadAuto() {
+  if (me?.role !== 'owner') return;
+  const { data, error } = await client.rpc('tiktok_auto_status');
+  auto = error ? null : data;
+}
 // WAHA untuk owner sahaja; sales advisor hantar secara manual
 const wahaReady = () => !!(me?.role === 'owner' && waha && waha.enabled && waha.base_url);
 
 export async function init(c, profile, h = {}) {
   client = c; me = profile; hooks = h;
-  await Promise.all([loadTemplates(), loadWaha()]);
+  await Promise.all([loadTemplates(), loadWaha(), loadAuto()]);
   renderTools();
   if (me.role === 'owner') renderPanel();
 }
@@ -63,7 +72,7 @@ function renderTools() {
 }
 
 async function runQueue(btn) {
-  if (!tpls.length) { setStatusLine('Tiada ayat aktif. Owner perlu jana ayat dahulu.'); return; }
+  if (!tpls.some((t) => (t.kind || 'first') === 'first')) { setStatusLine('Tiada ayat mesej pertama. Owner perlu jana ayat dahulu.'); return; }
   const targets = leads.filter((x) => x.r.status === 'new' && /^\+601\d{8,9}$/.test(x.r.phone));
   if (!targets.length) { setStatusLine('Tiada lead Baharu pada halaman ini.'); return; }
   const left = Math.max(0, waha.daily_limit - (waha.sent_today || 0));
@@ -122,7 +131,7 @@ export function buttons(r, setStatus) {
   const x = { r, box, setStatus, badge, sends: null };
   leads.push(x);
   w.addEventListener('click', () => {
-    const t = randomTpl();
+    const t = randomTpl(kindFor(x));
     // tiada ayat: buka chat kosong
     w.href = 'https://wa.me/' + r.phone.slice(1) + (t ? '?text=' + encodeURIComponent(fill(t.body, r.name)) : '');
     // Rekod penghantar ditentukan oleh auth.uid() dan polisi RLS sedia ada.
@@ -147,13 +156,14 @@ export function buttons(r, setStatus) {
 }
 
 function preview(x, btn) {
-  if (!tpls.length) { x.box.replaceChildren(mk('p', 'wa-err', 'Tiada ayat aktif. Owner perlu jana ayat dahulu.')); x.box.hidden = false; return; }
-  let t = randomTpl();
+  const kind = kindFor(x);
+  let t = randomTpl(kind);
+  if (!t) { x.box.replaceChildren(mk('p', 'wa-err', 'Tiada ayat aktif. Owner perlu jana ayat dahulu.')); x.box.hidden = false; return; }
   const txt = mk('p', 'wa-preview'), row = mk('div', 'wa-row');
   const swap = mk('button', 'btn', 'Tukar ayat'), send = mk('button', 'btn primary', 'Hantar'), cancel = mk('button', 'btn ghost', 'Batal');
   const show = () => { txt.textContent = fill(t.body, x.r.name); };
   show();
-  swap.onclick = () => { t = randomTpl(t.id); show(); };
+  swap.onclick = () => { t = randomTpl(kind, t.id); show(); };
   cancel.onclick = () => { x.box.hidden = true; x.box.replaceChildren(); };
   send.onclick = async () => {
     send.disabled = swap.disabled = btn.disabled = true; send.textContent = 'Menghantar...';
@@ -162,7 +172,7 @@ function preview(x, btn) {
     finally { btn.disabled = false; }
   };
   row.append(swap, send, cancel);
-  x.box.replaceChildren(mk('small', null, 'Pratonton mesej WAHA'), txt, row);
+  x.box.replaceChildren(mk('small', null, kind === 'followup' ? 'Pratonton mesej WAHA · susulan' : 'Pratonton mesej WAHA · mesej pertama'), txt, row);
   x.box.hidden = false;
 }
 function renderToolsCount() { if (!queueBusy && waha) setStatusLine(`WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit}`); }
@@ -172,79 +182,94 @@ function renderPanel() {
   const body = $('wa-panel-body'); if (!body) return;
   body.replaceChildren();
 
-  const tplCard = mk('div', 'wa-card');
-  const h = mk('h3', null, 'Ayat WhatsApp rawak');
-  const info = mk('p', 'wa-note', `${tpls.length} ayat aktif. Setiap kali tekan WhatsApp atau hantar WAHA, satu ayat dipilih secara rawak dan {nama} diganti dengan nama pelanggan.`);
-  const gen = mk('button', 'btn primary', tpls.length ? 'Jana semula 50 ayat AI' : 'Jana 50 ayat AI');
-  const gst = mk('p', 'wa-note'); gst.setAttribute('role', 'status');
-  gen.onclick = async () => {
-    if (tpls.length && !confirm('Ganti semua ayat aktif dengan 50 ayat baharu?')) return;
-    gen.disabled = true; gst.textContent = 'AI sedang menulis ayat... (15–40 saat)';
-    try { const res = await invoke({ action: 'generate', count: 50 }); await loadTemplates(); renderPanel(); $('wa-panel-status').textContent = res.count + ' ayat baharu disimpan.'; }
-    catch (e) { gst.textContent = 'Gagal: ' + e.message; gen.disabled = false; }
+  const KIND = {
+    first: ['Ayat mesej pertama', 'Untuk lead Baharu. Tiada pautan, supaya nombor kedai selamat daripada ban.', true],
+    followup: ['Ayat susulan', 'Untuk lead yang pernah dihubungi (manual atau auto susulan). Tiada pautan.', true],
+    link: ['Ayat pautan', 'Dihantar sekali sahaja secara automatik selepas pelanggan membalas, jika staff belum jawab.', false],
   };
-  const list = mk('details', 'wa-list'); list.append(mk('summary', null, 'Lihat semua ayat'));
-  tpls.forEach((t, i) => {
-    const row = mk('div', 'wa-tpl'), p = mk('p', null, (i + 1) + '. ' + t.body), del = mk('button', 'btn ghost', 'Buang');
-    del.onclick = async () => {
-      del.disabled = true;
-      const { error } = await client.from('tiktok_wa_templates').update({ active: false }).eq('id', t.id);
-      if (error) { del.disabled = false; gst.textContent = 'Gagal buang: ' + error.message; return; }
-      tpls = tpls.filter((x) => x.id !== t.id); row.remove(); info.textContent = `${tpls.length} ayat aktif.`;
-    };
-    const actions = mk('div', 'wa-tpl-actions'), edit = mk('button', 'btn ghost', 'Edit');
-    edit.type = del.type = 'button';
-    const content = mk('div', 'wa-tpl-content');
-    const editor = mk('div', 'wa-tpl-editor');
-    editor.hidden = true;
-    const field = mk('textarea');
-    field.rows = 5; field.maxLength = 1400;
-    field.setAttribute('aria-label', 'Edit ayat WhatsApp ' + (i + 1));
-    const hint = mk('small', 'wa-note', 'Kekalkan {nama} untuk nama pelanggan. 10–700 aksara.');
-    const feedback = mk('p', 'wa-note'); feedback.setAttribute('role', 'status');
-    const editActions = mk('div', 'wa-tpl-actions');
-    const save = mk('button', 'btn primary', 'Simpan'), cancel = mk('button', 'btn ghost', 'Batal');
-    save.type = cancel.type = 'button';
-    editActions.append(save, cancel);
-    editor.append(field, hint, feedback, editActions);
-    function closeEditor() {
-      editor.hidden = true; p.hidden = false; actions.hidden = false;
-      feedback.textContent = '';
+  const tplCard = (kind) => {
+    const [title, desc, canGen] = KIND[kind];
+    const own = () => tpls.filter((t) => (t.kind || 'first') === kind);
+    const card = mk('div', 'wa-card');
+    const info = mk('p', 'wa-note', `${own().length} ayat aktif. ${desc} {nama} diganti dengan nama pelanggan.`);
+    const gst = mk('p', 'wa-note'); gst.setAttribute('role', 'status');
+    card.append(mk('h3', null, title), info);
+    if (canGen) {
+      const gen = mk('button', 'btn primary', own().length ? 'Jana semula 50 ayat AI' : 'Jana 50 ayat AI');
+      gen.type = 'button';
+      gen.onclick = async () => {
+        if (own().length && !confirm(`Ganti semua ${title.toLowerCase()} dengan 50 ayat baharu?`)) return;
+        gen.disabled = true; gst.textContent = 'AI sedang menulis ayat... (15–40 saat)';
+        try { const res = await invoke({ action: 'generate', count: 50, kind }); await loadTemplates(); renderPanel(); $('wa-panel-status').textContent = `${res.count} ${title.toLowerCase()} baharu disimpan.`; }
+        catch (e) { gst.textContent = 'Gagal: ' + e.message; gen.disabled = false; }
+      };
+      card.append(gen);
     }
-    edit.onclick = () => {
-      field.value = t.body; feedback.textContent = '';
-      actions.hidden = true; p.hidden = true; editor.hidden = false; field.focus();
-    };
-    cancel.onclick = closeEditor;
-    save.onclick = async () => {
-      const next = field.value.trim(), size = Array.from(next).length;
-      if (size < 10 || size > 700 || !next.includes('{nama}')) {
-        feedback.textContent = 'Ayat mesti 10–700 aksara dan mengandungi {nama}.';
-        return;
+    card.append(gst);
+    const list = mk('details', 'wa-list'); list.append(mk('summary', null, 'Lihat semua ayat'));
+    own().forEach((t, i) => {
+      const row = mk('div', 'wa-tpl'), p = mk('p', null, (i + 1) + '. ' + t.body), del = mk('button', 'btn ghost', 'Buang');
+      del.onclick = async () => {
+        del.disabled = true;
+        const { error } = await client.from('tiktok_wa_templates').update({ active: false }).eq('id', t.id);
+        if (error) { del.disabled = false; gst.textContent = 'Gagal buang: ' + error.message; return; }
+        tpls = tpls.filter((x) => x.id !== t.id); row.remove(); info.textContent = `${own().length} ayat aktif.`;
+      };
+      const actions = mk('div', 'wa-tpl-actions'), edit = mk('button', 'btn ghost', 'Edit');
+      edit.type = del.type = 'button';
+      const content = mk('div', 'wa-tpl-content');
+      const editor = mk('div', 'wa-tpl-editor');
+      editor.hidden = true;
+      const field = mk('textarea');
+      field.rows = 5; field.maxLength = 1400;
+      field.setAttribute('aria-label', 'Edit ayat WhatsApp ' + (i + 1));
+      const hint = mk('small', 'wa-note', kind === 'link' ? 'Kekalkan {nama} dan www.abedinauto.my. 10–700 aksara.' : 'Kekalkan {nama}. Jangan letak pautan. 10–700 aksara.');
+      const feedback = mk('p', 'wa-note'); feedback.setAttribute('role', 'status');
+      const editActions = mk('div', 'wa-tpl-actions');
+      const save = mk('button', 'btn primary', 'Simpan'), cancel = mk('button', 'btn ghost', 'Batal');
+      save.type = cancel.type = 'button';
+      editActions.append(save, cancel);
+      editor.append(field, hint, feedback, editActions);
+      function closeEditor() {
+        editor.hidden = true; p.hidden = false; actions.hidden = false;
+        feedback.textContent = '';
       }
-      if (next === t.body) { closeEditor(); return; }
-      save.disabled = cancel.disabled = field.disabled = true;
-      feedback.textContent = 'Menyimpan...';
-      try {
-        const { data, error } = await client.from('tiktok_wa_templates')
-          .update({ body: next }).eq('id', t.id).eq('active', true).eq('body', t.body)
-          .select('id,body').single();
-        if (error) throw error;
-        if (!data || data.id !== t.id) throw Error('Ayat tidak dijumpai. Muat semula halaman.');
-        t.body = data.body;
-        p.textContent = (i + 1) + '. ' + t.body;
-        closeEditor(); gst.textContent = 'Ayat ' + (i + 1) + ' berjaya dikemas kini.';
-      } catch (e) { feedback.textContent = 'Gagal simpan: ' + e.message; }
-      finally { save.disabled = cancel.disabled = field.disabled = false; }
-    };
-    actions.append(edit, del); content.append(p, editor);
-    row.append(content, actions); list.append(row);
-  });
-  tplCard.append(h, info, gen, gst);
-  if (tpls.length) tplCard.append(list);
+      edit.onclick = () => {
+        field.value = t.body; feedback.textContent = '';
+        actions.hidden = true; p.hidden = true; editor.hidden = false; field.focus();
+      };
+      cancel.onclick = closeEditor;
+      save.onclick = async () => {
+        const next = field.value.trim(), size = Array.from(next).length;
+        if (size < 10 || size > 700 || !next.includes('{nama}')) {
+          feedback.textContent = 'Ayat mesti 10–700 aksara dan mengandungi {nama}.';
+          return;
+        }
+        if (kind !== 'link' && /https?:\/\/|www\.|\.(com|my|net|org)\b/i.test(next)) { feedback.textContent = 'Jangan letak pautan dalam ayat ini (risiko ban). Pautan dihantar selepas pelanggan membalas.'; return; }
+        if (next === t.body) { closeEditor(); return; }
+        save.disabled = cancel.disabled = field.disabled = true;
+        feedback.textContent = 'Menyimpan...';
+        try {
+          const { data, error } = await client.from('tiktok_wa_templates')
+            .update({ body: next }).eq('id', t.id).eq('active', true).eq('body', t.body)
+            .select('id,body').single();
+          if (error) throw error;
+          if (!data || data.id !== t.id) throw Error('Ayat tidak dijumpai. Muat semula halaman.');
+          t.body = data.body;
+          p.textContent = (i + 1) + '. ' + t.body;
+          closeEditor(); gst.textContent = 'Ayat ' + (i + 1) + ' berjaya dikemas kini.';
+        } catch (e) { feedback.textContent = 'Gagal simpan: ' + e.message; }
+        finally { save.disabled = cancel.disabled = field.disabled = false; }
+      };
+      actions.append(edit, del); content.append(p, editor);
+      row.append(content, actions); list.append(row);
+    });
+    if (own().length) card.append(list);
+    return card;
+  };
 
   const f = mk('form', 'wa-card');
-  f.append(mk('h3', null, 'Tetapan WAHA'), mk('p', 'wa-note', 'URL WAHA mesti boleh dicapai dari internet (contoh melalui ngrok atau Cloudflare Tunnel). Kunci API disimpan di server dan tidak dipaparkan semula.'));
+  f.append(mk('h3', null, 'Tetapan WAHA'), mk('p', 'wa-note', 'URL WAHA mesti HTTPS dan boleh dicapai dari internet (sekarang: https://waha.abedinauto.my melalui Caddy di server Hetzner). Kunci API disimpan di server dan tidak dipaparkan semula.'));
   const field = (label, input) => { const l = mk('label', null, label); l.append(input); f.append(l); return input; };
   const inp = (type, val, ph) => { const i = document.createElement('input'); i.type = type; i.value = val ?? ''; if (ph) i.placeholder = ph; return i; };
   const url = field('URL WAHA', inp('url', waha?.base_url, 'https://waha.contoh.com'));
@@ -271,7 +296,67 @@ function renderPanel() {
     await loadWaha(); renderPanel(); renderTools(); hooks.onConfig?.();
     $('wa-panel-status').textContent = 'Tetapan WAHA disimpan.';
   };
-  body.append(tplCard, f);
+  body.append(autoCard(), tplCard('first'), tplCard('followup'), tplCard('link'), f);
+}
+
+// ---------- Auto susulan WAHA (server): hari & waktu ditetapkan owner ----------
+const HARI = [[6, 'Sab'], [0, 'Ahd'], [1, 'Isn'], [2, 'Sel'], [3, 'Rab'], [4, 'Kha'], [5, 'Jum']];
+function autoCard() {
+  const card = mk('form', 'wa-card auto-card');
+  const a = auto || { auto_enabled: false, auto_days: [0, 1, 2, 3, 4, 6], auto_start: '09:00', auto_end: '18:00', auto_max_followups: 2, auto_link_enabled: true };
+  card.append(mk('h3', null, 'Auto susulan WAHA'),
+    mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
+  const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!a.auto_enabled; on.setAttribute('role', 'switch');
+  const lo = mk('label', 'wa-check auto-switch'); lo.append(on, mk('span', null, ''));
+  const paintOn = () => { lo.lastChild.textContent = on.checked ? ' AKTIF — hantar ikut jadual di bawah' : ' TUTUP — tiada mesej auto dihantar'; card.classList.toggle('is-on', on.checked); };
+  on.onchange = paintOn; paintOn();
+  card.append(lo);
+
+  card.append(mk('small', 'auto-lbl', 'Hari hantar'));
+  const days = mk('div', 'auto-days'); const picked = new Set((a.auto_days || []).map(Number));
+  for (const [d, t] of HARI) {
+    const b = mk('button', 'day' + (picked.has(d) ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(picked.has(d)));
+    b.onclick = () => { picked.has(d) ? picked.delete(d) : picked.add(d); b.classList.toggle('on', picked.has(d)); b.setAttribute('aria-pressed', String(picked.has(d))); };
+    days.append(b);
+  }
+  card.append(days);
+
+  const times = []; for (let h = 6; h <= 23; h++) for (const m of ['00', '30']) times.push(String(h).padStart(2, '0') + ':' + m);
+  const sel = (val) => { const s = mk('select'); for (const t of times) { const o = mk('option', null, t); o.value = t; s.append(o); } s.value = times.includes(val) ? val : '09:00'; return s; };
+  const st = sel(a.auto_start || '09:00'), en = sel(a.auto_end || '18:00');
+  const grid = mk('div', 'wa-grid');
+  const l1 = mk('label', null, 'Mula jam'); l1.append(st);
+  const l2 = mk('label', null, 'Tamat jam'); l2.append(en);
+  grid.append(l1, l2); card.append(grid);
+
+  const grid2 = mk('div', 'wa-grid');
+  const mx = mk('select'); for (const n of [1, 2, 3]) { const o = mk('option', null, n + ' kali'); o.value = n; mx.append(o); } mx.value = String(a.auto_max_followups || 2);
+  const l3 = mk('label', null, 'Susulan auto setiap lead'); l3.append(mx);
+  const lk = document.createElement('input'); lk.type = 'checkbox'; lk.checked = a.auto_link_enabled !== false;
+  const l4 = mk('label', 'wa-check'); l4.append(lk, document.createTextNode(' Hantar pautan selepas pelanggan balas'));
+  grid2.append(l3, l4); card.append(grid2);
+
+  const save = mk('button', 'btn primary', 'Simpan tetapan auto'); save.type = 'submit';
+  const fst = mk('p', 'wa-note'); fst.setAttribute('role', 'status');
+  const summary = () => {
+    if (!auto) return 'Tetapan belum dimuatkan.';
+    const hari = HARI.filter(([d]) => (auto.auto_days || []).map(Number).includes(d)).map(([, t]) => t).join(', ') || '—';
+    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${hari} · ${auto.auto_start}–${auto.auto_end} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
+  };
+  fst.textContent = summary();
+  card.append(save, fst);
+  card.onsubmit = async (e) => {
+    e.preventDefault();
+    if (on.checked && !picked.size) { fst.textContent = 'Pilih sekurang-kurangnya satu hari.'; return; }
+    if (st.value >= en.value) { fst.textContent = 'Masa mula mesti sebelum masa tamat.'; return; }
+    save.disabled = true; fst.textContent = 'Menyimpan...';
+    const { data, error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked });
+    save.disabled = false;
+    if (error) { fst.textContent = 'Gagal: ' + error.message; return; }
+    auto = data; fst.textContent = 'Disimpan. ' + summary();
+    $('wa-panel-status').textContent = 'Tetapan auto susulan disimpan.';
+  };
+  return card;
 }
 
 // ---------- Status WhatsApp: bezakan Manual dan WAHA ----------
@@ -288,19 +373,23 @@ function chip(cls, label, sub) {
 function paintBadge(x) {
   const list = x.sends || [];
   x.badge.replaceChildren();
-  if (!list.length) { x.badge.append(chip('none', 'Belum WhatsApp')); return; }
+  if (x.r.replied_at) { const c = chip('reply', 'Dah balas', fmt(x.r.replied_at)); if (x.r.last_reply) c.title = x.r.last_reply; x.badge.append(c); }
+  if (!list.length) { if (!x.r.replied_at) x.badge.append(chip('none', 'Belum WhatsApp')); return; }
   const manual = list.filter((s) => s.channel === 'manual');
-  const sent = list.filter((s) => s.channel === 'waha' && s.status === 'sent');
+  const sent = list.filter((s) => s.channel === 'waha' && s.status === 'sent' && !s.auto);
+  const autoSent = list.filter((s) => s.channel === 'waha' && s.status === 'sent' && s.auto);
   const failed = list.filter((s) => s.channel === 'waha' && s.status === 'failed');
   if (manual.length) x.badge.append(chip('manual', 'Manual' + (manual.length > 1 ? ' ×' + manual.length : ''), fmt(manual[0].created_at) + ' · ' + (hooks.senderName?.(manual[0].sent_by) || 'Tidak direkodkan')));
   if (sent.length) x.badge.append(chip('waha', 'WAHA dihantar' + (sent.length > 1 ? ' ×' + sent.length : ''), fmt(sent[0].created_at) + ' · ' + (hooks.senderName?.(sent[0].sent_by) || 'Tidak direkodkan')));
+  if (autoSent.length) x.badge.append(chip('auto', 'Auto susulan' + (autoSent.length > 1 ? ' ×' + autoSent.length : ''), fmt(autoSent[0].created_at)));
   // Tunjuk gagal hanya jika ia cubaan WAHA terkini (selepas hantaran berjaya terakhir)
-  if (failed.length && (!sent.length || new Date(failed[0].created_at) > new Date(sent[0].created_at))) x.badge.append(chip('fail', 'WAHA gagal', fmt(failed[0].created_at)));
+  const okAll = list.filter((s) => s.channel === 'waha' && s.status === 'sent');
+  if (failed.length && (!okAll.length || new Date(failed[0].created_at) > new Date(okAll[0].created_at))) x.badge.append(chip('fail', 'WAHA gagal', fmt(failed[0].created_at)));
 }
 export async function loadBadges() {
   const items = leads.slice();
   if (!items.length) return;
-  const { data, error } = await client.from('tiktok_wa_sends').select('lead_id,channel,status,created_at,sent_by')
+  const { data, error } = await client.from('tiktok_wa_sends').select('lead_id,channel,status,created_at,sent_by,auto')
     .in('lead_id', items.map((x) => x.r.id)).order('created_at', { ascending: false }).limit(1000);
   if (error) return; // jadual belum tersedia: biar kosong
   const by = new Map();
