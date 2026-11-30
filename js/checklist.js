@@ -175,6 +175,7 @@ em{font-style:normal}.ng{color:var(--ng)}.ok{color:var(--ok)}
   .ada-ins-search-controls{grid-template-columns:1fr}
 }
 
+.periods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pbox{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 8px;text-align:center}.pbox b{display:block;font-size:26px;line-height:1.1;color:var(--pri)}.pbox small{font-size:13px;font-weight:600}#fd{margin:10px 0 12px}@media(max-width:520px){.periods{grid-template-columns:repeat(2,1fr)}}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
 .chips button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}.chips b{margin-left:5px;opacity:.7}
@@ -556,6 +557,17 @@ const partsTotal = r => (r.parts||[]).reduce((a,p)=>a+partTotal(p),0);
 const partsLeft = r => (r.parts||[]).filter(p=>!p.siap).length;
 const RM = n => "RM "+Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const PERIODS=[["","Semua"],["hari","Hari ini"],["semalam","Semalam"],["minggu","Minggu ini"],["bulan","Bulan ini"]];
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function inPeriod(tarikh,k){
+  if(!k) return true; const s=String(tarikh||"").slice(0,10); if(!s) return false;
+  const n=new Date(), t=ymd(n);
+  if(k==="hari") return s===t;
+  if(k==="semalam"){ const y=new Date(n); y.setDate(n.getDate()-1); return s===ymd(y); }
+  if(k==="minggu"){ const m=new Date(n); m.setDate(n.getDate()-((n.getDay()+6)%7)); return s>=ymd(m)&&s<=t; }
+  if(k==="bulan") return s.slice(0,7)===t.slice(0,7);
+  return true;
+}
 const today = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const fmtD = s => { if(!s) return "-"; const d=new Date(s); if(isNaN(d)) return s; return d.toLocaleDateString("ms-MY",{day:"numeric",month:"short",year:"numeric"}); };
 const fmtDT = s => { if(!s) return "-"; const d=new Date(s); if(isNaN(d)) return s; return d.toLocaleString("ms-MY",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}); };
@@ -569,7 +581,7 @@ const normPlat = p => String(p||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 
 /* ---------- state ---------- */
 const S = { client:null, profile:null, vehicles:[], rows:[], loaded:false, err:null, view:"pantau", id:null, form:null, dirty:false, saving:false,
-  filt:{q:"",st:"",g:""}, inv:{q:"",f:""}, dashboardSearch:{q:"",status:"perlu"}, names:{}, myId:null };
+  filt:{q:"",st:"",g:"",d:""}, inv:{q:"",f:""}, dashboardSearch:{q:"",status:"perlu"}, names:{}, myId:null };
 let root=null, app=null;
 const isOwner = () => S.profile?.role==="owner";
 const $ = s => root.querySelector(s);
@@ -633,7 +645,7 @@ function render(){
   if(S.view==="pantau") bindPantau();
 }
 function bindCommon(){
-  $$("[data-go]").forEach(b=>b.onclick=()=>{ const [v,a,c]=b.dataset.go.split(":"); if(v==="senarai"&&(a!==undefined)) S.filt={q:"",st:a||"",g:c||""}; if(v==="kereta"&&a!==undefined) S.inv={q:"",f:a}; go(v); });
+  $$("[data-go]").forEach(b=>b.onclick=()=>{ const [v,a,c,dd]=b.dataset.go.split(":"); if(v==="senarai"&&(a!==undefined)) S.filt={q:"",st:a||"",g:c||"",d:dd||""}; if(v==="kereta"&&a!==undefined) S.inv={q:"",f:a}; go(v); });
   $$("[data-rec]").forEach(b=>b.onclick=()=>go("detail",b.dataset.rec));
   const rf=$('[data-act="refresh"]'); if(rf) rf.onclick=()=>{ S.loaded=false; render(); load(); };
 }
@@ -710,6 +722,7 @@ function viewPantau(){
     <button class="kpi ${flood?"alert":""}" data-go="senarai::banjir"><span class="l">Banjir disyaki/sah</span><b>${flood}</b><small>Wajib disclose</small></button>
   </div>
   <div class="card"><h3>Gred keseluruhan</h3><div class="grades">${["A","B","C","D"].map(g=>`<button class="gbox g${g}" data-go="senarai::${g}"><b>${gc[g]}</b><small>${g} · ${esc(GRADES[g].split(" /")[0])}</small></button>`).join("")}</div></div>
+  <div class="card"><h3>Periksa mengikut masa</h3><div class="periods">${PERIODS.slice(1).map(([k,t])=>`<button class="pbox" data-go="senarai:::${k}"><b>${R.filter(r=>inPeriod(r.tarikh,k)).length}</b><small>${t}</small></button>`).join("")}</div></div>
   ${dashboardSearchHtml()}
   <div class="grid2">
     <div class="card"><h3>Prestasi staff</h3>${staff.length?staff.map(([n,v])=>`<div class="bar"><span class="nm">${esc(n)}</span><span class="tr"><i style="width:${v/staff[0][1]*100}%;background:var(--pri)"></i></span><span class="n">${v}</span></div>`).join(""):`<p class="mute">Belum ada data.</p>`}</div>
@@ -759,18 +772,20 @@ function bindKereta(){
 function viewSenarai(){
   return `<div class="filters"><input class="field" id="fq" aria-label="Cari rekod pemeriksaan" placeholder="Cari plat, model, staff…" value="${esc(S.filt.q)}">
     <select class="field" id="fs" aria-label="Tapis mengikut status"><option value="">Semua status</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${S.filt.st===k?"selected":""}>${v[0]}</option>`).join("")}</select>
-    <select class="field" id="fg" aria-label="Tapis mengikut gred"><option value="">Semua gred</option>${["A","B","C","D"].map(g=>`<option ${S.filt.g===g?"selected":""}>${g}</option>`).join("")}<option value="banjir" ${S.filt.g==="banjir"?"selected":""}>Banjir disyaki/sah</option></select></div><div id="lst"></div>`;
+    <select class="field" id="fg" aria-label="Tapis mengikut gred"><option value="">Semua gred</option>${["A","B","C","D"].map(g=>`<option ${S.filt.g===g?"selected":""}>${g}</option>`).join("")}<option value="banjir" ${S.filt.g==="banjir"?"selected":""}>Banjir disyaki/sah</option></select></div>
+  <div class="chips" id="fd">${PERIODS.map(([k,t])=>`<button data-fd="${k}" class="${(S.filt.d||"")===k?"on":""}">${t}<b>${S.rows.filter(r=>inPeriod(r.tarikh,k)).length}</b></button>`).join("")}</div><div id="lst"></div>`;
 }
 function bindSenarai(){
   const draw=()=>{
     const q=S.filt.q.toLowerCase(), f=S.filt;
-    const rs=S.rows.filter(r=>(!f.st||r.status===f.st)&&(!f.g||(f.g==="banjir"?["Suspected","Confirmed"].includes(r.akhir?.banjir):r.grade===f.g))&&(!q||[r.plat,r.jenis,r.tahun,who(r)].join(" ").toLowerCase().includes(q)));
+    const rs=S.rows.filter(r=>(!f.st||r.status===f.st)&&(!f.g||(f.g==="banjir"?["Suspected","Confirmed"].includes(r.akhir?.banjir):r.grade===f.g))&&inPeriod(r.tarikh,f.d)&&(!q||[r.plat,r.jenis,r.tahun,who(r)].join(" ").toLowerCase().includes(q)));
     $("#lst").innerHTML = rs.length? `<p class="mute">${rs.length} rekod</p>`+rs.map(recRow).join("") : `<div class="empty">Tiada rekod yang sepadan.</div>`;
     $$("#lst [data-rec]").forEach(b=>b.onclick=()=>go("detail",b.dataset.rec));
   };
   $("#fq").oninput=e=>{S.filt.q=e.target.value;draw();};
   $("#fs").onchange=e=>{S.filt.st=e.target.value;draw();};
   $("#fg").onchange=e=>{S.filt.g=e.target.value;draw();};
+  $$("[data-fd]").forEach(b=>b.onclick=()=>{S.filt.d=b.dataset.fd;$$("[data-fd]").forEach(x=>x.classList.toggle("on",x===b));draw();});
   draw();
 }
 
