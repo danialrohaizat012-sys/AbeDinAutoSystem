@@ -216,6 +216,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
 }
 .selected-car{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f8f9fc}.selected-car div{min-width:0;overflow-wrap:anywhere}.selected-car small,.selected-car strong{display:block}.selected-car small{font-size:11px;color:var(--muted)}.selected-car strong{font-size:14px;color:var(--navy)}.selected-car a{flex:none;color:var(--navy);font-size:12px;font-weight:700;padding:10px 0}.kal-grid{grid-template-columns:repeat(7,minmax(0,1fr))}.kal-grid button{aspect-ratio:auto;height:clamp(36px,7vw,52px);min-width:0}.selected-car[hidden],#model-fields[hidden],#model-harga[hidden]{display:none!important}
 .price-preview{margin-top:12px;padding:12px;border:1px solid #e6d6ad;border-radius:12px;background:#fffbf2;min-width:0}.price-preview h3{margin:0 0 6px;font-size:13px;letter-spacing:.035em;color:var(--navy)}.price-preview p{margin:0}.price-preview .preview-dates{font-size:12px;color:var(--muted);margin-bottom:7px;overflow-wrap:anywhere}.preview-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;font-size:13px;border-bottom:1px dashed #e6d6ad}.preview-line b{text-align:right;color:var(--ink);overflow-wrap:anywhere}.preview-total{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--navy);color:#fff;border-radius:9px;margin-top:9px;padding:10px 12px}.preview-total span{font-size:12px;font-weight:600}.preview-total strong{color:#f6d677;font-size:clamp(19px,4vw,25px);text-align:right;overflow-wrap:anywhere}.price-preview .preview-note{margin-top:8px;font-size:11px;line-height:1.4}.price-preview [hidden]{display:none!important}
+.booking-progress{background:var(--card);border:1px solid var(--line);padding:12px;border-radius:12px;margin:12px 0 0}.booking-progress-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--navy)}.booking-progress-head span{font-size:12px;color:var(--muted)}.booking-track{height:6px;background:#e6e9f1;border-radius:999px;overflow:hidden;margin:9px 0 7px}.booking-track i{display:block;width:20%;height:100%;background:var(--navy);border-radius:999px;transition:width .2s}.booking-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;font-size:10px;text-align:center;color:var(--muted)}.booking-steps span[aria-current=step]{color:var(--navy);font-weight:800}.booking-nav{display:flex;gap:10px;align-items:center;margin:14px 0}.booking-nav .btn{flex:1;min-width:0;padding:12px}.booking-back{min-height:46px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--navy);font:inherit;font-weight:700;padding:10px 14px;cursor:pointer}.booking-date-fields{margin-top:12px}.booking-date-fields input{min-width:0;max-width:100%;appearance:none;-webkit-appearance:none}#avail{margin-top:10px}#booking-step-error:empty{display:none}#f [data-book-step][hidden],#booking-progress[hidden],#booking-nav[hidden],#booking-submit[hidden],#booking-back[hidden],#booking-next[hidden]{display:none!important}@media(max-width:560px){.booking-date-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.booking-date-fields label{font-size:12px}.booking-date-fields input{padding:8px;font-size:16px}.booking-nav .btn,.booking-back{font-size:14px}}
 </style>
 </head>
 <body>
@@ -228,7 +229,12 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
   </header>
 
   <form id="f" novalidate autocomplete="on">
-    <section class="card">
+    <nav id="booking-progress" class="booking-progress" aria-label="Kemajuan tempahan" hidden>
+      <div class="booking-progress-head"><b id="booking-step-title"></b><span id="booking-step-count"></span></div>
+      <div class="booking-track" role="progressbar" aria-label="Langkah tempahan" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1"><i id="booking-progress-fill"></i></div>
+      <div class="booking-steps"><span>Tarikh</span><span>Peribadi</span><span>Bayaran</span><span>Dokumen</span><span>Sahkan</span></div>
+    </nav>
+    <section class="card" data-book-step="0">
       <h2><span class="n">1</span>Tarikh Sewaan</h2>
       <p class="lead">Pilih tarikh ambil dan pulang.</p>
       <div id="selected-car" class="selected-car" hidden><div><small>Kenderaan pilihan anda</small><strong id="selected-car-name"></strong></div><a href="/rental/">Tukar kereta</a></div>
@@ -246,6 +252,13 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
         <div class="kal-leg"><span><i class="k-ok"></i>Available</span><span><i class="k-sep"></i>Separa hari</span><span><i class="k-full"></i>Penuh</span><span><i class="k-pick"></i>Pilihan anda</span></div>
         <p class="hint" style="margin:6px 0 0">Tekan tarikh untuk pilih <b>tarikh ambil</b>, kemudian tekan sekali lagi untuk <b>tarikh pulang</b>.</p>
       </div>
+      <div class="grid booking-date-fields">
+        <div class="field"><label for="ambil_tarikh">Tarikh Mula <span class="req">*</span></label><input id="ambil_tarikh" name="ambil_tarikh" type="date" required><div class="msg">Sila pilih tarikh mula.</div></div>
+        <div class="field"><label for="ambil_masa">Masa Mula <span class="req">*</span></label><input id="ambil_masa" name="ambil_masa" type="time" required><div class="msg">Sila pilih masa mula.</div></div>
+        <div class="field"><label for="pulang_tarikh">Tarikh Akhir <span class="req">*</span></label><input id="pulang_tarikh" name="pulang_tarikh" type="date" required><div class="msg">Tarikh akhir mesti selepas tarikh mula.</div></div>
+        <div class="field"><label for="pulang_masa">Masa Akhir <span class="req">*</span></label><input id="pulang_masa" name="pulang_masa" type="time" required><div class="msg">Sila pilih masa akhir.</div></div>
+      </div>
+      <div id="avail" class="avail" hidden></div>
       <div id="price-preview" class="price-preview" aria-live="polite">
         <h3>Anggaran Harga Sewaan</h3>
         <p id="preview-empty" class="hint">Pilih tarikh ambil dan pulang untuk lihat anggaran harga.</p>
@@ -260,7 +273,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-book-step="1">
       <h2><span class="n">2</span>Maklumat Peribadi</h2>
       <p class="lead">Medan bertanda <span class="req">*</span> wajib diisi.</p>
       <div class="grid">
@@ -286,21 +299,16 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-book-step="2">
       <h2><span class="n">3</span>Penghantaran &amp; Pengambilan</h2>
       <h3>Ambil</h3>
       <div class="grid">
         <div class="field full"><label for="ambil_lokasi">1. Lokasi <span class="req">*</span></label><input id="ambil_lokasi" name="ambil_lokasi" placeholder="cth: Lapangan Terbang Sultan Ismail Petra" maxlength="200" required><div class="msg">Sila masukkan lokasi ambil.</div></div>
-        <div class="field"><label for="ambil_tarikh">2. Tarikh Mula <span class="req">*</span></label><input id="ambil_tarikh" name="ambil_tarikh" type="date" required><div class="msg">Sila pilih tarikh mula.</div></div>
-        <div class="field"><label for="ambil_masa">3. Masa Mula <span class="req">*</span></label><input id="ambil_masa" name="ambil_masa" type="time" required><div class="msg">Sila pilih masa mula.</div></div>
       </div>
       <h3>Pulang</h3>
       <div class="grid">
         <div class="field full"><label for="pulang_lokasi">1. Lokasi <span class="req">*</span></label><input id="pulang_lokasi" name="pulang_lokasi" maxlength="200" required><div class="row" style="margin:6px 0 0;justify-content:flex-start"><label class="check" style="font-size:13.5px"><input type="checkbox" id="sama"> Sama seperti lokasi ambil</label></div><div class="msg">Sila masukkan lokasi pulang.</div></div>
-        <div class="field"><label for="pulang_tarikh">2. Tarikh Akhir <span class="req">*</span></label><input id="pulang_tarikh" name="pulang_tarikh" type="date" required><div class="msg">Tarikh akhir mesti selepas tarikh mula.</div></div>
-        <div class="field"><label for="pulang_masa">3. Masa Akhir <span class="req">*</span></label><input id="pulang_masa" name="pulang_masa" type="time" required><div class="msg">Sila pilih masa akhir.</div></div>
         <div class="full hint" id="tempoh"></div>
-        <div class="full avail" id="avail" hidden></div>
         <div class="full anggar" id="anggar" hidden></div>
         <div class="field full" id="f-bayar"><label>Pilihan Bayaran <span class="req">*</span></label>
           <div class="seg">
@@ -327,19 +335,19 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" data-book-step="3">
       <h2><span class="n">4</span>Remark</h2>
       <div class="field"><label for="remark">Catatan tambahan <span class="opt">(pilihan)</span></label><textarea id="remark" name="remark" maxlength="1000" placeholder="cth: perlu kerusi bayi, no penerbangan, dll."></textarea></div>
     </section>
 
-    <section class="card">
-      <h2><span class="n">5</span>Upload Dokumen</h2>
+    <section class="card" data-book-step="3">
+      <h2><span class="n">4</span>Upload Dokumen</h2>
       <p class="lead">Gambar atau PDF, maksimum 8MB setiap satu. Gambar akan dikecilkan secara automatik.</p>
       <div class="grid" id="docs"></div>
     </section>
 
-    <section class="card">
-      <h2><span class="n">6</span>Pengesahan</h2>
+    <section class="card" data-book-step="4">
+      <h2><span class="n">5</span>Pengesahan</h2>
       <p class="lead">Perkara penting daripada Terma &amp; Syarat:</p>
       <div class="key">
         <div><b>Umur pemandu 23–65 tahun</b>Lesen percubaan (P) tidak diterima</div>
@@ -357,7 +365,9 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
         <div class="decl" id="decl" hidden><b>Saya setuju dengan terma dan syarat yang dinyatakan.</b><br>Tarikh: <span id="decl-tarikh"></span></div></div>
     </section>
 
-    <div class="submit"><button class="btn" id="hantar" type="submit"><span class="spin"></span><span class="t">Submit Now</span></button></div>
+    <div class="booking-nav" id="booking-nav" hidden><button type="button" id="booking-back" class="booking-back">‹ Kembali</button><button type="button" id="booking-next" class="btn">Seterusnya ›</button></div>
+    <p id="booking-step-error" class="status err" role="status"></p>
+    <div class="submit" id="booking-submit"><button class="btn" id="hantar" type="submit"><span class="spin"></span><span class="t">Hantar tempahan</span></button></div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
   </form>
 
@@ -792,9 +802,26 @@ function clearBad(el) { bad(el, false); }
 form.addEventListener('input', e => clearBad(e.target));
 $('#setuju').addEventListener('change', e => clearBad(e.target));
 
-function validate() {
+let bookingStep=0;
+const bookingTitles=['Tarikh & kenderaan','Maklumat peribadi','Lokasi & bayaran','Catatan & dokumen','Pengesahan'];
+function showBookingStep(step,scroll=true){
+ bookingStep=Math.max(0,Math.min(4,step));
+ form.querySelectorAll('[data-book-step]').forEach(el=>el.hidden=Number(el.dataset.bookStep)!==bookingStep);
+ $('#booking-progress').hidden=false;$('#booking-nav').hidden=false;
+ $('#booking-step-title').textContent=bookingTitles[bookingStep];$('#booking-step-count').textContent='Langkah '+(bookingStep+1)+' / 5';
+ $('#booking-progress-fill').style.width=((bookingStep+1)*20)+'%';$('.booking-track').setAttribute('aria-valuenow',String(bookingStep+1));
+ document.querySelectorAll('.booking-steps span').forEach((el,i)=>{if(i===bookingStep)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current')});
+ $('#booking-back').hidden=bookingStep===0;$('#booking-next').hidden=bookingStep===4;$('#booking-submit').hidden=bookingStep!==4;
+ $('#booking-step-error').textContent='';
+ if(bookingStep===4)requestAnimationFrame(sizeCanvas);
+ if(scroll)$('#booking-progress').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('#booking-back').addEventListener('click',()=>showBookingStep(bookingStep-1));
+$('#booking-next').addEventListener('click',()=>{if(validate(bookingStep))showBookingStep(bookingStep+1);else $('#booking-step-error').textContent='Sila lengkapkan medan bertanda merah sebelum meneruskan.'});
+const docsLink=form.querySelector('a[href="#docs"]');if(docsLink)docsLink.addEventListener('click',e=>{e.preventDefault();if(validate(bookingStep))showBookingStep(3);else $('#booking-step-error').textContent='Sila lengkapkan lokasi dan pilihan bayaran dahulu.'});
+function validate(step = null) {
   let first = null;
-  const fail = el => { bad(el); first ||= el; };
+  const fail = el => { if(!el||(step!==null&&Number(el.closest('[data-book-step]')?.dataset.bookStep)!==step))return; bad(el); first ||= el; };
   const ps = jenis() === 'pandu_sendiri';
   if (!jenis()) fail(form.querySelector('input[name=jenis_sewa]'));
   if (isAgen() && !$('#nama_agen').value.trim()) fail($('#nama_agen'));
@@ -814,7 +841,7 @@ function validate() {
   DOCS.forEach(d => { if ((d.req || (d.reqPs && ps)) && !picked[d.key]) fail(d.el); });
   if (!drawn) fail(cv);
   if (!$('#setuju').checked) fail($('#setuju'));
-  if (first) first.closest('.field').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (first) { const target=Number(first.closest('[data-book-step]')?.dataset.bookStep); if(Number.isInteger(target)&&target!==bookingStep)showBookingStep(target,false); const field=first.closest('.field')||first; requestAnimationFrame(()=>field.scrollIntoView({ behavior: 'smooth', block: 'center' })); }
   return !first;
 }
 
@@ -824,6 +851,7 @@ const say = (m, err) => { status.textContent = m; status.classList.toggle('err',
 form.addEventListener('submit', async e => {
   e.preventDefault();
   say('');
+  if(bookingStep!==4){$('#booking-next').click();return;}
   if (!validate()) { say('Sila semak medan bertanda merah.', true); return; }
   btn.disabled = true; btn.querySelector('.t').textContent = 'Menghantar…';
   try {
@@ -860,7 +888,7 @@ form.addEventListener('submit', async e => {
     showDone(String(ref), payload);
   } catch (err) {
     say((err?.message || String(err)) + ' Sila cuba lagi.', true);
-    btn.disabled = false; btn.querySelector('.t').textContent = 'Submit Now';
+    btn.disabled = false; btn.querySelector('.t').textContent = 'Hantar tempahan';
   }
 });
 
@@ -880,6 +908,7 @@ function showDone(ref, p) {
   scrollTo({ top: 0, behavior: 'smooth' });
 }
 syncJenis();
+showBookingStep(0,false);
 </script>
 </body>
 </html>
