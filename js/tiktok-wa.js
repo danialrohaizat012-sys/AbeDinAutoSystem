@@ -321,13 +321,24 @@ function autoCard() {
   }
   card.append(days);
 
-  const times = []; for (let h = 6; h <= 23; h++) for (const m of ['00', '30']) times.push(String(h).padStart(2, '0') + ':' + m);
-  const sel = (val) => { const s = mk('select'); for (const t of times) { const o = mk('option', null, t); o.value = t; s.append(o); } s.value = times.includes(val) ? val : '09:00'; return s; };
-  const st = sel(a.auto_start || '09:00'), en = sel(a.auto_end || '18:00');
+  const times = []; for (let h = 0; h <= 23; h++) for (const m of ['00', '30']) times.push(String(h).padStart(2, '0') + ':' + m);
+  const sel = (list, val, dflt) => { const s = mk('select'); for (const t of list) { const o = mk('option', null, t); o.value = t; s.append(o); } s.value = list.includes(val) ? val : dflt; return s; };
+  const st = sel(times, a.auto_start || '09:00', '09:00'), en = sel([...times.slice(1), '24:00'], a.auto_end || '18:00', '18:00');
+  // Pintasan: 24 jam, 7 hari seminggu
+  const full = mk('button', 'btn ghost auto-247', '⏱ 24 jam · 7 hari seminggu'); full.type = 'button';
+  const warn = mk('p', 'wa-note auto-warn', 'Amaran: mesej waktu malam/subuh lebih mudah dilaporkan pelanggan dan boleh menyebabkan nombor kedai disekat. Had harian & jarak masa tetap terpakai.');
+  const paintFull = () => { const is = picked.size === 7 && st.value === '00:00' && en.value === '24:00'; full.classList.toggle('on', is); warn.hidden = !is && !(st.value < '08:00' || en.value > '22:00'); };
+  full.onclick = () => {
+    for (const [d] of HARI) picked.add(d);
+    for (const b of days.children) { b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); }
+    st.value = '00:00'; en.value = '24:00'; paintFull();
+  };
+  st.onchange = en.onchange = paintFull;
+  days.addEventListener('click', () => setTimeout(paintFull));
   const grid = mk('div', 'wa-grid');
   const l1 = mk('label', null, 'Mula jam'); l1.append(st);
   const l2 = mk('label', null, 'Tamat jam'); l2.append(en);
-  grid.append(l1, l2); card.append(grid);
+  grid.append(l1, l2); card.append(grid, full, warn); paintFull();
 
   const grid2 = mk('div', 'wa-grid');
   const mx = mk('select'); for (const n of [1, 2, 3]) { const o = mk('option', null, n + ' kali'); o.value = n; mx.append(o); } mx.value = String(a.auto_max_followups || 2);
@@ -341,7 +352,8 @@ function autoCard() {
   const summary = () => {
     if (!auto) return 'Tetapan belum dimuatkan.';
     const hari = HARI.filter(([d]) => (auto.auto_days || []).map(Number).includes(d)).map(([, t]) => t).join(', ') || '—';
-    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${hari} · ${auto.auto_start}–${auto.auto_end} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
+    const masa = auto.auto_start === '00:00' && auto.auto_end === '24:00' ? '24 jam' : `${auto.auto_start}–${auto.auto_end}`;
+    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
   };
   fst.textContent = summary();
   card.append(save, fst);
