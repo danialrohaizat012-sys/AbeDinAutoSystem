@@ -377,7 +377,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
     <h2 style="justify-content:center">Terima Kasih!</h2>
     <p class="thanks">Terima kasih kerana memilih <b>Abe Din Car Rental</b>. Perjanjian Sewa anda telah kami terima.</p>
     <p class="sub" style="margin-top:10px">Nombor rujukan anda:</p>
-    <div class="ref" id="ref"></div><button type="button" class="pb-copy" id="copy-booking-ref">Salin nombor rujukan</button><p class="hint" role="status" id="copy-booking-result"></p><p class="booking-received">Borang diterima · Menunggu semakan</p>
+    <div class="ref" id="ref"></div><button type="button" class="pb-copy" id="copy-booking-ref">Salin nombor rujukan</button><p class="hint" role="status" id="copy-booking-result"></p><p class="booking-received">Borang diterima · Menunggu semakan</p><div style="margin:12px 0"><a class="btn" id="tracking-link" hidden>Semak status tempahan</a><button type="button" class="pb-copy" id="tracking-copy" hidden>Salin pautan semakan peribadi</button><p class="hint" id="tracking-note">Simpan pautan peribadi ini untuk semak status kemudian. Jangan kongsi dengan orang lain.</p></div>
     <p class="sub" id="done-sum"></p>
     <div class="next">
       <b>Apa seterusnya?</b>
@@ -415,6 +415,7 @@ const client = createClient('https://abqrgiebeoyzowvxeggj.supabase.co', 'sb_publ
 const $ = s => document.querySelector(s);
 const form = $('#f');
 const formId = crypto.randomUUID();
+const trackingToken = crypto.randomUUID();
 const today = new Date();
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dmy = s => s ? s.split('-').reverse().join('/') : '';
@@ -898,7 +899,7 @@ form.addEventListener('submit', async e => {
       is_agen: isAgen(), nama_agen: isAgen() ? v('nama_agen') : '',
       pilihan_bayaran: form.querySelector('input[name=pilihan_bayaran]:checked')?.value || ''
     };
-    const { data: ref, error } = await client.rpc('submit_sewa', { p: payload });
+    const { data: ref, error } = await client.rpc('submit_sewa_with_tracking', { p: payload, p_token: trackingToken });
     if (error) throw new Error(error.message);
     showDone(String(ref), payload);
   } catch (err) {
@@ -909,6 +910,7 @@ form.addEventListener('submit', async e => {
 
 function showDone(ref, p) {
   $('#ref').textContent = ref;
+  const link=new URL('/rental/status.html',location.origin);link.hash=new URLSearchParams({ref,token:trackingToken}).toString();const tracking=$('#tracking-link');tracking.href=link.href;tracking.hidden=false;const copy=$('#tracking-copy');copy.hidden=false;copy.onclick=async()=>{try{await navigator.clipboard.writeText(link.href);$('#tracking-note').textContent='Pautan peribadi disalin. Simpan dengan selamat.'}catch{prompt('Salin pautan peribadi:',link.href)}};
   $('#done-sum').textContent = `${p.nama} · ${p.model} · ${dmy(p.ambil_tarikh)} ${p.ambil_masa} → ${dmy(p.pulang_tarikh)} ${p.pulang_masa}`;
   const k = BAYARAN;
   $('#done-pilihan').textContent = p.pilihan_bayaran === 'penuh' ? 'Pilihan bayaran: Bayar Penuh' : 'Pilihan bayaran: Bayar Deposit Dahulu';
