@@ -161,6 +161,11 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-docs .pm-share-docs:disabled{opacity:.7;cursor:wait}
 .pm-docshare-status{margin:7px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 .pm-docshare-status:empty{display:none}
+.pm-detail-actions{grid-column:1/-1;min-width:0}
+.pm-detail-actions .app-actions{margin:0;display:flex;flex-wrap:wrap;gap:8px}
+.pm-detail-actions .app-actions .btn{flex:1 1 190px;min-height:42px}
+.pm-detail-actions .hint{margin:6px 0 0}
+.pm-detail-actions .pm-copy-detail{border-color:var(--gold);color:var(--gold)}
 .pm-docwrap{position:relative;min-width:0}
 .pm-docx{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:8px;border:1px solid rgba(228,119,119,.5);background:#141a1b;color:#ff9b9b;cursor:pointer;font-size:14px;line-height:1;padding:0}
 .pm-docadd{margin-top:12px;border:1px dashed var(--gold);border-radius:12px;padding:12px;display:grid;gap:10px}
@@ -340,7 +345,7 @@ const safeName=s=>String(s||'pemohon').replace(/[^A-Za-z0-9 _-]+/g,'').trim().re
 // Prepare original stored files only on explicit request. Never share storage URLs.
 let preparedDocs=null;
 function clearPreparedDocs(){if(preparedDocs){clearTimeout(preparedDocs.timer);preparedDocs=null}}
-function shareStatus(button,message){const node=button.closest('.pm-docs')?.querySelector('.pm-docshare-status');if(node)node.textContent=message}
+function shareStatus(button,message){const node=button.closest('.pm-docs,.pm-detail-actions')?.querySelector('.pm-docshare-status');if(node)node.textContent=message}
 function shareDocName(x,used){
  const raw=String(x.name||x.path.split('/').pop()||'dokumen');
  const ext=(raw.match(/\.([a-z0-9]+)$/i)||[])[1]||({ 'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[x.mime]||'bin');
@@ -380,7 +385,7 @@ function applicantShareSections(a){
 }
 function applicantShareText(a){
  const sections=applicantShareSections(a).filter(section=>section.title!=='Ringkasan permohonan');
- return ['*ABE DIN AUTO*','*BORANG PERMOHONAN PELANGGAN*',...sections.map((section,i)=>'──────────────\n*'+String(i+1).padStart(2,'0')+'. '+section.title.toUpperCase()+'*\n\n'+section.rows.map(([label,value])=>label+': '+value.replace(/\r\n|\r|\n/g,'\n    ')).join('\n')),'──────────────','_Sulit • Untuk urusan permohonan yang dibenarkan sahaja._'].join('\n\n');
+ return ['*ABE DIN AUTO*','*BORANG PERMOHONAN PELANGGAN*',...sections.map((section,i)=>'──────────────\n*'+String(i+1).padStart(2,'0')+'. '+section.title.toUpperCase()+'*\n\n'+section.rows.map(([label,value])=>'*'+label+':* '+value.replace(/\r\n|\r|\n/g,'\n    ')).join('\n')),'──────────────','_Sulit • Untuk urusan permohonan yang dibenarkan sahaja._'].join('\n\n');
 }
 async function applicantDetailsPdf(a){
  const lib=await applicantPdfLib(),pdf=await lib.PDFDocument.create();
@@ -553,7 +558,7 @@ function detailView(a){
  const d=detailsOf(a),known=new Set(groups.flatMap(g=>g[1]));
  const extra=Object.keys(d).filter(k=>!known.has(k)&&d[k]!==''&&d[k]!=null);
  const sec=(t,keys)=>{const rows=keys.filter(k=>d[k]!==undefined&&d[k]!==''&&d[k]!=null);if(!rows.length)return '';return '<div class="pm-dsec"><h5>'+esc(t)+'</h5><dl>'+rows.map(k=>'<div><dt>'+esc(fieldNames[k]||k)+'</dt><dd>'+esc(d[k])+'</dd></div>').join('')+'</dl></div>'};
- return '<div class="pm-detail">'+groups.map(g=>sec(g[0],g[1])).join('')+(extra.length?sec('Lain-lain',extra):'')+docsSection(a)+'<p class="hint">Rujukan: '+esc(a.id)+'</p></div>';
+ return '<div class="pm-detail">'+groups.map(g=>sec(g[0],g[1])).join('')+(extra.length?sec('Lain-lain',extra):'')+'<div class="pm-detail-actions"><div class="app-actions"><button type="button" class="btn pm-copy-detail" data-op="copysharetext" data-id="'+esc(a.id)+'">▣ Salin teks penuh pemohon</button><button type="button" class="btn wa" data-op="sharetextonly" data-id="'+esc(a.id)+'">WhatsApp teks sahaja</button></div><p class="hint">Salin atau kongsi teks dengan tajuk dan label tebal. Untuk lampiran, gunakan butang kongsi di bahagian dokumen sokongan.</p><p class="pm-docshare-status" role="status" aria-live="polite"></p></div>'+docsSection(a)+'<p class="hint">Rujukan: '+esc(a.id)+'</p></div>';
 }
 function ago(t){const s=(Date.now()-new Date(t))/1000;if(s<3600)return Math.max(1,Math.round(s/60))+' min lalu';if(s<86400)return Math.round(s/3600)+' jam lalu';if(s<172800)return 'Semalam';return new Date(t).toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})}
 function renderApplications(){
@@ -658,6 +663,20 @@ async function handleApplicationAction(button){
   if(!confirm('Sahkan sekali lagi: rekod akan hilang daripada senarai aktif. Teruskan?'))return;
  }
  if(op==='editdocs'){docEditId=docEditId===id?null:id;expandedId=id;renderApplications();return;}
+ if(op==='sharetextonly'){
+  busy=true;button.disabled=true;
+  try{
+   const text=applicantShareText(a);
+   if(navigator.share&&(!navigator.canShare||navigator.canShare({text}))){
+    try{await navigator.share({text});shareStatus(button,'Teks pemohon diserahkan ke menu perkongsian. Pilih WhatsApp dan penerima yang dibenarkan.');return}
+    catch(e){if(e.name==='AbortError'){shareStatus(button,'Perkongsian dibatalkan.');return}}
+   }
+   const copied=await copyApplicantShareText(text);
+   shareStatus(button,copied?'Teks penuh disalin. Buka WhatsApp, pilih penerima yang dibenarkan dan Paste.':'Perkongsian teks tidak disokong. Gunakan butang Salin teks penuh pemohon dan semak kebenaran clipboard.');
+  }catch(e){shareStatus(button,'Gagal berkongsi teks. Gunakan butang Salin teks penuh pemohon.')}
+  finally{busy=false;button.disabled=false}
+  return;
+ }
  if(op==='copysharetext'){busy=true;button.disabled=true;try{const ok=await copyApplicantShareText(applicantShareText(a));shareStatus(button,ok?'Teks lengkap pemohon disalin. Paste dalam ruang mesej WhatsApp.':'Teks tidak dapat disalin. Semak kebenaran clipboard browser atau gunakan PDF maklumat pemohon.')}finally{busy=false;button.disabled=false}return;}
  if(op==='sharedocs'){busy=true;try{await shareAllDocs(a,button)}finally{busy=false}return;}
  if(op==='dldocs'||op==='adddocs'||op==='deldoc'){
