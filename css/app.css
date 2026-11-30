@@ -66,7 +66,7 @@ button:disabled{opacity:.48;cursor:not-allowed;transform:none}
 .ada-cloud-brand{display:flex;align-items:center;gap:14px}.ada-cloud-logo{width:138px;height:56px;object-fit:contain;filter:drop-shadow(0 4px 15px #0008)}.ada-cloud-brandcopy strong{display:block;font-size:13px;letter-spacing:.14em}.ada-cloud-brandcopy small{display:block;color:#899294;font-size:10px;margin-top:3px;letter-spacing:.06em}
 #ada-cloud-gate .cloud-pill{background:#171d1e!important;border:1px solid #816908!important;color:var(--ada-gold2)!important;padding:8px 12px!important;font-size:10px!important;letter-spacing:.08em}
 #ada-cloud-gate #ada-login-box{width:min(440px,calc(100% - 28px));margin:8vh auto 0!important;padding:28px!important;border:1px solid #55472e!important;background:linear-gradient(150deg,#171d1e,#0e1213)!important;box-shadow:0 30px 80px #0008!important}
-#ada-cloud-gate #ada-login-box:before{content:"";display:block;width:190px;height:78px;margin:0 auto 18px;background:url("assets/embedded-300045c966fa.png") center/contain no-repeat}
+#ada-cloud-gate #ada-login-box:before{content:"";display:block;width:190px;height:78px;margin:0 auto 18px;background:url("../assets/embedded-300045c966fa.png") center/contain no-repeat}
 #ada-cloud-gate #ada-login-box h2{text-align:center;font-size:25px;margin:0 0 5px}.ada-login-sub{text-align:center;color:var(--ada-muted);margin:0 0 20px}
 #ada-cloud-gate .cloud-layout{grid-template-columns:245px minmax(0,1fr)!important;gap:0!important;min-height:calc(100dvh - 78px)}
 #ada-cloud-gate .cloud-side{padding:22px 14px!important;border-right:1px solid var(--ada-line)!important;background:linear-gradient(180deg,#101516,#090c0d)!important;position:sticky;top:78px;height:calc(100dvh - 78px);overflow:auto}
@@ -2628,3 +2628,19 @@ html.ada-light .ada-form .vf-h small{color:#64748b}html.ada-light .ada-form .vf-
  .ada-form.ada-form-car .vf-blue .vf-grid,.ada-form.ada-form-car .vf-teal .vf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .ada-form .vf-grid>label,.ada-form .vf-sub>label{align-content:start;align-self:start}
+
+/* V133 tema terang: skrin log masuk (kotak login kekal gelap sebelum ini) */
+html.ada-light:not(.ada-public-route) #ada-cloud-gate:has(#ada-login-box:not([hidden])){background:radial-gradient(circle at 15% 15%,rgba(240,197,23,.14),transparent 30%),linear-gradient(135deg,#f7f7f5,#f1f2f2 55%,#f6f1e4)!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate:has(#ada-login-box:not([hidden]))>.wrap:before{color:rgba(184,147,0,.06)}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-login-box{background:linear-gradient(155deg,#ffffff,#fbfaf7)!important;border:1px solid rgba(200,160,20,.35)!important;box-shadow:0 30px 80px rgba(15,23,42,.12),inset 0 1px #fff!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-login-box:before{filter:drop-shadow(0 4px 8px rgba(0,0,0,.12))}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-login-box h2{color:#15171a!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate .ada-login-sub{color:#5f6670!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-login label{color:#3a3f44!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login input{background:#f6f7f8!important;border:1px solid #cfd3d7!important;color:#15171a!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login input:focus{background:#fff!important;border-color:#d4a90c!important;box-shadow:0 0 0 4px rgba(240,197,23,.18)!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login button[type="submit"]{color:#15171a!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login .secondary{background:#ffffff!important;border:1px solid #cfd3d7!important;color:#23272b!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login .secondary:hover{border-color:#d4a90c!important;color:#8a6500!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-gate .ada-login-secure{color:#6e7476!important}
+html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!important}
