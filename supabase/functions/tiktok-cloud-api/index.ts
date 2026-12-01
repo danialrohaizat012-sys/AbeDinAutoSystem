@@ -51,8 +51,8 @@ Deno.serve(async req=>{
  // Owner explicitly requests each pilot send. No queue, no automatic retries.
  const {data:id,error:res}=await admin.rpc("wa_cloud_reserve",{p_lead:l.id,p_actor:u.user.id,p_template:env.WA_CLOUD_TEMPLATE,p_language:env.WA_CLOUD_LANGUAGE});
  if(res||!id)return reply({error:"blocked_by_consent_duplicate_status_or_limit"},409);
- const [c,s]=await Promise.all([admin.from("wa_cloud_consent").select("phone").eq("phone",l.phone).is("revoked_at",null).maybeSingle(),admin.from("wa_cloud_suppression").select("phone").eq("phone",l.phone).maybeSingle()]);
- if(c.error||s.error||!c.data||s.data){await admin.from("wa_cloud_outbox").update({state:"failed"}).eq("id",id);return reply({error:"consent_changed"},409);}
+ const [c,s,reserved,current]=await Promise.all([admin.from("wa_cloud_consent").select("phone").eq("phone",l.phone).is("revoked_at",null).maybeSingle(),admin.from("wa_cloud_suppression").select("phone").eq("phone",l.phone).maybeSingle(),admin.from("wa_cloud_outbox").select("phone").eq("id",id).maybeSingle(),admin.from("tiktok_leads").select("phone,status").eq("id",l.id).maybeSingle()]);
+ if(c.error||s.error||reserved.error||current.error||!c.data||s.data||reserved.data?.phone!==l.phone||current.data?.phone!==l.phone||current.data?.status!=="new"){await admin.from("wa_cloud_outbox").update({state:"failed"}).eq("id",id);return reply({error:"consent_changed"},409);}
  let state="unknown",metaId=null;
  try{
   const response=await fetch("https://graph.facebook.com/"+env.WA_CLOUD_GRAPH_VERSION+"/"+env.WA_CLOUD_PHONE_ID+"/messages",{method:"POST",headers:{Authorization:"Bearer "+env.WA_CLOUD_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(payload(l.phone,env.WA_CLOUD_TEMPLATE,env.WA_CLOUD_LANGUAGE)),signal:AbortSignal.timeout(15000)});
