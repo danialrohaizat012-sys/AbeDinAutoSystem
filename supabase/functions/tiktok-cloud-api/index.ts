@@ -15,6 +15,41 @@ Deno.serve(async req=>{
  const {data:prof,error:pe}=await admin.from("profiles").select("role,enabled").eq("id",u.user.id).maybeSingle();
  if(pe||prof?.role!=="owner"||prof.enabled!==true)return reply({error:"owner_required"},403);
  const b=await req.json();
+ if(b.action==="diagnostics"){
+  const keys=["WA_CLOUD_ACCESS_TOKEN","WA_CLOUD_APP_SECRET","WA_CLOUD_VERIFY_TOKEN","WA_CLOUD_PHONE_ID","WA_CLOUD_WABA_ID","WA_CLOUD_GRAPH_VERSION","WA_CLOUD_TEMPLATE","WA_CLOUD_LANGUAGE","WA_CLOUD_SEND_ENABLED"];
+  const missing=keys.filter(k=>!env[k]);
+  const result:Record<string,unknown>={missing,send_enabled:env.WA_CLOUD_SEND_ENABLED==="true",checks:[]};
+  const checks:{name:string;ok:boolean;detail:string}[]=[];
+  result.checks=checks;
+  if(!env.WA_CLOUD_ACCESS_TOKEN||!/^v\d+\.\d+$/.test(env.WA_CLOUD_GRAPH_VERSION??"")||!/^\d+$/.test(env.WA_CLOUD_PHONE_ID??"")||!/^\d+$/.test(env.WA_CLOUD_WABA_ID??""))return reply(result);
+  async function get(path:string,params:Record<string,string>){
+   try{
+    const url=new URL("https://graph.facebook.com/"+env.WA_CLOUD_GRAPH_VERSION+"/"+path);
+    for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
+    const r=await fetch(url,{headers:{Authorization:"Bearer "+env.WA_CLOUD_ACCESS_TOKEN},signal:AbortSignal.timeout(10000),redirect:"error"});
+    const d=await r.json();
+    if(!r.ok||d.error)return {ok:false,detail:"HTTP "+r.status+" / Meta "+Number(d.error?.code??0),data:null};
+    return {ok:true,detail:"OK",data:d};
+   }catch{return {ok:false,detail:"Sambungan gagal",data:null};}
+  }
+  const [p,w,t,a]=await Promise.all([
+   get(env.WA_CLOUD_PHONE_ID,{fields:"id,display_phone_number,verified_name,quality_rating,status,code_verification_status"}),
+   get(env.WA_CLOUD_WABA_ID+"/phone_numbers",{fields:"id,status",limit:"100"}),
+   get(env.WA_CLOUD_WABA_ID+"/message_templates",{name:env.WA_CLOUD_TEMPLATE??"",fields:"name,language,status,category",limit:"100"}),
+   get(env.WA_CLOUD_WABA_ID+"/subscribed_apps",{})
+  ]);
+  const phone=p.data;
+  checks.push({name:"Token / akses nombor",ok:p.ok,detail:p.ok?"Meta menerima token":p.detail});
+  checks.push({name:"Status nombor",ok:p.ok&&phone?.status==="CONNECTED",detail:p.ok?String(phone?.status??"UNKNOWN")+" / "+String(phone?.code_verification_status??"UNKNOWN")+" / quality "+String(phone?.quality_rating??"UNKNOWN"):p.detail});
+  const belongs=w.ok&&Array.isArray(w.data?.data)&&w.data.data.some((n:{id:string})=>String(n.id)===env.WA_CLOUD_PHONE_ID);
+  checks.push({name:"Nombor dalam WABA",ok:belongs,detail:w.ok?(belongs?"Padan":"Tidak ditemui dalam hasil semakan"):w.detail});
+  const match=t.ok&&Array.isArray(t.data?.data)?t.data.data.find((n:{name:string;language:string})=>n.name===env.WA_CLOUD_TEMPLATE&&n.language===env.WA_CLOUD_LANGUAGE):null;
+  checks.push({name:"Template",ok:match?.status==="APPROVED",detail:t.ok?String(match?.status??"Tidak ditemui")+" / "+String(match?.category??""):t.detail});
+  const appId="1676635007467057";
+  const subscribed=a.ok&&Array.isArray(a.data?.data)&&a.data.data.some((n:{id?:string;whatsapp_business_api_data?:{id?:string}})=>String(n.whatsapp_business_api_data?.id??n.id)===appId);
+  checks.push({name:"Langganan webhook aplikasi",ok:subscribed,detail:a.ok?(subscribed?"Aplikasi dijumpai":"Aplikasi tidak ditemui dalam hasil semakan"):a.detail});
+  return reply(result);
+ }
  if(b.action==="status"){
   const [a,d,i]=await Promise.all([admin.from("wa_cloud_outbox").select("id,phone,state,created_at,meta_id").order("created_at",{ascending:false}).limit(50),admin.from("wa_cloud_delivery").select("meta_id,status,occurred_at").order("occurred_at",{ascending:false}).limit(200),admin.from("wa_cloud_inbound").select("phone,message_text,received_at").order("received_at",{ascending:false}).limit(50)]);
   if(a.error||d.error||i.error)return reply({error:"database_unavailable"},503);
