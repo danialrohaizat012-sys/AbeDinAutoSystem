@@ -5,6 +5,7 @@
 //    Had: WAHA mesti aktif, had harian, jarak minimum antara mesej, sekali sehari setiap lead.
 // Kunci AI: app_private.ai_config (sama seperti agent-promo-ai). Kunci WAHA: app_private.waha_config.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { SENDERS, inspectSender, selectSender } from "./senders.mjs";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -104,6 +105,19 @@ function firstName(name: string) {
 }
 const fill = (tpl: string, name: string) => tpl.replace("{nama}", firstName(name) || "tuan/puan");
 
+async function readSenders(cfg: { base_url: string; api_key?: string }) {
+  const base = String(cfg.base_url || '').replace(/\/+$/, '');
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (cfg.api_key) headers["X-Api-Key"] = cfg.api_key;
+  return await Promise.all(Object.keys(SENDERS).map(async session => {
+    try {
+      const r = await fetch(base + "/api/sessions/" + encodeURIComponent(session), { headers, redirect: "error", signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return inspectSender(session, null);
+      return inspectSender(session, await r.json());
+    } catch { return inspectSender(session, null); }
+  }));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -144,9 +158,19 @@ Deno.serve(async (req) => {
       return json({ ok: true, count: list.length, kind });
     }
 
+    // Read-only diagnostics; available even when delivery is disabled.
+    if (body.action === "sender_status") {
+      if (role !== "owner") return json({ error: "Hanya owner boleh menyemak penghantar." }, 403);
+      const { data: cfg, error } = await admin.rpc("waha_config_get");
+      if (error || !cfg?.base_url) return json({ error: "Tetapan WAHA tidak tersedia." }, 503);
+      return json({ ok: true, enabled: cfg.enabled === true, senders: await readSenders(cfg) });
+    }
+
     // ---------- Hantar melalui WAHA ----------
     if (body.action === "send") {
       if (role !== "owner") return json({ error: "Hanya owner boleh hantar melalui WAHA. Sales advisor guna butang WhatsApp." }, 403);
+      if (body.consent_confirmed !== true || typeof body.sender_session !== "string" || !Object.hasOwn(SENDERS, body.sender_session)) return json({ error: "Pilih nombor penghantar dan sahkan persetujuan pelanggan." }, 400);
+      const session = body.sender_session;
       const leadId = String(body.lead_id || ""), tplId = String(body.template_id || "");
       if (!UUID.test(leadId)) return json({ error: "Lead tidak sah." }, 400);
       const { data: cfg } = await admin.rpc("waha_config_get");
@@ -160,11 +184,12 @@ Deno.serve(async (req) => {
 
       const now = Date.now();
       const dayStart = new Date(new Date(now + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
-      const [{ count: today }, { data: last }, { data: leadSent }] = await Promise.all([
+      const [{ count: today, error: countError }, { data: last, error: lastError }, { data: leadSent, error: leadError }] = await Promise.all([
         admin.from("tiktok_wa_sends").select("id", { count: "exact", head: true }).eq("channel", "waha").eq("status", "sent").gte("created_at", dayStart),
         admin.from("tiktok_wa_sends").select("created_at").eq("channel", "waha").eq("status", "sent").order("created_at", { ascending: false }).limit(1),
         admin.from("tiktok_wa_sends").select("id").eq("channel", "waha").eq("status", "sent").eq("lead_id", leadId).gte("created_at", new Date(now - 24 * 3600e3).toISOString()).limit(1),
       ]);
+      if (countError || lastError || leadError) return json({ error: "Semakan had penghantaran gagal. Tiada mesej dihantar." }, 503);
       if ((today || 0) >= cfg.daily_limit) return json({ error: `Had ${cfg.daily_limit} mesej WAHA sehari dicapai. Sambung esok.`, code: "daily_limit" }, 429);
       if (leadSent?.length) return json({ error: "Lead ini sudah dihantar mesej WAHA dalam 24 jam lepas.", code: "lead_recent" }, 409);
       const gapLeft = last?.[0] ? cfg.min_gap_sec * 1000 - (now - new Date(last[0].created_at).getTime()) : 0;
@@ -188,13 +213,11 @@ Deno.serve(async (req) => {
       const call = (path: string, payload: unknown) =>
         fetch(cfg.base_url + path, { method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
 
+      const statuses = await readSenders(cfg);
+      if (!selectSender(session, statuses, body.consent_confirmed)) return json({ error: "Penghantar tidak tersedia, nombor tidak sepadan atau terdapat sekatan WhatsApp. Jangan tukar nombor untuk memintas sekatan." }, 409);
       let ok = false, err = "";
       try {
-        // Tunjuk "sedang menaip" seketika supaya nampak semula jadi (abaikan jika tidak disokong)
-        await call("/api/startTyping", { session: cfg.session, chatId }).catch(() => null);
-        await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
-        await call("/api/stopTyping", { session: cfg.session, chatId }).catch(() => null);
-        const r = await call("/api/sendText", { session: cfg.session, chatId, text });
+        const r = await call("/api/sendText", { session, chatId, text });
         ok = r.ok;
         if (!ok) {
           const raw = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -207,10 +230,10 @@ Deno.serve(async (req) => {
       } catch (e) {
         err = "Tidak dapat sambung ke WAHA: " + String((e as Error)?.message || e).slice(0, 200);
       }
-      await admin.from("tiktok_wa_sends").insert({ lead_id: leadId, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: uid, kind: wantKind });
+      await admin.from("tiktok_wa_sends").insert({ lead_id: leadId, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: uid, kind: wantKind, sender_session: session, consent_confirmed: true });
       if (!ok) return json({ error: err }, 502);
       if (lead.status === "new") await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", leadId);
-      return json({ ok: true, text, sent_today: (today || 0) + 1, daily_limit: cfg.daily_limit, min_gap_sec: cfg.min_gap_sec });
+      return json({ ok: true, text, sender_session: session, sent_today: (today || 0) + 1, daily_limit: cfg.daily_limit, min_gap_sec: cfg.min_gap_sec });
     }
 
     return json({ error: "Tindakan tidak dikenali." }, 400);

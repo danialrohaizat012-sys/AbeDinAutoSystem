@@ -1,8 +1,18 @@
 // TikTok Lead – mesej WhatsApp rawak (manual wa.me) + hantar melalui WAHA (Edge Function tiktok-wa)
-let client = null, me = null, hooks = {}, tpls = [], waha = null, auto = null, leads = [], queueStop = false, queueBusy = false;
+let client = null, me = null, hooks = {}, tpls = [], waha = null, auto = null, leads = [];
 const $ = (id) => document.getElementById(id);
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const SENDER_LABELS = { default: '011-5636 6925', tester: '011-1102 2216' };
+const senderLabel = (s) => SENDER_LABELS[s] || 'Tidak direkodkan';
+const senderState = (s) => s?.restriction === 'restricted' ? 'Disekat' : s?.ready ? 'Sedia' : 'Belum disahkan';
+const senderOptions = (sel, selected = '') => {
+  const blank = mk('option', null, 'Pilih nombor penghantar'); blank.value = ''; sel.append(blank);
+  for (const [session, label] of Object.entries(SENDER_LABELS)) {
+    const opt = mk('option', null, label + ' (' + session + ')'); opt.value = session; sel.append(opt);
+  }
+  sel.value = Object.hasOwn(SENDER_LABELS, selected) ? selected : '';
+  return sel;
+};
 
 export function firstName(name) {
   const parts = String(name || '').replace(/\s+/g, ' ').trim().split(' ');
@@ -63,60 +73,17 @@ function renderTools() {
   const host = $('wa-tools'); if (!host) return;
   host.replaceChildren();
   if (!wahaReady()) return;
-  const b = mk('button', 'btn', 'Auto hantar WAHA ke lead Baharu');
-  b.id = 'wa-queue';
   const st = mk('p', 'wa-note'); st.id = 'wa-queue-status'; st.setAttribute('role', 'status');
-  st.textContent = `WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit}`;
-  b.onclick = () => queueBusy ? (queueStop = true, b.textContent = 'Menghentikan...') : runQueue(b);
-  host.append(b, st);
+  st.textContent = `WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit} · Pilih penghantar pada setiap mesej.`;
+  host.append(st);
 }
 
-async function runQueue(btn) {
-  if (!tpls.some((t) => (t.kind || 'first') === 'first')) { setStatusLine('Tiada ayat mesej pertama. Owner perlu jana ayat dahulu.'); return; }
-  const targets = leads.filter((x) => x.r.status === 'new' && /^\+601\d{8,9}$/.test(x.r.phone));
-  if (!targets.length) { setStatusLine('Tiada lead Baharu pada halaman ini.'); return; }
-  const left = Math.max(0, waha.daily_limit - (waha.sent_today || 0));
-  const n = Math.min(targets.length, left);
-  if (!n) { setStatusLine(`Had ${waha.daily_limit} sehari dicapai.`); return; }
-  if (!confirm(`Hantar mesej WAHA kepada ${n} lead Baharu?\nSatu demi satu, jarak rawak ${waha.min_gap_sec}–${waha.min_gap_sec * 2} saat. Biarkan halaman ini terbuka.`)) return;
-  queueBusy = true; queueStop = false; btn.textContent = 'Henti auto hantar'; btn.classList.add('danger');
-  let done = 0;
-  try {
-    for (const x of targets.slice(0, n)) {
-      if (queueStop) break;
-      setStatusLine(`Menghantar kepada ${x.r.name} (${done + 1}/${n})...`);
-      try {
-        await sendOne(x, null);
-        done++;
-      } catch (e) {
-        if (e.code === 'gap' && e.wait) { await countdown(e.wait + 3); if (!queueStop) { try { await sendOne(x, null); done++; } catch (e2) { setStatusLine('Gagal: ' + e2.message); if (e2.code === 'daily_limit') break; } } }
-        else if (e.code === 'daily_limit') { setStatusLine(e.message); break; }
-        else if (e.code === 'lead_recent') { continue; }
-        else { if (/^(WAHA \d|Tidak dapat sambung)/.test(e.message)) addSend(x, 'waha', 'failed'); setStatusLine(`Gagal (${x.r.name}): ${e.message}`); break; }
-      }
-      if (done >= n || queueStop) break;
-      await countdown(waha.min_gap_sec + Math.floor(Math.random() * waha.min_gap_sec));
-    }
-  } finally {
-    queueBusy = false; btn.textContent = 'Auto hantar WAHA ke lead Baharu'; btn.classList.remove('danger');
-    setStatusLine(`${queueStop ? 'Dihentikan. ' : 'Selesai. '}${done} mesej dihantar · WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit}`);
-    hooks.onSent?.();
-  }
-}
-async function countdown(sec) {
-  for (let s = sec; s > 0 && !queueStop; s--) {
-    const base = ($('wa-queue-status')?.textContent || '').replace(/ · seterusnya dalam \d+s$/, '');
-    setStatusLine(base + ` · seterusnya dalam ${s}s`);
-    await sleep(1000);
-  }
-}
-
-async function sendOne(x, tplId) {
-  const res = await invoke({ action: 'send', lead_id: x.r.id, template_id: tplId || undefined });
+async function sendOne(x, tplId, session) {
+  const res = await invoke({ action: 'send', lead_id: x.r.id, template_id: tplId, sender_session: session, consent_confirmed: true });
   waha.sent_today = res.sent_today;
-  addSend(x, 'waha', 'sent');
+  addSend(x, 'waha', 'sent', res.sender_session);
   try { await x.setStatus(); } catch (e) { const st = $('status'); if (st) st.textContent = 'WAHA dihantar, tetapi tagging gagal: ' + e.message; }
-  x.box.replaceChildren(mk('p', 'wa-sent', 'Dihantar melalui WAHA: ' + res.text));
+  x.box.replaceChildren(mk('p', 'wa-sent', 'Dihantar melalui WAHA ' + senderLabel(res.sender_session) + ': ' + res.text));
   x.box.hidden = false;
   return res;
 }
@@ -161,21 +128,44 @@ function preview(x, btn) {
   if (!t) { x.box.replaceChildren(mk('p', 'wa-err', 'Tiada ayat aktif. Owner perlu jana ayat dahulu.')); x.box.hidden = false; return; }
   const txt = mk('p', 'wa-preview'), row = mk('div', 'wa-row');
   const swap = mk('button', 'btn', 'Tukar ayat'), send = mk('button', 'btn primary', 'Hantar'), cancel = mk('button', 'btn ghost', 'Batal');
+  const select = senderOptions(mk('select')); select.setAttribute('aria-label', 'Nombor penghantar WAHA'); select.style.width = '100%';
+  const consent = mk('input'); consent.type = 'checkbox';
+  const consentLabel = mk('label', 'wa-check'); consentLabel.append(consent, document.createTextNode(' Pelanggan telah bersetuju dihubungi melalui WhatsApp.'));
+  const note = mk('p', 'wa-note', 'Menyemak dua nombor...'); note.setAttribute('role', 'status');
+  let statuses = [], sending = false;
+  const sync = () => {
+    const chosen = statuses.find(s => s.session === select.value);
+    const blocked = statuses.some(s => s.restriction === 'restricted');
+    send.disabled = sending || blocked || !chosen?.ready || !consent.checked;
+    note.textContent = blocked ? 'Sekatan WhatsApp dikesan. Penghantaran ditutup.' : chosen ? senderLabel(chosen.session) + ': ' + senderState(chosen) : 'Pilih nombor dan sahkan persetujuan pelanggan.';
+  };
+  select.onchange = consent.onchange = sync;
+  send.disabled = true;
+  invoke({ action: 'sender_status' }).then(res => {
+    statuses = Array.isArray(res.senders) ? res.senders : [];
+    for (const opt of select.options) if (opt.value) {
+      const s = statuses.find(x => x.session === opt.value);
+      opt.textContent = senderLabel(opt.value) + ' · ' + senderState(s);
+      opt.disabled = !s?.ready || statuses.some(x => x.restriction === 'restricted');
+    }
+    sync();
+  }).catch(() => { note.textContent = 'Semakan penghantar gagal. Batal dan cuba lagi.'; });
   const show = () => { txt.textContent = fill(t.body, x.r.name); };
   show();
   swap.onclick = () => { t = randomTpl(kind, t.id); show(); };
   cancel.onclick = () => { x.box.hidden = true; x.box.replaceChildren(); };
   send.onclick = async () => {
-    send.disabled = swap.disabled = btn.disabled = true; send.textContent = 'Menghantar...';
-    try { await sendOne(x, t.id); hooks.onSent?.(); renderToolsCount(); }
-    catch (e) { if (/^(WAHA \d|Tidak dapat sambung)/.test(e.message)) addSend(x, 'waha', 'failed'); x.box.append(mk('p', 'wa-err', e.message)); send.disabled = swap.disabled = false; send.textContent = 'Hantar'; }
-    finally { btn.disabled = false; }
+    if (send.disabled || !consent.checked || !select.value) return;
+    sending = true; send.disabled = swap.disabled = btn.disabled = select.disabled = consent.disabled = cancel.disabled = true; send.textContent = 'Menghantar...';
+    try { await sendOne(x, t.id, select.value); hooks.onSent?.(); renderToolsCount(); }
+    catch (e) { if (/^(WAHA \d|Tidak dapat sambung)/.test(e.message)) addSend(x, 'waha', 'failed', select.value); x.box.append(mk('p', 'wa-err', e.message)); send.textContent = 'Hantar'; statuses = []; note.textContent = 'Batal dan semak sambungan semula.'; }
+    finally { sending = false; btn.disabled = swap.disabled = select.disabled = consent.disabled = cancel.disabled = false; sync(); }
   };
   row.append(swap, send, cancel);
-  x.box.replaceChildren(mk('small', null, kind === 'followup' ? 'Pratonton mesej WAHA · susulan' : 'Pratonton mesej WAHA · mesej pertama'), txt, row);
+  x.box.replaceChildren(mk('small', null, kind === 'followup' ? 'Pratonton mesej WAHA · susulan' : 'Pratonton mesej WAHA · mesej pertama'), select, note, consentLabel, txt, row);
   x.box.hidden = false;
 }
-function renderToolsCount() { if (!queueBusy && waha) setStatusLine(`WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit}`); }
+function renderToolsCount() { if (waha) setStatusLine(`WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit} · Pilih penghantar pada setiap mesej.`); }
 
 // ---------- Panel owner: ayat AI + tetapan WAHA ----------
 function renderPanel() {
@@ -273,7 +263,20 @@ function renderPanel() {
   const field = (label, input) => { const l = mk('label', null, label); l.append(input); f.append(l); return input; };
   const inp = (type, val, ph) => { const i = document.createElement('input'); i.type = type; i.value = val ?? ''; if (ph) i.placeholder = ph; return i; };
   const url = field('URL WAHA', inp('url', waha?.base_url, 'https://waha.contoh.com'));
-  const ses = field('Session', inp('text', waha?.session || 'default'));
+  const ses = field('Session asal (tetapan sistem)', senderOptions(mk('select'), waha?.session));
+  ses.required = true;
+  f.append(mk('p', 'wa-note', 'Pilih penghantar sebenar pada setiap mesej manual. Auto susulan tidak ditukar oleh pilihan ini.'));
+  const checkSenders = mk('button', 'btn', 'Semak dua nombor WAHA'); checkSenders.type = 'button';
+  const senderInfo = mk('p', 'wa-note'); senderInfo.setAttribute('role', 'status');
+  checkSenders.onclick = async () => {
+    checkSenders.disabled = true; senderInfo.textContent = 'Menyemak...';
+    try {
+      const res = await invoke({ action: 'sender_status' });
+      senderInfo.textContent = (res.senders || []).map(s => senderLabel(s.session) + ': ' + senderState(s)).join(' · ') + (res.enabled ? ' · WAHA aktif' : ' · Penghantaran ditutup');
+    } catch (e) { senderInfo.textContent = 'Gagal: ' + e.message; }
+    finally { checkSenders.disabled = false; }
+  };
+  f.append(checkSenders, senderInfo);
   const key = field('Kunci API (X-Api-Key)', inp('password', '', waha?.has_key ? 'Tersimpan — biar kosong untuk kekal' : 'Masukkan kunci API'));
   key.autocomplete = 'new-password';
   const grid = mk('div', 'wa-grid'); f.append(grid);
@@ -383,8 +386,8 @@ function autoCard() {
 
 // ---------- Status WhatsApp: bezakan Manual dan WAHA ----------
 const fmt = (d) => new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-function addSend(x, channel, status) {
-  x.sends = [{ channel, status, sent_by: me.id, created_at: new Date().toISOString() }, ...(x.sends || [])];
+function addSend(x, channel, status, sender_session = null) {
+  x.sends = [{ channel, status, sender_session, sent_by: me.id, created_at: new Date().toISOString() }, ...(x.sends || [])];
   paintBadge(x);
 }
 function chip(cls, label, sub) {
@@ -402,7 +405,7 @@ function paintBadge(x) {
   const autoSent = list.filter((s) => s.channel === 'waha' && s.status === 'sent' && s.auto);
   const failed = list.filter((s) => s.channel === 'waha' && s.status === 'failed');
   if (manual.length) x.badge.append(chip('manual', 'Manual' + (manual.length > 1 ? ' ×' + manual.length : ''), fmt(manual[0].created_at) + ' · ' + (hooks.senderName?.(manual[0].sent_by) || 'Tidak direkodkan')));
-  if (sent.length) x.badge.append(chip('waha', 'WAHA dihantar' + (sent.length > 1 ? ' ×' + sent.length : ''), fmt(sent[0].created_at) + ' · ' + (hooks.senderName?.(sent[0].sent_by) || 'Tidak direkodkan')));
+  if (sent.length) x.badge.append(chip('waha', 'WAHA dihantar' + (sent.length > 1 ? ' ×' + sent.length : ''), fmt(sent[0].created_at) + ' · ' + (hooks.senderName?.(sent[0].sent_by) || 'Tidak direkodkan') + (sent[0].sender_session ? ' · ' + senderLabel(sent[0].sender_session) : '')));
   if (autoSent.length) x.badge.append(chip('auto', 'Auto susulan' + (autoSent.length > 1 ? ' ×' + autoSent.length : ''), fmt(autoSent[0].created_at)));
   // Tunjuk gagal hanya jika ia cubaan WAHA terkini (selepas hantaran berjaya terakhir)
   const okAll = list.filter((s) => s.channel === 'waha' && s.status === 'sent');
@@ -411,7 +414,7 @@ function paintBadge(x) {
 export async function loadBadges() {
   const items = leads.slice();
   if (!items.length) return;
-  const { data, error } = await client.from('tiktok_wa_sends').select('lead_id,channel,status,created_at,sent_by,auto')
+  const { data, error } = await client.from('tiktok_wa_sends').select('lead_id,channel,status,created_at,sent_by,auto,sender_session')
     .in('lead_id', items.map((x) => x.r.id)).order('created_at', { ascending: false }).limit(1000);
   if (error) return; // jadual belum tersedia: biar kosong
   const by = new Map();
