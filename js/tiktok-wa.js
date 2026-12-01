@@ -173,8 +173,8 @@ function renderPanel() {
   body.replaceChildren();
 
   const KIND = {
-    first: ['Ayat mesej pertama', 'Untuk lead Baharu. Tiada pautan, supaya nombor kedai selamat daripada ban.', true],
-    followup: ['Ayat susulan', 'Untuk lead yang pernah dihubungi (manual atau auto susulan). Tiada pautan.', true],
+    first: ['Ayat mesej pertama', 'Untuk lead yang bersetuju dihubungi. Identiti AbeDin Auto, konteks TikTok dan pilihan berhenti.', true],
+    followup: ['Ayat susulan', 'Susulan sopan untuk pelanggan yang masih bersetuju. Hormati permintaan STOP; tiada desakan.', true],
     link: ['Ayat pautan', 'Dihantar sekali sahaja secara automatik selepas pelanggan membalas, jika staff belum jawab.', false],
   };
   const tplCard = (kind) => {
@@ -190,7 +190,7 @@ function renderPanel() {
       gen.onclick = async () => {
         if (own().length && !confirm(`Ganti semua ${title.toLowerCase()} dengan 50 ayat baharu?`)) return;
         gen.disabled = true; gst.textContent = 'AI sedang menulis ayat... (15–40 saat)';
-        try { const res = await invoke({ action: 'generate', count: 50, kind }); await loadTemplates(); renderPanel(); $('wa-panel-status').textContent = `${res.count} ${title.toLowerCase()} baharu disimpan.`; }
+        try { const res = await invoke({ action: 'generate', count: 50, kind }); await loadTemplates(); renderPanel(); $('wa-panel-status').textContent = `${res.count} ${title.toLowerCase()} baharu disimpan. Semak sebelum guna dan hormati semua permintaan STOP.`; }
         catch (e) { gst.textContent = 'Gagal: ' + e.message; gen.disabled = false; }
       };
       card.append(gen);
@@ -213,7 +213,7 @@ function renderPanel() {
       const field = mk('textarea');
       field.rows = 5; field.maxLength = 1400;
       field.setAttribute('aria-label', 'Edit ayat WhatsApp ' + (i + 1));
-      const hint = mk('small', 'wa-note', kind === 'link' ? 'Kekalkan {nama} dan www.abedinauto.my. 10–700 aksara.' : 'Kekalkan {nama}. Jangan letak pautan. 10–700 aksara.');
+      const hint = mk('small', 'wa-note', kind === 'link' ? 'Kekalkan {nama} dan www.abedinauto.my. 10–700 aksara.' : 'Kekalkan {nama}, identiti AbeDin Auto dan arahan berhenti. Tiada pautan. 10–700 aksara.');
       const feedback = mk('p', 'wa-note'); feedback.setAttribute('role', 'status');
       const editActions = mk('div', 'wa-tpl-actions');
       const save = mk('button', 'btn primary', 'Simpan'), cancel = mk('button', 'btn ghost', 'Batal');
@@ -235,7 +235,7 @@ function renderPanel() {
           feedback.textContent = 'Ayat mesti 10–700 aksara dan mengandungi {nama}.';
           return;
         }
-        if (kind !== 'link' && /https?:\/\/|www\.|\.(com|my|net|org)\b/i.test(next)) { feedback.textContent = 'Jangan letak pautan dalam ayat ini (risiko ban). Pautan dihantar selepas pelanggan membalas.'; return; }
+        if (kind !== 'link' && /https?:\/\/|www\.|\.(com|my|net|org)\b/i.test(next)) { feedback.textContent = 'Jangan letak pautan dalam draf ini. Berikan maklumat lanjut hanya jika pelanggan memintanya.'; return; }
         if (next === t.body) { closeEditor(); return; }
         save.disabled = cancel.disabled = field.disabled = true;
         feedback.textContent = 'Menyimpan...';

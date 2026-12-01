@@ -1,11 +1,12 @@
 // Abe Din Auto – Edge Function tiktok-wa (V132)
 //  - action "generate": owner jana ayat WhatsApp rawak (AI) untuk lead TikTok (kind: first / followup), setiap ayat ada {nama}
-//    V132: TIADA pautan dalam ayat (pautan hanya dihantar selepas pelanggan membalas, elak ban)
+// Draf untuk pelanggan yang bersetuju dihubungi; identiti jelas dan pilihan berhenti.
 //  - action "send"    : owner sahaja hantar satu mesej kepada lead melalui WAHA
 //    Had: WAHA mesti aktif, had harian, jarak minimum antara mesej, sekali sehari setiap lead.
 // Kunci AI: app_private.ai_config (sama seperti agent-promo-ai). Kunci WAHA: app_private.waha_config.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { SENDERS, inspectSender, selectSender } from "./senders.mjs";
+import { rulesFor, cleanTemplate } from "./message-rules.mjs";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = {
@@ -16,46 +17,6 @@ const CORS = {
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const STYLES = [
-  "mula dengan salam (Assalamualaikum)", "mula dengan ucap terima kasih kerana isi borang", "mesra dan ringkas",
-  "santai macam kawan bersembang", "fokus tanya bajet bulanan", "fokus tanya model kereta yang dicari",
-  "tanya kereta untuk kegunaan apa (kerja, keluarga, harian)", "tawar bantu cari kereta ikut bajet",
-  "tanya bila masa sesuai untuk berbual", "sebut King Axia secara bersahaja",
-];
-const pick = <T,>(a: T[], n: number) => [...a].sort(() => Math.random() - 0.5).slice(0, n);
-
-const RULES_STYLE = `Gaya:
-- Bahasa Melayu Malaysia SANTAI dan mesra, macam staff kedai bersembang di WhatsApp. Jangan terlalu formal atau kaku; boleh guna perkataan harian Malaysia seperti "nak", "tak", "je", "boleh", "jom", "ye". Tetap sopan. TIADA loghat atau dialek negeri.
-- Pendek: 2–4 ayat, maksimum 350 aksara.
-- WAJIB ada penanda {nama} tepat sekali (sistem gantikan dengan nama pelanggan).
-- Setiap ayat ada 1–3 emoji yang menarik dan sesuai dengan maksud ayat (contoh: 👋 😊 🙏 🚗 🚘 ✨ 🔥 💰 📲 👍 🤝), letak di tempat yang semula jadi. Jangan berlebihan dan jangan ulang emoji yang sama dalam satu ayat.
-- Setiap ayat MESTI berbeza: pembuka, susunan, perkataan dan soalan penutup lain-lain. Jangan ulang frasa yang sama.
-- Akhiri dengan soalan supaya pelanggan mudah membalas.
-Larangan:
-- JANGAN letak sebarang pautan/URL/laman web (termasuk abedinauto.my). JANGAN letak nombor telefon atau hashtag.
-- JANGAN reka harga, diskaun, promosi, jaminan kelulusan atau janji yang tidak diberi.
-- JANGAN guna huruf besar semua atau nada jualan desakan.
-- JANGAN campur perkataan Bahasa Inggeris (contoh salah: "through", "interested", "form").
-- JANGAN guna Bahasa Indonesia langsung. Contoh perkataan DILARANG: nggak, gak, banget, aja, gimana, udah, dong, sih, kok, mobil, lho, deh, kayak, pengen, mau, tuh, bapak/ibu (sebagai sapaan), silakan. Guna perkataan Malaysia: tak, sangat, je, macam mana, dah, kereta, nak.`;
-const RULES_FIRST = `Konteks: Pelanggan ini SENDIRI mengisi borang minat di TikTok Abe Din Auto (kedai kereta terpakai di Kubang Kerian, Kota Bharu, Kelantan; dikenali sebagai "King Axia"). Ini mesej WhatsApp PERTAMA daripada staff Abe Din Auto untuk menyusul.
-Setiap ayat WAJIB ada:
-- Salam (contoh: "Assalamualaikum") ATAU ucapan terima kasih kerana isi borang di TikTok.
-- Perkenalkan diri dari Abe Din Auto, Kubang Kerian.
-- Soalan susulan tentang keperluan pelanggan, contohnya: kereta apa yang dicari, bajet bulanan, bayaran pendahuluan, untuk kegunaan apa, atau bila sesuai berbual. Pilih 1–2 soalan sahaja.
-`;
-const RULES_FOLLOW = `Konteks: Pelanggan ini pernah isi borang minat di TikTok Abe Din Auto (kedai kereta terpakai di Kubang Kerian, Kota Bharu, Kelantan; dikenali sebagai "King Axia"). Staff SUDAH hantar mesej pertama sebelum ini, tetapi pelanggan belum balas atau belum buat keputusan. Ini mesej SUSULAN.
-Setiap ayat WAJIB ada:
-- Sapaan mesra dengan nama (contoh: "Hai", "Assalamualaikum").
-- Ingatkan secara ringkas ini dari Abe Din Auto, Kubang Kerian.
-- Tanya sama ada masih cari kereta, ATAU tawar bantuan (contoh: cari kereta ikut bajet bulanan, semak kelayakan pinjaman, susun masa datang tengok kereta).
-- Jangan ulang ayat mesej pertama. Jangan nada mendesak, merayu atau tegur kerana pelanggan tak balas. Beri ruang, contohnya "kalau dah jumpa pun takpe".
-`;
-const rulesFor = (kind: string) => (kind === "followup" ? RULES_FOLLOW : RULES_FIRST) + RULES_STYLE;
-
-// V132: tiada pautan dalam mesej pertama/susulan. Pautan dihantar oleh tiktok-wa-auto selepas pelanggan membalas.
-const linkPlan = (_count: number) => "Pautan: JANGAN letak sebarang pautan atau nama laman web dalam mana-mana ayat.";
-const INDO = /\b(nggak|ngga|gak|enggak|banget|aja|gimana|udah|dong|sih|kok|mobil|lho|deh|kayak|pengen|mau|tuh|silakan)\b/i;
 
 async function aiConfig() {
   let key = Deno.env.get("ANTHROPIC_API_KEY") || "", model = Deno.env.get("ANTHROPIC_MODEL") || "";
@@ -75,7 +36,7 @@ async function askClaude(key: string, model: string, prompt: string, count: numb
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 4000, temperature: 1, tools: [tool], tool_choice: { type: "tool", name: "ayat_whatsapp" }, messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model, max_tokens: 4000, temperature: 0.3, tools: [tool], tool_choice: { type: "tool", name: "ayat_whatsapp" }, messages: [{ role: "user", content: prompt }] }),
   });
   const out = await r.json();
   if (!r.ok) throw new Error("AI gagal: " + (out?.error?.message || r.status));
@@ -83,15 +44,6 @@ async function askClaude(key: string, model: string, prompt: string, count: numb
   return (Array.isArray(t?.input?.ayat) ? t.input.ayat : []).map((x: unknown) => String(x || "").trim());
 }
 
-function cleanTemplate(s: string): string | null {
-  const t = s.replace(/#\w+/g, "").replace(/\{\s*nama\s*\}/gi, "{nama}").trim();
-  if ((t.match(/\{nama\}/g) || []).length !== 1) return null;
-  if (/\d{7,}/.test(t.replace(/\s|-/g, ""))) return null; // nombor telefon
-  if (t.length < 10 || t.length > 450) return null;
-  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.(com|my|ly|net|org|co|link|me)\b/i.test(t)) return null; // sebarang pautan
-  if (INDO.test(t) || /\b(through|interested|form|car|thanks|thank you)\b/i.test(t)) return null; // Indonesia / Inggeris
-  return t;
-}
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z{}]/g, "");
 
 function firstName(name: string) {
@@ -139,14 +91,13 @@ Deno.serve(async (req) => {
       const { key, model } = await aiConfig();
       if (!key) return json({ error: "AI belum disambung. Masukkan kunci API dalam Perbelanjaan → Tetapan AI." }, 503);
       const batches = Math.ceil(want / 25), per = Math.ceil(want / batches) + 4; // lebih sikit, ada yang ditapis
-      const results = await Promise.all(Array.from({ length: batches }, (_, b) => {
-        const styles = pick(STYLES, 5);
-        const prompt = `Tulis ${per} ayat WhatsApp berbeza untuk ${kind === "followup" ? "mesej SUSULAN kepada lead TikTok yang sudah dihubungi" : "mesej PERTAMA kepada lead TikTok"}.\nCampurkan gaya ini: ${styles.join("; ")}.\n${rulesFor(kind)}\n${linkPlan(per)}\nKod rawak (variasi): ${crypto.randomUUID().slice(0, 8)}-${b}`;
+      const results = await Promise.all(Array.from({ length: batches }, () => {
+        const prompt = `Sediakan ${per} draf WhatsApp untuk semakan manusia.\n${rulesFor(kind)}\nGunakan konteks keperluan pelanggan yang berbeza, bukan teknik mengelak pengesanan.`;
         return askClaude(key, model, prompt, per).catch(() => [] as string[]);
       }));
       const seen = new Set<string>(), list: string[] = [];
       for (const s of results.flat()) {
-        const t = cleanTemplate(s); if (!t) continue;
+        const t = cleanTemplate(s, kind); if (!t) continue;
         const k = norm(t); if (seen.has(k)) continue;
         seen.add(k); list.push(t);
         if (list.length >= want) break;
