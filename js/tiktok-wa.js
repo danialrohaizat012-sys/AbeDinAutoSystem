@@ -180,10 +180,16 @@ function renderPanel() {
   const tplCard = (kind) => {
     const [title, desc, canGen] = KIND[kind];
     const own = () => tpls.filter((t) => (t.kind || 'first') === kind);
-    const card = mk('div', 'wa-card');
-    const info = mk('p', 'wa-note', `${own().length} ayat aktif. ${desc} {nama} diganti dengan nama pelanggan.`);
+    const card = mk('div', 'wa-card tpl-card tpl-' + kind);
+    const count = mk('span', 'tpl-count');
+    const paintCount = () => { const n = own().length; count.replaceChildren(mk('b', null, String(n)), mk('small', null, 'ayat aktif')); count.classList.toggle('empty', !n); };
+    paintCount();
+    const head = mk('div', 'tpl-head'), ttl = mk('div', 'tpl-ttl');
+    ttl.append(mk('span', 'tpl-ico', { first: '👋', followup: '🔁', link: '🔗' }[kind]), mk('h3', null, title));
+    head.append(ttl, count);
+    const info = mk('p', 'wa-note', `${desc} {nama} diganti dengan nama pelanggan.`);
     const gst = mk('p', 'wa-note'); gst.setAttribute('role', 'status');
-    card.append(mk('h3', null, title), info);
+    card.append(head, info);
     if (canGen) {
       const gen = mk('button', 'btn primary', own().length ? 'Jana semula 50 ayat AI' : 'Jana 50 ayat AI');
       gen.type = 'button';
@@ -203,7 +209,7 @@ function renderPanel() {
         del.disabled = true;
         const { error } = await client.from('tiktok_wa_templates').update({ active: false }).eq('id', t.id);
         if (error) { del.disabled = false; gst.textContent = 'Gagal buang: ' + error.message; return; }
-        tpls = tpls.filter((x) => x.id !== t.id); row.remove(); info.textContent = `${own().length} ayat aktif.`;
+        tpls = tpls.filter((x) => x.id !== t.id); row.remove(); paintCount();
       };
       const actions = mk('div', 'wa-tpl-actions'), edit = mk('button', 'btn ghost', 'Edit');
       edit.type = del.type = 'button';
@@ -258,8 +264,8 @@ function renderPanel() {
     return card;
   };
 
-  const f = mk('form', 'wa-card');
-  f.append(mk('h3', null, 'Tetapan WAHA'), mk('p', 'wa-note', 'URL WAHA mesti HTTPS dan boleh dicapai dari internet (sekarang: https://waha.abedinauto.my melalui Caddy di server Hetzner). Kunci API disimpan di server dan tidak dipaparkan semula.'));
+  const f = mk('form', 'wa-card waha-card wa-area-waha');
+  f.append(mk('h3', null, '⚙️ Tetapan WAHA'), mk('p', 'wa-note', 'URL WAHA mesti HTTPS dan boleh dicapai dari internet (sekarang: https://waha.abedinauto.my melalui Caddy di server Hetzner). Kunci API disimpan di server dan tidak dipaparkan semula.'));
   const field = (label, input) => { const l = mk('label', null, label); l.append(input); f.append(l); return input; };
   const inp = (type, val, ph) => { const i = document.createElement('input'); i.type = type; i.value = val ?? ''; if (ph) i.placeholder = ph; return i; };
   const url = field('URL WAHA', inp('url', waha?.base_url, 'https://waha.contoh.com'));
@@ -299,39 +305,67 @@ function renderPanel() {
     await loadWaha(); renderPanel(); renderTools(); hooks.onConfig?.();
     $('wa-panel-status').textContent = 'Tetapan WAHA disimpan.';
   };
-  body.append(autoCard(), tplCard('first'), tplCard('followup'), tplCard('link'), f);
+  const tplWrap = mk('section', 'wa-area-tpl');
+  const tplHead = mk('div', 'wa-sec-head');
+  tplHead.append(mk('h3', null, 'Bank ayat WhatsApp'), mk('p', 'wa-note', 'Ayat dipilih secara rawak setiap kali hantar supaya mesej tidak sama.'));
+  const tplGrid = mk('div', 'tpl-grid');
+  tplGrid.append(tplCard('first'), tplCard('followup'), tplCard('link'));
+  tplWrap.append(tplHead, tplGrid);
+  const right = mk('div', 'wa-area-right'); right.append(tplWrap, f);
+  body.append(heroStats(), autoCard(), right);
+}
+
+// ---------- Ringkasan atas panel ----------
+function heroStats() {
+  const box = mk('div', 'wa-hero wa-area-hero');
+  const count = (k) => tpls.filter((t) => (t.kind || 'first') === k).length;
+  const on = !!auto?.auto_enabled, wOn = !!waha?.enabled;
+  const tile = (cls, label, value, sub) => { const t = mk('div', 'wa-stat ' + cls); t.append(mk('small', null, label), mk('b', null, value), mk('span', null, sub)); return t; };
+  const lim = waha?.daily_limit || 0, sent = waha?.sent_today || 0;
+  const bar = mk('i', 'wa-bar'); bar.style.setProperty('--p', lim ? Math.min(100, Math.round(sent / lim * 100)) + '%' : '0%');
+  const t2 = tile('', 'WAHA hari ini', `${sent}/${lim || '—'}`, 'had harian'); t2.append(bar);
+  box.append(
+    tile(on ? 'ok' : 'off', 'Auto susulan', on ? 'AKTIF' : 'TUTUP', on ? 'Hantar ikut jadual' : 'Tiada mesej auto'),
+    tile('', 'Auto hari ini', String(auto?.auto_sent_today || 0), 'mesej dihantar server'),
+    t2,
+    tile(wOn ? 'ok' : 'off', 'Sambungan WAHA', wOn ? 'Aktif' : 'Ditutup', `${count('first') + count('followup') + count('link')} ayat dalam bank`));
+  return box;
 }
 
 // ---------- Auto susulan WAHA (server): hari & waktu ditetapkan owner ----------
 const HARI = [[6, 'Sab'], [0, 'Ahd'], [1, 'Isn'], [2, 'Sel'], [3, 'Rab'], [4, 'Kha'], [5, 'Jum']];
 function autoCard() {
-  const card = mk('form', 'wa-card auto-card');
+  const card = mk('form', 'wa-card auto-card wa-area-auto');
   const a = auto || { auto_enabled: false, auto_days: [0, 1, 2, 3, 4, 6], auto_start: '09:00', auto_end: '18:00', auto_max_followups: 2, auto_link_enabled: true };
-  card.append(mk('h3', null, 'Auto susulan WAHA'),
-    mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
-  const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!a.auto_enabled; on.setAttribute('role', 'switch');
-  const lo = mk('label', 'wa-check auto-switch'); lo.append(on, mk('span', null, ''));
-  const paintOn = () => { lo.lastChild.textContent = on.checked ? ' AKTIF — hantar ikut jadual di bawah' : ' TUTUP — tiada mesej auto dihantar'; card.classList.toggle('is-on', on.checked); };
+  const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!a.auto_enabled; on.setAttribute('role', 'switch'); on.setAttribute('aria-label', 'Auto susulan WAHA');
+  const lo = mk('label', 'auto-toggle'); lo.append(on, mk('i'));
+  const state = mk('p', 'auto-state');
+  const paintOn = () => { state.textContent = on.checked ? '● AKTIF — hantar ikut jadual di bawah' : '○ TUTUP — tiada mesej auto dihantar'; card.classList.toggle('is-on', on.checked); };
   on.onchange = paintOn; paintOn();
-  card.append(lo);
+  const head = mk('div', 'auto-head'), ht = mk('div');
+  ht.append(mk('h3', null, '🤖 Auto susulan WAHA'), state);
+  head.append(ht, lo);
+  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
+  const sec = (n, t) => { const s = mk('div', 'auto-sec'); const h = mk('div', 'auto-sec-h'); h.append(mk('span', null, String(n)), mk('b', null, t)); s.append(h); card.append(s); return s; };
 
   // Mod: siapa yang dihantar mesej
   const MODES = [['new', 'Lead Baharu sahaja', 'Mesej pertama kepada lead yang belum pernah dihubungi'], ['followup', 'Susulan sahaja', 'Mesej susulan kepada lead yang pernah dihubungi tapi belum balas'], ['both', 'Kedua-dua', 'Lead Baharu dahulu, kemudian susulan']];
   let mode = a.auto_mode || 'both';
-  card.append(mk('small', 'auto-lbl', 'Hantar kepada'));
+  const s1 = sec(1, 'Hantar kepada');
   const modes = mk('div', 'auto-modes'), modeNote = mk('p', 'wa-note');
   const paintMode = () => { for (const b of modes.children) { const on = b.dataset.m === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } modeNote.textContent = MODES.find((m) => m[0] === mode)[2] + '. Lead yang pernah ada chat WhatsApp dilangkau.'; mx.disabled = mode === 'new'; };
   for (const [m, t] of MODES) { const b = mk('button', 'day', t); b.type = 'button'; b.dataset.m = m; b.onclick = () => { mode = m; paintMode(); }; modes.append(b); }
-  card.append(modes, modeNote);
+  s1.append(modes, modeNote);
 
-  card.append(mk('small', 'auto-lbl', 'Hari hantar'));
+  const s2 = sec(2, 'Jadual hantar');
+  s2.append(mk('small', 'auto-lbl', 'Hari'));
   const days = mk('div', 'auto-days'); const picked = new Set((a.auto_days || []).map(Number));
   for (const [d, t] of HARI) {
     const b = mk('button', 'day' + (picked.has(d) ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(picked.has(d)));
     b.onclick = () => { picked.has(d) ? picked.delete(d) : picked.add(d); b.classList.toggle('on', picked.has(d)); b.setAttribute('aria-pressed', String(picked.has(d))); };
     days.append(b);
   }
-  card.append(days);
+  s2.append(days);
 
   const times = []; for (let h = 0; h <= 23; h++) for (const m of ['00', '30']) times.push(String(h).padStart(2, '0') + ':' + m);
   const sel = (list, val, dflt) => { const s = mk('select'); for (const t of list) { const o = mk('option', null, t); o.value = t; s.append(o); } s.value = list.includes(val) ? val : dflt; return s; };
@@ -350,17 +384,17 @@ function autoCard() {
   const grid = mk('div', 'wa-grid');
   const l1 = mk('label', null, 'Mula jam'); l1.append(st);
   const l2 = mk('label', null, 'Tamat jam'); l2.append(en);
-  grid.append(l1, l2); card.append(grid, full, warn); paintFull();
+  grid.append(l1, l2); s2.append(grid, full, warn); paintFull();
 
   const grid2 = mk('div', 'wa-grid');
   const mx = mk('select'); for (const n of [1, 2, 3]) { const o = mk('option', null, n + ' kali'); o.value = n; mx.append(o); } mx.value = String(a.auto_max_followups || 2);
   const l3 = mk('label', null, 'Susulan auto setiap lead'); l3.append(mx);
   const lk = document.createElement('input'); lk.type = 'checkbox'; lk.checked = a.auto_link_enabled !== false;
   const l4 = mk('label', 'wa-check'); l4.append(lk, document.createTextNode(' Hantar pautan selepas pelanggan balas'));
-  grid2.append(l3, l4); card.append(grid2); paintMode();
+  grid2.append(l3, l4); sec(3, 'Susulan & pautan').append(grid2); paintMode();
 
   const save = mk('button', 'btn primary', 'Simpan tetapan auto'); save.type = 'submit';
-  const fst = mk('p', 'wa-note'); fst.setAttribute('role', 'status');
+  const fst = mk('p', 'wa-note auto-sum'); fst.setAttribute('role', 'status');
   const summary = () => {
     if (!auto) return 'Tetapan belum dimuatkan.';
     const hari = HARI.filter(([d]) => (auto.auto_days || []).map(Number).includes(d)).map(([, t]) => t).join(', ') || '—';
@@ -369,7 +403,8 @@ function autoCard() {
     return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
   };
   fst.textContent = summary();
-  card.append(save, fst);
+  const foot = mk('div', 'auto-foot'); foot.append(save, fst);
+  card.append(foot);
   card.onsubmit = async (e) => {
     e.preventDefault();
     if (on.checked && !picked.size) { fst.textContent = 'Pilih sekurang-kurangnya satu hari.'; return; }
@@ -379,6 +414,7 @@ function autoCard() {
     save.disabled = false;
     if (error) { fst.textContent = 'Gagal: ' + error.message; return; }
     auto = data; fst.textContent = 'Disimpan. ' + summary();
+    document.querySelector('.wa-area-hero')?.replaceWith(heroStats());
     $('wa-panel-status').textContent = 'Tetapan auto susulan disimpan.';
   };
   return card;
