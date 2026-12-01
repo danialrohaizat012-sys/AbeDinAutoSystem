@@ -72,6 +72,13 @@ function setStatusLine(t) { const s = $('wa-queue-status'); if (s) s.textContent
 function renderTools() {
   const host = $('wa-tools'); if (!host) return;
   host.replaceChildren();
+  if (me?.role !== 'owner') return;
+  const shortcut = mk('button', 'btn auto-shortcut', 'Auto follow-up: ' + (auto ? (auto.auto_enabled ? 'ON' : 'OFF') : 'Belum disemak') + ' · Tetapan');
+  shortcut.type = 'button'; shortcut.id = 'wa-auto-shortcut';
+  shortcut.setAttribute('aria-label', 'Buka tetapan Auto follow-up WAHA');
+  shortcut.dataset.state = auto ? (auto.auto_enabled ? 'on' : 'off') : 'unknown';
+  shortcut.onclick = () => hooks.openAuto?.();
+  host.append(shortcut);
   if (!wahaReady()) return;
   const st = mk('p', 'wa-note'); st.id = 'wa-queue-status'; st.setAttribute('role', 'status');
   st.textContent = `WAHA hari ini: ${waha.sent_today || 0}/${waha.daily_limit} · Pilih penghantar pada setiap mesej.`;
@@ -336,15 +343,18 @@ function heroStats() {
 const HARI = [[6, 'Sab'], [0, 'Ahd'], [1, 'Isn'], [2, 'Sel'], [3, 'Rab'], [4, 'Kha'], [5, 'Jum']];
 function autoCard() {
   const card = mk('form', 'wa-card auto-card wa-area-auto');
+  card.id = 'wa-auto-settings'; card.tabIndex = -1;
   const a = auto || { auto_enabled: false, auto_days: [0, 1, 2, 3, 4, 6], auto_start: '09:00', auto_end: '18:00', auto_max_followups: 2, auto_link_enabled: true };
   const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!a.auto_enabled; on.setAttribute('role', 'switch'); on.setAttribute('aria-label', 'Auto susulan WAHA');
   const lo = mk('label', 'auto-toggle'); lo.append(on, mk('i'));
+  const switchText = mk('span', 'auto-switch-text');
+  const switchWrap = mk('div', 'auto-switch-wrap'); switchWrap.append(lo, switchText);
   const state = mk('p', 'auto-state');
-  const paintOn = () => { state.textContent = on.checked ? '● AKTIF — hantar ikut jadual di bawah' : '○ TUTUP — tiada mesej auto dihantar'; card.classList.toggle('is-on', on.checked); };
+  const paintOn = () => { state.textContent = on.checked ? '● AKTIF — hantar ikut jadual di bawah' : '○ TUTUP — tiada mesej auto dihantar'; switchText.textContent = on.checked ? 'ON' : 'OFF'; card.classList.toggle('is-on', on.checked); };
   on.onchange = paintOn; paintOn();
   const head = mk('div', 'auto-head'), ht = mk('div');
   ht.append(mk('h3', null, '🤖 Auto susulan WAHA'), state);
-  head.append(ht, lo);
+  head.append(ht, switchWrap);
   card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
   const sec = (n, t) => { const s = mk('div', 'auto-sec'); const h = mk('div', 'auto-sec-h'); h.append(mk('span', null, String(n)), mk('b', null, t)); s.append(h); card.append(s); return s; };
 
@@ -414,6 +424,7 @@ function autoCard() {
     save.disabled = false;
     if (error) { fst.textContent = 'Gagal: ' + error.message; return; }
     auto = data; fst.textContent = 'Disimpan. ' + summary();
+    renderTools();
     document.querySelector('.wa-area-hero')?.replaceWith(heroStats());
     $('wa-panel-status').textContent = 'Tetapan auto susulan disimpan.';
   };

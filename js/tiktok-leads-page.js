@@ -1,6 +1,6 @@
 // TikTok Lead – halaman utama (V2: susun atur iPad/PC, menu ikut status, susunan)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import * as WA from './tiktok-wa.js?v=11';
+import * as WA from './tiktok-wa.js?v=12';
 import * as Senders from './tiktok-senders.js?v=2';
 
 const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
@@ -300,7 +300,7 @@ async function start() {
     if (me.role === 'owner') {
       for (const id of ['open-wa', 'open-staff', 'm-open-wa', 'm-open-staff', 'm-import', 'side-import', 'tools-wrap', 'side-cloud', 'm-cloud']) $(id).hidden = false;
     }
-    await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), senderName });
+    await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), openAuto: () => { showView('wa'); const card = $('wa-auto-settings'); card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: 'start' }); }, senderName });
     setTitle(); setOn('tabs', 'data-tab', tab);
     await Promise.all([loadCounts(), load(), Senders.init(client)]);
   } catch (e) { $('status').textContent = e.message; }

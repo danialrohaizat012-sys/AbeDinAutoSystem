@@ -313,6 +313,12 @@ main{max-width:1480px;padding:0 18px 40px}
  .lead>details:not(.edit)>summary{justify-content:flex-end}
 }
 .lead>.owner.mine{color:var(--y);font-weight:600}
+#wa-tools .auto-shortcut{flex:0 1 auto;min-height:42px;white-space:normal;font-weight:800;border:1px solid var(--line);color:var(--text);background:var(--card2)}
+#wa-tools .auto-shortcut[data-state="off"]{color:var(--red);border-color:var(--red)}
+#wa-tools .auto-shortcut[data-state="on"]{color:#1fb85a;border-color:#1fb85a}
+.auto-switch-wrap{display:grid;justify-items:center;gap:4px;flex:none}.auto-switch-text{font-size:12px;font-weight:800;color:var(--mut)}
+#wa-auto-settings{scroll-margin-top:90px}
+@media(max-width:640px){#wa-tools{flex-wrap:wrap}#wa-tools .auto-shortcut{flex:1 0 100%;width:100%}#wa-tools .wa-note{white-space:normal}}
 </style><script>try{if(localStorage.getItem("ada_theme")==="light")document.documentElement.classList.add("ada-light")}catch(_){}</script>
 <main>
 <header class="top"><a class="icon-btn" href="/app.html?admin=1" aria-label="Kembali ke dashboard"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><img src="abe-din-logo.png" alt="Abe Din Auto"><div class="ttl"><small>ABE DIN AUTO</small><h1>TikTok Lead</h1></div><a id="m-import" class="icon-btn mobile-only" href="tiktok-import-preview.html" aria-label="Import pelanggan" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></a><a id="m-cloud" class="icon-btn mobile-only" href="tiktok-cloud.html" aria-label="Cloud API rasmi" hidden><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg></a><button type="button" id="m-open-wa" class="icon-btn mobile-only" hidden aria-label="Mesej WhatsApp &amp; WAHA"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg></button><button type="button" id="m-open-staff" class="icon-btn mobile-only" hidden aria-label="Prestasi Sale Advisor"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></button><button id="refresh" class="icon-btn" aria-label="Muat semula"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></header>
@@ -359,5 +365,5 @@ main{max-width:1480px;padding:0 18px 40px}
 </section>
 </div>
 </main>
-<script type="module" src="js/tiktok-leads-page.js?v=18"></script>
+<script type="module" src="js/tiktok-leads-page.js?v=19"></script>
 </html>
