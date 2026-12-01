@@ -298,7 +298,7 @@ async function start() {
     const { data: team } = await client.rpc('tiktok_staff_names');
     if (Array.isArray(team) && team.length) staff = team;
     if (me.role === 'owner') {
-      for (const id of ['open-wa', 'open-staff', 'm-open-wa', 'm-open-staff', 'm-import', 'side-import', 'tools-wrap']) $(id).hidden = false;
+      for (const id of ['open-wa', 'open-staff', 'm-open-wa', 'm-open-staff', 'm-import', 'side-import', 'tools-wrap', 'side-cloud', 'm-cloud']) $(id).hidden = false;
     }
     await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), senderName });
     setTitle(); setOn('tabs', 'data-tab', tab);
