@@ -243,7 +243,7 @@ let expandedId = null;
 let clipboardSnapshot = null;
 let viewFilter = 'all';
 let busy = false;
-const fieldNames={nama:'Nama',ic:'No. IC',tel:'Telefon',alamatTetap:'Alamat tetap',alamatSekarang:'Alamat sekarang',tempoh:'Tempoh menetap',tanggungan:'Tanggungan',kahwin:'Perkahwinan',bangsa:'Bangsa',agama:'Agama',rumah:'Rumah',pendidikan:'Pendidikan',email:'Emel',jenisKerja:'Jenis pekerjaan',majikan:'Majikan / syarikat',alamatMajikan:'Alamat majikan',jawatan:'Jawatan',mulaKerja:'Mula kerja',gred:'Gred',telPejabat:'Telefon pejabat',warisNama:'Nama waris',warisTel:'Telefon waris',warisHubungan:'Hubungan waris',warisAlamat:'Alamat waris',kereta:'Kereta diminati'};
+const fieldNames={nama:'Nama',ic:'No. IC',tel:'Telefon',alamatTetap:'Alamat tetap',alamatSekarang:'Alamat sekarang',tempoh:'Tempoh menetap',tanggungan:'Tanggungan',kahwin:'Perkahwinan',bangsa:'Bangsa',agama:'Agama',rumah:'Rumah',pendidikan:'Pendidikan',email:'Emel',jenisKerja:'Jenis pekerjaan',pencenKasar:'Pencen kasar (RM)',majikan:'Majikan / syarikat',alamatMajikan:'Alamat majikan',jawatan:'Jawatan',mulaKerja:'Mula kerja',gred:'Gred',telPejabat:'Telefon pejabat',warisNama:'Nama waris',warisTel:'Telefon waris',warisHubungan:'Hubungan waris',warisAlamat:'Alamat waris',kereta:'Kereta diminati'};
 const validRecordId = id => /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(id||''));
 const getRecord = id => applications.find(x=>x.id===id);
 const detailsOf = a => a.details && typeof a.details==='object' && !Array.isArray(a.details) ? a.details : {};
@@ -284,15 +284,15 @@ function editForm(a){
   detailKeys.map(key=>field('detail_'+key,fieldNames[key]||key,d[key])).join('')+
   '</div><div class="app-actions"><button class="btn" type="button" data-op="paste" data-id="'+esc(a.id)+'">Paste dari clipboard</button><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-op="cancel" data-id="'+esc(a.id)+'">Batal</button></div></form>';
 }
-const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['jenisKerja','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
+const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['jenisKerja','pencenKasar','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
 // V133: dokumen sokongan (bucket peribadi permohonan-docs). URL bertandatangan 5 minit, dicache.
-const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji',ssm:'SSM'};
+const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji',ssm:'SSM',kad_pencen:'Kad pencen',slip_pencen:'Slip/penyata pencen'};
 const docsOf=a=>Array.isArray(a.documents)?a.documents.filter(x=>x&&typeof x.path==='string'):[];
 const signedCache=new Map();
 function docsSection(a){
  const list=docsOf(a),edit=docEditId===a.id,owner=ctx.profile?.role==='owner';
  if(!list.length&&!edit)return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan</h5><p class="hint" style="margin:0">Tiada dokumen dilampirkan.</p><div class="app-actions"><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">＋ Tambah dokumen</button></div></div>';
- const categories=[['Kad pengenalan (IC)',['ic_depan','ic_belakang'],'identity'],['Lesen memandu',['lesen_depan','lesen_belakang'],'license'],['Penyata bank',['bank'],'bank'],['Slip gaji',['slip'],'salary'],['Dokumen perniagaan (SSM)',['ssm'],'business']];
+ const categories=[['Kad pengenalan (IC)',['ic_depan','ic_belakang'],'identity'],['Lesen memandu',['lesen_depan','lesen_belakang'],'license'],['Penyata bank',['bank'],'bank'],['Slip gaji',['slip'],'salary'],['Dokumen perniagaan (SSM)',['ssm'],'business'],['Dokumen pencen',['kad_pencen','slip_pencen'],'salary']];
  const order=Object.keys(DOC_T);
  const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name),undefined,{numeric:true}));
  const known=new Set(categories.flatMap(c=>c[1]));
@@ -300,7 +300,7 @@ function docsSection(a){
  sections.push({title:'Dokumen lain',color:'other',items:items.filter(x=>!known.has(x.slot))});
  const card=x=>{
   const n=/-(\d{1,2})\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
-  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm')&&n?' '+n[1]:'');
+  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm'||x.slot==='kad_pencen'||x.slot==='slip_pencen')&&n?' '+n[1]:'');
   return '<div class="pm-docwrap"><a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>'+(edit&&owner?'<button type="button" class="pm-docx" data-op="deldoc" data-id="'+esc(a.id)+'" data-path="'+esc(x.path)+'" aria-label="Padam '+esc(label)+'">✕</button>':'')+'</div>';
  };
  const grouped=sections.filter(g=>g.items.length).map(g=>'<section class="pm-docgroup pm-docgroup-'+g.color+'"><div class="pm-docgroup-head"><h6>'+esc(g.title)+'</h6><span>'+g.items.length+' fail</span></div><div class="pm-doclist">'+g.items.map(card).join('')+'</div></section>').join('');
@@ -374,7 +374,7 @@ function applicantShareSections(a){
  const labels={nama:'Nama penuh',ic:'No. kad pengenalan',tel:'No. telefon',email:'Emel',kahwin:'Status perkahwinan',mulaKerja:'Tarikh mula kerja',warisTel:'No. telefon waris'};
  const label=k=>labels[k]||fieldNames[k]||k;
  const sections=[{title:'Ringkasan permohonan',rows:[['Rujukan',fmt(a.id)],['Tarikh permohonan',new Date(a.created_at).toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur'})],['Dokumen sokongan',docsOf(a).length+' fail']]}];
- const layout=[['Maklumat peribadi',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Maklumat alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Maklumat pekerjaan / perniagaan',['jenisKerja','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Maklumat waris / rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Maklumat kenderaan',['kereta']]];
+ const layout=[['Maklumat peribadi',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Maklumat alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Maklumat pekerjaan / perniagaan',['jenisKerja','pencenKasar','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Maklumat waris / rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Maklumat kenderaan',['kereta']]];
  const known=new Set(layout.flatMap(g=>g[1]));
  for(const [title,keys] of layout)sections.push({title,rows:keys.map(k=>[label(k),value(k)])});
  const extra=Object.keys(d).filter(k=>!known.has(k));

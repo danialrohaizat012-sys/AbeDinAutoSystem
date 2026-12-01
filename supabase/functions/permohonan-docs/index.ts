@@ -15,11 +15,11 @@ const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 
 const BUCKET = "permohonan-docs";
-const SLOTS: Record<string, number> = { ic_depan: 1, ic_belakang: 1, lesen_depan: 1, lesen_belakang: 1, bank: 12, slip: 6, ssm: 3 };
+const SLOTS: Record<string, number> = { ic_depan: 1, ic_belakang: 1, lesen_depan: 1, lesen_belakang: 1, bank: 12, slip: 6, ssm: 3, kad_pencen: 2, slip_pencen: 6 };
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 const MIME: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" };
 const MAX_FILE = 8 * 1024 * 1024, MAX_TOTAL = 60 * 1024 * 1024, WINDOW_MS = 2 * 3600 * 1000;
-const NAME_RE = /^(ic_depan|ic_belakang|lesen_depan|lesen_belakang|bank|slip|ssm)-(\d{1,2})\.(jpg|png|webp|pdf)$/;
+const NAME_RE = /^(ic_depan|ic_belakang|lesen_depan|lesen_belakang|bank|slip|ssm|kad_pencen|slip_pencen)-(\d{1,2})\.(jpg|png|webp|pdf)$/;
 const isUuid = (v: unknown) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ""));
 
 async function ipHash(req: Request) {

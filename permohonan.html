@@ -137,6 +137,9 @@ textarea{min-height:94px}
 .jk button b{display:block;font-size:15px}.jk button small{color:var(--muted);font-size:12.5px}
 .jk button.on{border-color:var(--brand);background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 15%,transparent)}
 .field.bad .jk button{border-color:var(--err)}
+.jk button:nth-child(3){grid-column:1/-1}
+@media (min-width:560px){.jk{grid-template-columns:repeat(3,1fr)}.jk button:nth-child(3){grid-column:auto}}
+#pencenHint.low{color:var(--err)}
 .vh{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;pointer-events:none}
 .jk-doc{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:14px}
 .wajib{color:var(--err);font-weight:800}
@@ -232,12 +235,14 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
     <section class="card" data-step="2">
       <h2><span class="n">3</span>Maklumat Pekerjaan Pemohon</h2>
       <div class="grid">
-        <div class="field full" style="position:relative"><label>Anda bekerja atau berniaga sendiri? <span class="req">*</span></label>
+        <div class="field full" style="position:relative"><label>Anda bekerja, berniaga sendiri atau pencen? <span class="req">*</span></label>
           <div class="jk" data-jk>
             <button type="button" data-v="Bekerja"><b>💼 Bekerja</b><small>Makan gaji (kerajaan / swasta)</small></button>
             <button type="button" data-v="Berniaga sendiri"><b>🏪 Berniaga sendiri</b><small>Ada syarikat / perniagaan (SSM)</small></button>
+            <button type="button" data-v="Pencen"><b>🧓 Pencen</b><small>Pesara kerajaan / badan berkanun</small></button>
           </div>
           <input name="jenisKerja" required class="vh" tabindex="-1" aria-hidden="true"><div class="msg">Sila pilih salah satu.</div></div>
+        <div class="field full" id="fdPencen" hidden><label>Pencen Kasar Sebulan (RM) <span class="req">*</span></label><input name="pencenKasar" type="text" inputmode="decimal" data-type="rm" placeholder="cth: 1850"><div class="msg">Sila isi jumlah pencen kasar sebulan.</div><div class="hint" id="pencenHint">Syarat: pencen kasar minimum <b>RM1,500</b> sebulan.</div></div>
         <div class="field full"><label id="lbMajikan">Nama Majikan <span class="req">*</span></label><input name="majikan" required autocomplete="organization"><div class="msg">Sila isi nama majikan.</div></div>
         <div class="field full"><label id="lbAlamatMajikan">Alamat Majikan <span class="req">*</span></label><textarea name="alamatMajikan" required></textarea><div class="msg">Sila isi alamat majikan.</div></div>
         <div class="field"><label id="lbJawatan">Jawatan <span class="req">*</span></label><input name="jawatan" required autocomplete="organization-title"><div class="msg">Sila isi jawatan.</div></div>
@@ -334,7 +339,8 @@ const f = document.getElementById('f');
 const $ = s => document.querySelector(s);
 const KEY = 'borang-pembeli-draf';
 const fields = [...f.querySelectorAll('input[name],select[name],textarea[name]')];
-const requiredFields = fields.filter(el => el.required);
+let requiredFields = fields.filter(el => el.required);
+const refreshRequired = () => { requiredFields = fields.filter(el => el.required); };
 
 // "Lain-lain" -> tukar kepada input teks
 f.querySelectorAll('select[data-other]').forEach(sel => {
@@ -370,6 +376,7 @@ $('#chips').addEventListener('click', e => {
   k.dispatchEvent(new Event('input', { bubbles: true }));
 });
 
+const rmNum = v => { const n = parseFloat(String(v || '').replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; };
 function valueOf(el) {
   if (el.tagName === 'SELECT' && el.value === 'Lain-lain' && el._other.value.trim()) return 'Lain-lain: ' + el._other.value.trim();
   return el.value.trim();
@@ -380,6 +387,7 @@ function valid(el) {
   if (!v) return false;
   if (el.dataset.type === 'ic') return v.replace(/\D/g, '').length === 12;
   if (el.dataset.type === 'tel') return v.replace(/\D/g, '').length >= 9;
+  if (el.dataset.type === 'rm') return rmNum(v) > 0;
   if (el.type === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
   return true;
 }
@@ -433,11 +441,11 @@ function build() {
 
 *MAKLUMAT PEKERJAAN PEMOHON*
 Jenis Pekerjaan : ${g('jenisKerja')}
-1. ${isNiaga() ? 'Nama Syarikat / Perniagaan' : 'Nama Majikan'} : ${g('majikan')}
-2. ${isNiaga() ? 'Alamat Perniagaan' : 'Alamat Majikan'} : ${g('alamatMajikan')}
-3. Jawatan : ${g('jawatan')}
-4. ${isNiaga() ? 'Tarikh Mula Berniaga' : 'Tarikh Mula Berkhidmat'} : ${fmtDate(f.mulaKerja.value) || '-'}
-${isNiaga() ? '' : `5. Gred / Pangkat : ${g('gred')}\n`}${isNiaga() ? '5. No. Tel Perniagaan' : '6. No. Tel Pejabat/Majikan/HR'} : ${g('telPejabat')}
+${isPencen() ? `Pencen Kasar Sebulan : RM${g('pencenKasar')}\n` : ''}1. ${jkL(0)} : ${g('majikan')}
+2. ${jkL(1)} : ${g('alamatMajikan')}
+3. ${jkL(2)} : ${g('jawatan')}
+4. ${jkL(3)} : ${fmtDate(f.mulaKerja.value) || '-'}
+${isNiaga() ? '' : `5. Gred / Pangkat : ${g('gred')}\n`}${isNiaga() ? '5' : '6'}. ${jkL(4)} : ${g('telPejabat')}
 
 *MAKLUMAT PERUJUK/WARIS*
 1. Nama : ${g('warisNama')}
@@ -525,13 +533,19 @@ const MAX_PDF = 7 * 1024 * 1024, MAX_SCAN_PDF = 4 * 1024 * 1024;
 const SLOT = {
   ic_depan: { t: 'IC (depan)', max: 1 }, ic_belakang: { t: 'IC (belakang)', max: 1 },
   lesen_depan: { t: 'Lesen (depan)', max: 1 }, lesen_belakang: { t: 'Lesen (belakang)', max: 1 },
-  bank: { t: 'Penyata bank', max: 12 }, slip: { t: 'Slip gaji', max: 6 }, ssm: { t: 'Salinan SSM', max: 3 }
+  bank: { t: 'Penyata bank', max: 12 }, slip: { t: 'Slip gaji', max: 6 }, ssm: { t: 'Salinan SSM', max: 3 },
+  kad_pencen: { t: 'Kad pencen', max: 2 }, slip_pencen: { t: 'Slip / penyata pencen', max: 6 }
 };
 const isNiaga = () => f.jenisKerja.value === 'Berniaga sendiri';
+const isPencen = () => f.jenisKerja.value === 'Pencen';
 const GROUPS_ALL = () => [
-  ['Kad Pengenalan (IC)', 'Depan dan belakang.', ['ic_depan', 'ic_belakang']],
+  ['Kad Pengenalan (IC)', isPencen() ? '<span class="wajib">WAJIB.</span> Depan dan belakang, <b>berwarna</b> dan jelas (tiada palang).' : 'Depan dan belakang.', ['ic_depan', 'ic_belakang']],
   ['Lesen memandu', 'Depan dan belakang. Tiada lesen pun tak apa, boleh langkau.', ['lesen_depan', 'lesen_belakang']],
-  ...(isNiaga() ? [
+  ...(isPencen() ? [
+    ['Kad pencen', '<span class="wajib">WAJIB.</span> Depan dan belakang.', ['kad_pencen']],
+    ['Slip / penyata pencen 3 bulan', '<span class="wajib">WAJIB.</span> 3 bulan terkini.', ['slip_pencen']],
+    ['Penyata bank 3 bulan', '<span class="wajib">WAJIB.</span> 3 bulan terkini, <b>nampak duit pencen masuk</b>. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']]
+  ] : isNiaga() ? [
     ['Penyata bank 6 bulan', '<span class="wajib">WAJIB (penting).</span> 6 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
     ['Salinan SSM', 'Perniagaan berdaftar <b>minimum 2 tahun</b> (cth: Borang 9 / sijil SSM).', ['ssm']]
   ] : [
@@ -679,7 +693,7 @@ async function scanFiles(files) {
         else if (x.jenis === 'slip_gaji') { if (!f.jenisKerja.value) setJenis('Bekerja'); }
         if (x.jenis === 'slip_gaji') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
         if ((x.keyakinan || 0) < 0.5) low = true;
-        const slot = x.jenis === 'lesen' ? (docs.lesen_depan.length ? 'lesen_belakang' : 'lesen_depan') : AI_SLOT[x.jenis];
+        const slot = x.jenis === 'lesen' ? (docs.lesen_depan.length ? 'lesen_belakang' : 'lesen_depan') : (x.jenis === 'slip_gaji' && isPencen()) ? 'slip_pencen' : AI_SLOT[x.jenis];
         if (slot) { added = addDoc(slot, d); read.push(JENIS_T[x.jenis]); }
         else notes.push(`${files.length > 1 ? nm + ': ' : ''}Dokumen tidak dikenali sebagai IC, lesen, slip gaji, SSM atau penyata bank`);
       } catch (err) {
@@ -704,8 +718,9 @@ function docBlock() {
   return '\n\n*DOKUMEN SOKONGAN*\n' + [
     `IC : depan ${ok('ic_depan')}, belakang ${ok('ic_belakang')}`,
     n('lesen_depan') || n('lesen_belakang') ? `Lesen : depan ${ok('lesen_depan')}, belakang ${ok('lesen_belakang')}` : 'Lesen : tiada',
+    ...(isPencen() ? [`Kad pencen : ${n('kad_pencen')} fail`, `Slip/penyata pencen : ${n('slip_pencen')} fail`] : []),
     `Penyata bank${isNiaga() ? ' (6 bulan)' : ''} : ${n('bank')} fail`,
-    isNiaga() ? `SSM : ${n('ssm')} fail` : `Slip gaji : ${n('slip')} fail`
+    ...(isPencen() ? [] : [isNiaga() ? `SSM : ${n('ssm')} fail` : `Slip gaji : ${n('slip')} fail`])
   ].join('\n') + '\n(Dokumen disimpan dalam sistem Abe Din Auto, menu Permohonan)';
 }
 function showSavedUi(withDocs) {
@@ -737,7 +752,7 @@ function noticeText(withDocs) {
     '',
     `No. rujukan : *${savedApplicationId.slice(0, 8).toUpperCase()}*`,
     `No. telefon : ${v('tel')}`,
-    `Pekerjaan : ${v('jenisKerja')}`,
+    `Pekerjaan : ${v('jenisKerja')}${isPencen() ? ' (pencen kasar RM' + v('pencenKasar') + ')' : ''}`,
     `Kereta diminati : ${v('kereta')}`,
     `Dokumen : ${nDocs ? nDocs + ' fail telah dimuat naik' : 'belum dimuat naik'}`,
     '',
@@ -775,16 +790,31 @@ async function afterSaved() { if (hasDocs()) await uploadDocs(); else showSavedU
 // V135: jenis pekerjaan (Bekerja / Berniaga sendiri)
 const JK_LABEL = {
   'Bekerja': ['Nama Majikan', 'Alamat Majikan', 'Jawatan', 'Tarikh Mula Berkhidmat', 'No. Tel Pejabat / Majikan / HR'],
-  'Berniaga sendiri': ['Nama Syarikat / Perniagaan', 'Alamat Perniagaan', 'Jawatan (cth: Pemilik / Pengarah)', 'Tarikh Mula Berniaga', 'No. Tel Perniagaan']
+  'Berniaga sendiri': ['Nama Syarikat / Perniagaan', 'Alamat Perniagaan', 'Jawatan (cth: Pemilik / Pengarah)', 'Tarikh Mula Berniaga', 'No. Tel Perniagaan'],
+  'Pencen': ['Jabatan / Majikan Terakhir', 'Alamat Jabatan / Majikan Terakhir', 'Jawatan Terakhir', 'Tarikh Bersara', 'No. Tel Jabatan / Pejabat Pencen']
 };
+const jkL = i => (JK_LABEL[f.jenisKerja.value] || JK_LABEL['Bekerja'])[i];
 function applyJenis() {
   const v = f.jenisKerja.value, L = JK_LABEL[v] || JK_LABEL['Bekerja'];
   document.querySelectorAll('[data-jk] button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   ['#lbMajikan', '#lbAlamatMajikan', '#lbJawatan', '#lbMula', '#lbTelPejabat'].forEach((id, i) => { $(id).firstChild.textContent = L[i] + ' '; });
   $('#fdGred').hidden = v === 'Berniaga sendiri';
+  // V142: Pencen — ruangan pencen kasar wajib; no. tel jabatan pilihan
+  const pen = v === 'Pencen';
+  $('#fdPencen').hidden = !pen; f.pencenKasar.required = pen; f.telPejabat.required = !pen;
+  $('#lbTelPejabat').querySelector('.req').hidden = pen;
+  if (!pen) $('#fdPencen').classList.remove('bad');
+  if (valid(f.telPejabat)) f.telPejabat.closest('.field')?.classList.remove('bad');
+  refreshRequired(); pencenCheck(); progress();
   $('#jkDocT').textContent = v || 'Pilih di bawah';
   renderDocs();
 }
+function pencenCheck() {
+  const n = rmNum(f.pencenKasar.value), low = isPencen() && n > 0 && n < 1500;
+  $('#pencenHint').classList.toggle('low', low);
+  $('#pencenHint').innerHTML = low ? '⚠️ Pencen kasar bawah <b>RM1,500</b> — mungkin tidak layak. Anda masih boleh hantar untuk semakan.' : 'Syarat: pencen kasar minimum <b>RM1,500</b> sebulan.';
+}
+f.pencenKasar.addEventListener('input', pencenCheck);
 function setJenis(v) {
   if (f.jenisKerja.value === v) return applyJenis();
   f.jenisKerja.value = v;
