@@ -557,7 +557,7 @@ const isPencen = () => f.jenisKerja.value === 'Pencen';
 // [tajuk, keterangan, slot, wajib?] — V143: semua dokumen utama WAJIB; KWSP & bil utiliti pilihan
 const GROUPS_ALL = () => [
   ['Kad Pengenalan (IC)', isPencen() ? 'Depan dan belakang, <b>berwarna</b> dan jelas (tiada palang).' : 'Depan dan belakang.', ['ic_depan', 'ic_belakang'], true],
-  ['Lesen memandu', 'Depan dan belakang.', ['lesen_depan', 'lesen_belakang'], true],
+  ['Lesen memandu', 'Depan dan belakang. Tiada lesen pun tak apa, boleh langkau.', ['lesen_depan', 'lesen_belakang'], false],
   ...(isPencen() ? [
     ['Kad pencen', 'Depan dan belakang.', ['kad_pencen'], true],
     ['Slip / penyata pencen 3 bulan', '3 bulan terkini.', ['slip_pencen'], true],
