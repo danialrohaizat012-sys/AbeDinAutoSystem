@@ -286,13 +286,13 @@ function editForm(a){
 }
 const groups=[['Pemohon',['nama','ic','tel','email','kahwin','tanggungan','bangsa','agama','pendidikan']],['Alamat',['alamatTetap','alamatSekarang','tempoh','rumah']],['Pekerjaan',['jenisKerja','pencenKasar','majikan','jawatan','gred','mulaKerja','telPejabat','alamatMajikan']],['Waris / Rujukan',['warisNama','warisHubungan','warisTel','warisAlamat']],['Kereta',['kereta']]];
 // V133: dokumen sokongan (bucket peribadi permohonan-docs). URL bertandatangan 5 minit, dicache.
-const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji',ssm:'SSM',kad_pencen:'Kad pencen',slip_pencen:'Slip/penyata pencen'};
+const DOC_T={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen (depan)',lesen_belakang:'Lesen (belakang)',bank:'Penyata bank',slip:'Slip gaji',ssm:'SSM',kad_pencen:'Kad pencen',slip_pencen:'Slip/penyata pencen',kwsp:'Penyata KWSP/EPF',bil_utiliti:'Bil utiliti'};
 const docsOf=a=>Array.isArray(a.documents)?a.documents.filter(x=>x&&typeof x.path==='string'):[];
 const signedCache=new Map();
 function docsSection(a){
  const list=docsOf(a),edit=docEditId===a.id,owner=ctx.profile?.role==='owner';
  if(!list.length&&!edit)return '<div class="pm-dsec pm-docs"><h5>Dokumen sokongan</h5><p class="hint" style="margin:0">Tiada dokumen dilampirkan.</p><div class="app-actions"><button type="button" class="btn" data-op="editdocs" data-id="'+esc(a.id)+'">＋ Tambah dokumen</button></div></div>';
- const categories=[['Kad pengenalan (IC)',['ic_depan','ic_belakang'],'identity'],['Lesen memandu',['lesen_depan','lesen_belakang'],'license'],['Penyata bank',['bank'],'bank'],['Slip gaji',['slip'],'salary'],['Dokumen perniagaan (SSM)',['ssm'],'business'],['Dokumen pencen',['kad_pencen','slip_pencen'],'salary']];
+ const categories=[['Kad pengenalan (IC)',['ic_depan','ic_belakang'],'identity'],['Lesen memandu',['lesen_depan','lesen_belakang'],'license'],['Penyata bank',['bank'],'bank'],['Slip gaji',['slip'],'salary'],['Dokumen perniagaan (SSM)',['ssm'],'business'],['Dokumen pencen',['kad_pencen','slip_pencen'],'salary'],['KWSP / EPF',['kwsp'],'salary'],['Bil utiliti',['bil_utiliti'],'identity']];
  const order=Object.keys(DOC_T);
  const items=list.slice().sort((x,y)=>order.indexOf(x.slot)-order.indexOf(y.slot)||String(x.name).localeCompare(String(y.name),undefined,{numeric:true}));
  const known=new Set(categories.flatMap(c=>c[1]));
@@ -300,7 +300,7 @@ function docsSection(a){
  sections.push({title:'Dokumen lain',color:'other',items:items.filter(x=>!known.has(x.slot))});
  const card=x=>{
   const n=/-(\d{1,2})\./.exec(String(x.name||'')),pdf=x.mime==='application/pdf';
-  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm'||x.slot==='kad_pencen'||x.slot==='slip_pencen')&&n?' '+n[1]:'');
+  const label=(DOC_T[x.slot]||x.slot)+((x.slot==='bank'||x.slot==='slip'||x.slot==='ssm'||x.slot==='kad_pencen'||x.slot==='slip_pencen'||x.slot==='kwsp'||x.slot==='bil_utiliti')&&n?' '+n[1]:'');
   return '<div class="pm-docwrap"><a class="pm-doc" data-doc-path="'+esc(x.path)+'" href="#" target="_blank" rel="noopener noreferrer"><span class="pm-doc-th">'+(pdf?'PDF':'<img alt="" hidden>')+'</span><span class="pm-doc-t">'+esc(label)+'<small>'+(pdf?'PDF · ':'')+esc(Math.max(1,Math.round((x.size||0)/1024)))+' KB</small></span></a>'+(edit&&owner?'<button type="button" class="pm-docx" data-op="deldoc" data-id="'+esc(a.id)+'" data-path="'+esc(x.path)+'" aria-label="Padam '+esc(label)+'">✕</button>':'')+'</div>';
  };
  const grouped=sections.filter(g=>g.items.length).map(g=>'<section class="pm-docgroup pm-docgroup-'+g.color+'"><div class="pm-docgroup-head"><h6>'+esc(g.title)+'</h6><span>'+g.items.length+' fail</span></div><div class="pm-doclist">'+g.items.map(card).join('')+'</div></section>').join('');

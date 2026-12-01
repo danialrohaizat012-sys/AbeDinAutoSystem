@@ -143,6 +143,11 @@ textarea{min-height:94px}
 .vh{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;border:0!important;opacity:0;pointer-events:none}
 .jk-doc{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:-4px 0 12px;font-size:14px}
 .wajib{color:var(--err);font-weight:800}
+.dgrp h3 .wajib{font-size:11px;letter-spacing:.04em;border:1px solid var(--err);border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:2px}
+.dgrp h3 .opt{font-weight:500;font-size:13px;color:var(--muted)}
+.dgrp.req{border-color:color-mix(in srgb,var(--err) 35%,var(--line))}
+.doc.miss{border:1.5px solid var(--err)!important;background:color-mix(in srgb,var(--err) 7%,transparent)}
+.doc.miss .doc-h span:first-child::after{content:' — belum dimuat naik';color:var(--err);font-weight:700;font-size:12px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
 .toolbar .btn{flex:1 1 140px;min-height:42px;padding:9px 12px;font-size:14px}
 #reset.tiny{flex:0 0 auto;border-color:transparent;background:transparent;color:var(--muted);font-weight:600}
@@ -271,8 +276,8 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
       <div class="field"><label>Model / jenis kereta yang diminati <span class="req">*</span></label><textarea name="kereta" required placeholder="cth: Myvi 1.5 AV, warna putih, terpakai bawah 5 tahun"></textarea><div class="msg">Sila nyatakan kereta yang diminati.</div><div class="hint">Tekan pilihan di atas atau taip sendiri — boleh nyatakan model, warna, baru/terpakai.</div></div>
     </section>
     <section class="card" id="docCard" data-step="5">
-      <h2><span class="n">6</span>Dokumen Sokongan <span class="opt">(pilihan)</span></h2>
-      <p class="hint" style="margin:-6px 0 14px">Nak mohon loan atau semak kelayakan? Hantar dokumen di sini. Gambar atau PDF, maksimum 7 MB setiap fail.</p>
+      <h2><span class="n">6</span>Dokumen Sokongan <span class="req">*</span></h2>
+      <p class="hint" style="margin:-6px 0 14px">Dokumen bertanda <span class="wajib">WAJIB</span> mesti dimuat naik sebelum hantar. Gambar atau PDF, maksimum 7 MB setiap fail.</p>
       <div class="jk-doc"><span>Senarai dokumen untuk: <b id="jkDocT">—</b></span></div>
       <div id="docSlots"></div>
     </section>
@@ -487,10 +492,20 @@ $('#saveApplication').addEventListener('click', async () => {
     btn.disabled = false; btn.textContent = 'Cuba Simpan Semula';
   }
 });
+function docsGate() {
+  docsChecked = true;
+  const miss = checkDocs(); if (!miss.length) return true;
+  showStep(STEPS.length - 1, false);
+  const el = document.querySelector(`#docSlots .doc[data-slot="${miss[0]}"]`);
+  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast('Sila muat naik dokumen WAJIB bertanda merah (' + miss.map(k => SLOT[k].t).join(', ') + ')');
+  return false;
+}
 function goReview() {
   let first = null;
   requiredFields.forEach(el => { const ok = valid(el); el.closest('.field')?.classList.toggle('bad', !ok); if (!ok && !first) first = el; });
   if (first) { jumpTo(first); return; }
+  if (!docsGate()) return;
   text = build();
   $('#out').textContent = text;
   const num = String(window.WHATSAPP_PENJUAL || '').replace(/\D/g, '');
@@ -517,7 +532,7 @@ $('#copy').addEventListener('click', async () => {
 let armed = 0;
 $('#reset').addEventListener('click', e => {
   if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = 'Tekan lagi'; setTimeout(() => e.target.textContent = 'Kosongkan', 3000); return; }
-  f.reset(); sama.checked = false; aS.readOnly = false; clearDocs(); creds = null; syncPinBox(); applyJenis(); $('#draftNote').textContent = ''; showStep(0);
+  f.reset(); sama.checked = false; aS.readOnly = false; docsChecked = false; clearDocs(); creds = null; syncPinBox(); applyJenis(); $('#draftNote').textContent = ''; showStep(0);
   f.querySelectorAll('select[data-other]').forEach(s => { s._other.value = ''; s._sync(); });
   document.querySelectorAll('.chip.on').forEach(c => c.classList.remove('on'));
   document.querySelectorAll('.field.bad').forEach(x => x.classList.remove('bad'));
@@ -534,25 +549,36 @@ const SLOT = {
   ic_depan: { t: 'IC (depan)', max: 1 }, ic_belakang: { t: 'IC (belakang)', max: 1 },
   lesen_depan: { t: 'Lesen (depan)', max: 1 }, lesen_belakang: { t: 'Lesen (belakang)', max: 1 },
   bank: { t: 'Penyata bank', max: 12 }, slip: { t: 'Slip gaji', max: 6 }, ssm: { t: 'Salinan SSM', max: 3 },
-  kad_pencen: { t: 'Kad pencen', max: 2 }, slip_pencen: { t: 'Slip / penyata pencen', max: 6 }
+  kad_pencen: { t: 'Kad pencen', max: 2 }, slip_pencen: { t: 'Slip / penyata pencen', max: 6 },
+  kwsp: { t: 'Penyata KWSP / EPF', max: 3 }, bil_utiliti: { t: 'Bil utiliti', max: 3 }
 };
 const isNiaga = () => f.jenisKerja.value === 'Berniaga sendiri';
 const isPencen = () => f.jenisKerja.value === 'Pencen';
+// [tajuk, keterangan, slot, wajib?] — V143: semua dokumen utama WAJIB; KWSP & bil utiliti pilihan
 const GROUPS_ALL = () => [
-  ['Kad Pengenalan (IC)', isPencen() ? '<span class="wajib">WAJIB.</span> Depan dan belakang, <b>berwarna</b> dan jelas (tiada palang).' : 'Depan dan belakang.', ['ic_depan', 'ic_belakang']],
-  ['Lesen memandu', 'Depan dan belakang. Tiada lesen pun tak apa, boleh langkau.', ['lesen_depan', 'lesen_belakang']],
+  ['Kad Pengenalan (IC)', isPencen() ? 'Depan dan belakang, <b>berwarna</b> dan jelas (tiada palang).' : 'Depan dan belakang.', ['ic_depan', 'ic_belakang'], true],
+  ['Lesen memandu', 'Depan dan belakang.', ['lesen_depan', 'lesen_belakang'], true],
   ...(isPencen() ? [
-    ['Kad pencen', '<span class="wajib">WAJIB.</span> Depan dan belakang.', ['kad_pencen']],
-    ['Slip / penyata pencen 3 bulan', '<span class="wajib">WAJIB.</span> 3 bulan terkini.', ['slip_pencen']],
-    ['Penyata bank 3 bulan', '<span class="wajib">WAJIB.</span> 3 bulan terkini, <b>nampak duit pencen masuk</b>. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']]
+    ['Kad pencen', 'Depan dan belakang.', ['kad_pencen'], true],
+    ['Slip / penyata pencen 3 bulan', '3 bulan terkini.', ['slip_pencen'], true],
+    ['Penyata bank 3 bulan', '3 bulan terkini, <b>nampak duit pencen masuk</b>. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank'], true]
   ] : isNiaga() ? [
-    ['Penyata bank 6 bulan', '<span class="wajib">WAJIB (penting).</span> 6 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
-    ['Salinan SSM', 'Perniagaan berdaftar <b>minimum 2 tahun</b> (cth: Borang 9 / sijil SSM).', ['ssm']]
+    ['Penyata bank 6 bulan', '6 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank'], true],
+    ['Salinan SSM', 'Perniagaan berdaftar <b>minimum 2 tahun</b> (cth: Borang 9 / sijil SSM).', ['ssm'], true]
   ] : [
-    ['Penyata bank', '3 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank']],
-    ['Slip gaji', '3 bulan terkini.', ['slip']]
-  ])
+    ['Penyata bank 3 bulan', '3 bulan terkini. Boleh pilih beberapa fail sekali gus atau satu PDF.', ['bank'], true],
+    ['Slip gaji 3 bulan', '3 bulan terkini.', ['slip'], true]
+  ]),
+  ['Penyata KWSP / EPF', 'Penyata KWSP terkini. Tiada pun tak apa.', ['kwsp'], false],
+  ['Bil utiliti', 'Bil elektrik / air / internet terkini (nampak alamat rumah). Tiada pun tak apa.', ['bil_utiliti'], false]
 ];
+// Slot wajib yang belum ada fail
+const missingDocs = () => GROUPS_ALL().filter(g => g[3]).flatMap(g => g[2]).filter(k => !docs[k].length);
+function checkDocs() {
+  const miss = missingDocs();
+  document.querySelectorAll('#docSlots .doc').forEach(el => el.classList.toggle('miss', miss.includes(el.dataset.slot)));
+  return miss;
+}
 const activeSlots = () => GROUPS_ALL().flatMap(g => g[2]);
 const docs = Object.fromEntries(Object.keys(SLOT).map(k => [k, []]));
 let pick = null; // { mode: 'scan' } atau { mode: 'slot', slot }
@@ -612,12 +638,14 @@ function addDoc(slot, item) {
   }
   list.push(item); renderDocs(); return true;
 }
+let docsChecked = false; // tanda merah slot kosong selepas pelanggan cuba teruskan
 function renderDocs() {
-  $('#docSlots').innerHTML = GROUPS_ALL().map(([title, hint, slots]) =>
-    `<div class="dgrp"><h3>${title}</h3><p class="hint">${hint}</p><div class="dslots${slots.length === 1 ? ' one' : ''}">` +
+  const shown = docsChecked ? missingDocs() : [];
+  $('#docSlots').innerHTML = GROUPS_ALL().map(([title, hint, slots, req]) =>
+    `<div class="dgrp${req ? ' req' : ''}"><h3>${title} ${req ? '<span class="req">*</span> <span class="wajib">WAJIB</span>' : '<span class="opt">(pilihan)</span>'}</h3><p class="hint">${hint}</p><div class="dslots${slots.length === 1 ? ' one' : ''}">` +
     slots.map(s => {
       const list = docs[s], multi = SLOT[s].max > 1, full = multi && list.length >= SLOT[s].max;
-      return `<div class="doc${list.length ? ' has' : ''}" data-slot="${s}"><div class="doc-h"><span>${SLOT[s].t}</span><span class="doc-c">${list.length ? (multi ? list.length + ' fail' : '✓') : ''}</span></div>` +
+      return `<div class="doc${list.length ? ' has' : ''}${shown.includes(s) ? ' miss' : ''}" data-slot="${s}"><div class="doc-h"><span>${SLOT[s].t}</span><span class="doc-c">${list.length ? (multi ? list.length + ' fail' : '✓') : ''}</span></div>` +
         list.map((d, i) => `<div class="doc-item">${d.url ? `<img class="doc-th" src="${d.url}" alt="">` : '<span class="doc-th">PDF</span>'}<span class="doc-nm">${escH(d.name)}<small>${kb(d.blob.size)}</small></span><button type="button" class="doc-x" data-del="${s}" data-i="${i}" aria-label="Buang ${escH(d.name)}">✕</button></div>`).join('') +
         `<div class="doc-btns"${full ? ' hidden' : ''}><button type="button" class="btn" data-cam="${s}">📷 ${list.length && !multi ? 'Ambil semula' : 'Ambil gambar'}</button><button type="button" class="btn" data-pick="${s}">📎 Pilih fail</button></div></div>`;
     }).join('') + '</div></div>').join('');
@@ -720,7 +748,9 @@ function docBlock() {
     n('lesen_depan') || n('lesen_belakang') ? `Lesen : depan ${ok('lesen_depan')}, belakang ${ok('lesen_belakang')}` : 'Lesen : tiada',
     ...(isPencen() ? [`Kad pencen : ${n('kad_pencen')} fail`, `Slip/penyata pencen : ${n('slip_pencen')} fail`] : []),
     `Penyata bank${isNiaga() ? ' (6 bulan)' : ''} : ${n('bank')} fail`,
-    ...(isPencen() ? [] : [isNiaga() ? `SSM : ${n('ssm')} fail` : `Slip gaji : ${n('slip')} fail`])
+    ...(isPencen() ? [] : [isNiaga() ? `SSM : ${n('ssm')} fail` : `Slip gaji : ${n('slip')} fail`]),
+    `KWSP/EPF : ${n('kwsp') ? n('kwsp') + ' fail' : 'tiada'}`,
+    `Bil utiliti : ${n('bil_utiliti') ? n('bil_utiliti') + ' fail' : 'tiada'}`
   ].join('\n') + '\n(Dokumen disimpan dalam sistem Abe Din Auto, menu Permohonan)';
 }
 function showSavedUi(withDocs) {
