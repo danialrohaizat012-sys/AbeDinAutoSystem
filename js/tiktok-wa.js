@@ -340,6 +340,7 @@ function heroStats() {
 }
 
 // ---------- Auto susulan WAHA (server): hari & waktu ditetapkan owner ----------
+const inpNum = (val, min, max, step) => { const i = document.createElement('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = min; i.max = max; i.step = step; i.value = val; return i; };
 const HARI = [[6, 'Sab'], [0, 'Ahd'], [1, 'Isn'], [2, 'Sel'], [3, 'Rab'], [4, 'Kha'], [5, 'Jum']];
 function autoCard() {
   const card = mk('form', 'wa-card auto-card wa-area-auto');
@@ -355,7 +356,7 @@ function autoCard() {
   const head = mk('div', 'auto-head'), ht = mk('div');
   ht.append(mk('h3', null, '🤖 Auto susulan WAHA'), state);
   head.append(ht, switchWrap);
-  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
+  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian dan rehat yang ditetapkan. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
   const sec = (n, t) => { const s = mk('div', 'auto-sec'); const h = mk('div', 'auto-sec-h'); h.append(mk('span', null, String(n)), mk('b', null, t)); s.append(h); card.append(s); return s; };
 
   // Mod: siapa yang dihantar mesej
@@ -403,6 +404,27 @@ function autoCard() {
   const l4 = mk('label', 'wa-check'); l4.append(lk, document.createTextNode(' Hantar pautan selepas pelanggan balas'));
   grid2.append(l3, l4); sec(3, 'Susulan & pautan').append(grid2); paintMode();
 
+  // Rehat berkala: hantar N mesej, kemudian rehat M minit
+  const s4 = sec(4, 'Rehat');
+  const bt = inpNum(a.auto_batch_size ?? 5, 1, 50, 1), rs = inpNum(a.auto_rest_min ?? 30, 0, 600, 5);
+  const grid3 = mk('div', 'wa-grid');
+  const l5 = mk('label', null, 'Hantar berapa mesej'); l5.append(bt);
+  const l6 = mk('label', null, 'Kemudian rehat (minit)'); l6.append(rs);
+  const quick = mk('div', 'auto-days');
+  for (const m of [0, 15, 30, 60, 120]) {
+    const b = mk('button', 'day', m ? m + ' min' : 'Tiada rehat'); b.type = 'button';
+    b.onclick = () => { rs.value = m; paintRest(); };
+    quick.append(b);
+  }
+  const restNote = mk('p', 'wa-note');
+  const paintRest = () => {
+    const n = Number(bt.value) || 5, m = Number(rs.value) || 0;
+    for (const b of quick.children) { const on = (b.textContent === 'Tiada rehat' ? 0 : parseInt(b.textContent, 10)) === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    restNote.textContent = m ? `Selepas ${n} mesej auto, sistem berehat ${m} minit, kemudian sambung semula.` : 'Tiada rehat: hantar terus ikut jarak masa biasa.';
+  };
+  bt.oninput = rs.oninput = paintRest;
+  grid3.append(l5, l6); s4.append(grid3, quick, restNote); paintRest();
+
   const save = mk('button', 'btn primary', 'Simpan tetapan auto'); save.type = 'submit';
   const fst = mk('p', 'wa-note auto-sum'); fst.setAttribute('role', 'status');
   const summary = () => {
@@ -410,7 +432,9 @@ function autoCard() {
     const hari = HARI.filter(([d]) => (auto.auto_days || []).map(Number).includes(d)).map(([, t]) => t).join(', ') || '—';
     const masa = auto.auto_start === '00:00' && auto.auto_end === '24:00' ? '24 jam' : `${auto.auto_start}–${auto.auto_end}`;
     const modeT = { new: 'Lead Baharu', followup: 'Susulan', both: 'Baharu + susulan' }[auto.auto_mode] || '';
-    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · Auto hari ini: ${auto.auto_sent_today || 0}` + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
+    const rehat = auto.auto_rest_min ? `${auto.auto_batch_size} mesej, rehat ${auto.auto_rest_min} min` : 'Tiada rehat';
+    const rehatNow = auto.rest_until ? ` · Sedang rehat hingga ${new Date(auto.rest_until).toLocaleTimeString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
+    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · ${rehat} · Auto hari ini: ${auto.auto_sent_today || 0}` + rehatNow + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
   };
   fst.textContent = summary();
   const foot = mk('div', 'auto-foot'); foot.append(save, fst);
@@ -419,10 +443,15 @@ function autoCard() {
     e.preventDefault();
     if (on.checked && !picked.size) { fst.textContent = 'Pilih sekurang-kurangnya satu hari.'; return; }
     if (st.value >= en.value) { fst.textContent = 'Masa mula mesti sebelum masa tamat.'; return; }
+    const nB = Number(bt.value), nR = Number(rs.value);
+    if (!Number.isInteger(nB) || nB < 1 || nB > 50) { fst.textContent = 'Bilangan mesej sebelum rehat mesti 1–50.'; return; }
+    if (!Number.isInteger(nR) || nR < 0 || nR > 600) { fst.textContent = 'Minit rehat mesti 0–600.'; return; }
     save.disabled = true; fst.textContent = 'Menyimpan...';
-    const { data, error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked, p_mode: mode });
+    const { error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked, p_mode: mode });
+    const r2 = error ? null : await client.rpc('tiktok_auto_rest_set', { p_batch: nB, p_rest: nR });
     save.disabled = false;
-    if (error) { fst.textContent = 'Gagal: ' + error.message; return; }
+    if (error || r2?.error) { fst.textContent = 'Gagal: ' + (error || r2.error).message; return; }
+    const data = r2.data;
     auto = data; fst.textContent = 'Disimpan. ' + summary();
     renderTools();
     document.querySelector('.wa-area-hero')?.replaceWith(heroStats());

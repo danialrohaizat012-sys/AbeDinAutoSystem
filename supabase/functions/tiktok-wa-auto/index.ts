@@ -5,6 +5,7 @@
 //   3) 'followup' : lead Dihubungi/Berminat, belum balas, susulan dah sampai masa → hantar ayat susulan (tanpa pautan)
 // Keselamatan: header x-auto-token = hook_token. Had: hari & waktu yang owner tetapkan (MYT),
 // had harian & jarak minimum dikongsi dengan hantaran WAHA manual, maksimum N susulan auto setiap lead.
+// Rehat berkala: selepas auto_batch_size mesej auto, rehat auto_rest_min minit (0 = tiada rehat).
 // Sebelum susulan, sejarah chat disemak: jika pelanggan pernah mesej kedai, lead tidak diganggu.
 // ?dry=1 → tunjuk apa yang akan dibuat tanpa menghantar.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -59,6 +60,10 @@ Deno.serve(async (req) => {
   // Jika hantaran auto gagal dalam 30 minit lepas (cth. WAHA mati), berehat dulu
   const { data: lastFail } = await admin.from("tiktok_wa_sends").select("created_at").eq("auto", true).eq("status", "failed").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).limit(1);
   if (!dry && lastFail?.length) return json({ skip: "rehat_selepas_gagal" });
+
+  // Rehat berkala (V142): selepas N mesej auto berturut-turut, rehat M minit (owner tetapkan di dashboard)
+  const { data: restUntil } = await admin.rpc("tiktok_auto_rest_until");
+  if (!dry && restUntil && new Date(restUntil).getTime() > Date.now()) return json({ skip: "rehat", hingga: restUntil, batch: cfg.auto_batch_size, rehat_min: cfg.auto_rest_min });
 
   const H: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (cfg.api_key) H["X-Api-Key"] = cfg.api_key;
