@@ -189,7 +189,7 @@ main{max-width:1480px;padding:0 18px 40px}
 .panel-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .panel-head h2{margin:0;font-size:20px;flex:1}
 .panel .wa-card{background:var(--card2)}
-#wa-panel-body{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);grid-template-areas:"hero hero" "auto right";gap:14px;align-items:start}
+#wa-panel-body{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);grid-template-areas:"hero hero" "quick quick" "auto right";gap:14px;align-items:start}
 #wa-panel-body .wa-card{margin-top:0}
 .wa-area-hero{grid-area:hero}.wa-area-auto{grid-area:auto}.wa-area-right{grid-area:right;display:grid;gap:14px;min-width:0}.wa-area-tpl{display:grid;gap:10px;min-width:0}
 /* Ringkasan atas */
@@ -215,8 +215,8 @@ main{max-width:1480px;padding:0 18px 40px}
 .waha-card{grid-template-columns:1fr 1fr;column-gap:12px}.waha-card>*{grid-column:1/-1}
 .waha-card>label{grid-column:auto}.waha-card>.btn.primary{justify-self:start;min-width:220px}
 #view-wa{container-type:inline-size}
-@container (max-width:760px){#wa-panel-body{grid-template-columns:1fr;grid-template-areas:"hero" "auto" "right"}}
-@media (max-width:899px){#wa-panel-body{grid-template-columns:1fr;grid-template-areas:"hero" "auto" "right"}}
+@container (max-width:760px){#wa-panel-body{grid-template-columns:1fr;grid-template-areas:"hero" "quick" "auto" "right"}}
+@media (max-width:899px){#wa-panel-body{grid-template-columns:1fr;grid-template-areas:"hero" "quick" "auto" "right"}}
 @media (max-width:640px){.wa-hero{grid-template-columns:1fr 1fr}.wa-stat b{font-size:20px}.waha-card{grid-template-columns:1fr}.waha-card>label{grid-column:1/-1}.waha-card>.btn.primary{width:100%}}
 #staff-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:10px}
 #staff-results article{background:var(--card2);border-radius:12px;padding:12px}
@@ -319,6 +319,27 @@ main{max-width:1480px;padding:0 18px 40px}
 .auto-switch-wrap{display:grid;justify-items:center;gap:4px;flex:none}.auto-switch-text{font-size:12px;font-weight:800;color:var(--mut)}
 #wa-auto-settings{scroll-margin-top:90px}
 @media(max-width:640px){#wa-tools{flex-wrap:wrap}#wa-tools .auto-shortcut{flex:1 0 100%;width:100%}#wa-tools .wa-note{white-space:normal}}
+
+/* Kawalan pantas: rehat & jarak rawak */
+.wa-area-quick{grid-area:quick}
+.quick-card{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.quick-card>.quick-head,.quick-card>.wa-note{grid-column:1/-1}
+.quick-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.quick-head h3{margin:0}
+.quick-live{margin:0;padding:6px 12px;border-radius:999px;font-weight:800;font-size:13px;background:var(--card2);border:1px solid var(--line)}
+.quick-live[data-s="on"]{color:#1fb85a;border-color:#1fb85a}.quick-live[data-s="rest"]{color:var(--y);border-color:var(--y)}.quick-live[data-s="off"]{color:var(--red);border-color:var(--red)}
+.qsec{display:grid;gap:10px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--line);align-content:start}
+.qsec-h{font-weight:800;font-size:14px}
+.qchips{display:flex;flex-wrap:wrap;gap:6px}
+.qchip{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card2);color:var(--mut);font-weight:700;font-size:13px;cursor:pointer}
+.qchip.on{background:var(--y);border-color:var(--y);color:var(--yk)}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qstep{display:grid;gap:4px}.qstep small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--mut)}
+.qstep.dim{opacity:.45}
+.qstep-row{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;border:1px solid var(--line);border-radius:12px;background:var(--card2);overflow:hidden}
+.qbtn{height:44px;border:0;background:transparent;color:var(--tx);font-size:22px;font-weight:800;cursor:pointer}.qbtn:active{background:var(--y);color:var(--yk)}.qbtn:disabled{opacity:.3;cursor:default}
+.qval{text-align:center;font-size:16px;white-space:nowrap}
+.quick-st{grid-column:1/-1;margin:0}.quick-st[data-s="ok"]{color:#1fb85a}.quick-st[data-s="err"]{color:var(--red)}
+@media (max-width:640px){.quick-card{grid-template-columns:1fr}}
 </style><script>try{if(localStorage.getItem("ada_theme")==="light")document.documentElement.classList.add("ada-light")}catch(_){}</script>
 <main>
 <header class="top"><a class="icon-btn" href="/app.html?admin=1" aria-label="Kembali ke dashboard"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><img src="abe-din-logo.png" alt="Abe Din Auto"><div class="ttl"><small>ABE DIN AUTO</small><h1>TikTok Lead</h1></div><a id="m-import" class="icon-btn mobile-only" href="tiktok-import-preview.html" aria-label="Import pelanggan" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></a><a id="m-cloud" class="icon-btn mobile-only" href="tiktok-cloud.html" aria-label="Cloud API rasmi" hidden><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg></a><button type="button" id="m-open-wa" class="icon-btn mobile-only" hidden aria-label="Mesej WhatsApp &amp; WAHA"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg></button><button type="button" id="m-open-staff" class="icon-btn mobile-only" hidden aria-label="Prestasi Sale Advisor"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></button><button id="refresh" class="icon-btn" aria-label="Muat semula"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></header>
