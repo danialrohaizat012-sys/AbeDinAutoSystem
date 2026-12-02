@@ -356,7 +356,7 @@ function autoCard() {
   const head = mk('div', 'auto-head'), ht = mk('div');
   ht.append(mk('h3', null, '🤖 Auto susulan WAHA'), state);
   head.append(ht, switchWrap);
-  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej setiap 5–9 minit, ikut had harian dan rehat yang ditetapkan. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
+  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej pada selang masa rawak, ikut had harian, jarak dan rehat yang ditetapkan. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
   const sec = (n, t) => { const s = mk('div', 'auto-sec'); const h = mk('div', 'auto-sec-h'); h.append(mk('span', null, String(n)), mk('b', null, t)); s.append(h); card.append(s); return s; };
 
   // Mod: siapa yang dihantar mesej
@@ -425,6 +425,21 @@ function autoCard() {
   bt.oninput = rs.oninput = paintRest;
   grid3.append(l5, l6); s4.append(grid3, quick, restNote); paintRest();
 
+  // Jarak rawak antara mesej
+  const s5 = sec(5, 'Jarak antara mesej (rawak)');
+  const gmin = inpNum(a.auto_gap_min ?? 5, 1, 180, 1), gmax = inpNum(a.auto_gap_max ?? 15, 1, 180, 1);
+  const grid4 = mk('div', 'wa-grid');
+  const l7 = mk('label', null, 'Paling cepat (minit)'); l7.append(gmin);
+  const l8 = mk('label', null, 'Paling lambat (minit)'); l8.append(gmax);
+  const gapNote = mk('p', 'wa-note');
+  const paintGap = () => {
+    const x = Number(gmin.value) || 0, y = Number(gmax.value) || 0;
+    const lowGap = waha?.min_gap_sec && x * 60 < waha.min_gap_sec ? ` Nota: jarak minimum WAHA ialah ${Math.round(waha.min_gap_sec / 60)} minit, jadi mesej tak akan lebih cepat dari itu.` : '';
+    gapNote.textContent = (x && y && x <= y ? `Setiap mesej auto dihantar selang masa rawak antara ${x} hingga ${y} minit.` : 'Paling cepat mesti tidak melebihi paling lambat.') + lowGap;
+  };
+  gmin.oninput = gmax.oninput = paintGap;
+  grid4.append(l7, l8); s5.append(grid4, gapNote); paintGap();
+
   const save = mk('button', 'btn primary', 'Simpan tetapan auto'); save.type = 'submit';
   const fst = mk('p', 'wa-note auto-sum'); fst.setAttribute('role', 'status');
   const summary = () => {
@@ -433,8 +448,10 @@ function autoCard() {
     const masa = auto.auto_start === '00:00' && auto.auto_end === '24:00' ? '24 jam' : `${auto.auto_start}–${auto.auto_end}`;
     const modeT = { new: 'Lead Baharu', followup: 'Susulan', both: 'Baharu + susulan' }[auto.auto_mode] || '';
     const rehat = auto.auto_rest_min ? `${auto.auto_batch_size} mesej, rehat ${auto.auto_rest_min} min` : 'Tiada rehat';
-    const rehatNow = auto.rest_until ? ` · Sedang rehat hingga ${new Date(auto.rest_until).toLocaleTimeString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
-    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa} · ${rehat} · Auto hari ini: ${auto.auto_sent_today || 0}` + rehatNow + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
+    const jam = (d) => new Date(d).toLocaleTimeString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false });
+    const rehatNow = auto.rest_until ? ` · Sedang rehat hingga ${jam(auto.rest_until)}` : (auto.next_at && auto.auto_enabled ? ` · Mesej seterusnya ~${jam(auto.next_at)}` : '');
+    const jarak = auto.auto_gap_min ? ` · Jarak ${auto.auto_gap_min}–${auto.auto_gap_max} min` : '';
+    return `${auto.auto_enabled ? 'Aktif' : 'Tutup'} · ${modeT} · ${(auto.auto_days || []).length === 7 ? 'Setiap hari' : hari} · ${masa}${jarak} · ${rehat} · Auto hari ini: ${auto.auto_sent_today || 0}` + rehatNow + (auto.waha_enabled ? '' : ' · WAHA belum aktif');
   };
   fst.textContent = summary();
   const foot = mk('div', 'auto-foot'); foot.append(save, fst);
@@ -446,12 +463,16 @@ function autoCard() {
     const nB = Number(bt.value), nR = Number(rs.value);
     if (!Number.isInteger(nB) || nB < 1 || nB > 50) { fst.textContent = 'Bilangan mesej sebelum rehat mesti 1–50.'; return; }
     if (!Number.isInteger(nR) || nR < 0 || nR > 600) { fst.textContent = 'Minit rehat mesti 0–600.'; return; }
+    const gA = Number(gmin.value), gB = Number(gmax.value);
+    if (!Number.isInteger(gA) || !Number.isInteger(gB) || gA < 1 || gB > 180 || gA > gB) { fst.textContent = 'Jarak masa mesti 1–180 minit, dan paling cepat tidak melebihi paling lambat.'; return; }
     save.disabled = true; fst.textContent = 'Menyimpan...';
     const { error } = await client.rpc('tiktok_auto_settings_set', { p_enabled: on.checked, p_days: [...picked], p_start: st.value, p_end: en.value, p_max: Number(mx.value), p_link: lk.checked, p_mode: mode });
     const r2 = error ? null : await client.rpc('tiktok_auto_rest_set', { p_batch: nB, p_rest: nR });
+    const r3 = error || r2?.error ? null : await client.rpc('tiktok_auto_gap_set', { p_min: gA, p_max: gB });
     save.disabled = false;
-    if (error || r2?.error) { fst.textContent = 'Gagal: ' + (error || r2.error).message; return; }
-    const data = r2.data;
+    const err2 = error || r2?.error || r3?.error;
+    if (err2) { fst.textContent = 'Gagal: ' + err2.message; return; }
+    const data = r3.data;
     auto = data; fst.textContent = 'Disimpan. ' + summary();
     renderTools();
     document.querySelector('.wa-area-hero')?.replaceWith(heroStats());

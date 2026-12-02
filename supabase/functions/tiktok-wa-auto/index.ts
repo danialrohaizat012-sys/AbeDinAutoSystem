@@ -1,10 +1,11 @@
 // Abe Din Auto – Edge Function tiktok-wa-auto (V132)
-// Dipanggil pg_cron setiap 5 minit. Hantar PALING BANYAK satu mesej WAHA setiap panggilan:
+// Dipanggil pg_cron setiap minit. Hantar PALING BANYAK satu mesej WAHA setiap panggilan:
 //   1) 'link'     : pelanggan dah balas → hantar pautan www.abedinauto.my sekali sahaja (jika staff belum jawab)
 //   2) 'first'    : lead Baharu yang belum pernah ada chat → mesej pertama (tanpa pautan) [mod new/both]
 //   3) 'followup' : lead Dihubungi/Berminat, belum balas, susulan dah sampai masa → hantar ayat susulan (tanpa pautan)
 // Keselamatan: header x-auto-token = hook_token. Had: hari & waktu yang owner tetapkan (MYT),
 // had harian & jarak minimum dikongsi dengan hantaran WAHA manual, maksimum N susulan auto setiap lead.
+// Jarak rawak auto_gap_min..auto_gap_max minit antara mesej (auto_next_at).
 // Rehat berkala: selepas auto_batch_size mesej auto, rehat auto_rest_min minit (0 = tiada rehat).
 // Sebelum susulan, sejarah chat disemak: jika pelanggan pernah mesej kedai, lead tidak diganggu.
 // ?dry=1 → tunjuk apa yang akan dibuat tanpa menghantar.
@@ -54,8 +55,10 @@ Deno.serve(async (req) => {
   ]);
   if ((today || 0) >= cfg.daily_limit) return json({ skip: "had_harian", today });
   const since = last?.[0] ? (Date.now() - new Date(last[0].created_at).getTime()) / 1000 : 1e9;
-  const needGap = cfg.min_gap_sec + Math.floor(Math.random() * 240);
+  const needGap = cfg.min_gap_sec;
   if (!dry && since < needGap) return json({ skip: "jarak", since: Math.round(since), needGap });
+  // Jarak rawak (V143): masa hantar seterusnya dipilih rawak antara auto_gap_min..auto_gap_max minit selepas setiap hantaran
+  if (!dry && cfg.auto_next_at && new Date(cfg.auto_next_at).getTime() > Date.now()) return json({ skip: "tunggu_giliran", seterusnya: cfg.auto_next_at });
 
   // Jika hantaran auto gagal dalam 30 minit lepas (cth. WAHA mati), berehat dulu
   const { data: lastFail } = await admin.from("tiktok_wa_sends").select("created_at").eq("auto", true).eq("status", "failed").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).limit(1);
@@ -122,6 +125,9 @@ Deno.serve(async (req) => {
   const tpl = tpls[Math.floor(Math.random() * tpls.length)];
   const text = fill(tpl.body, job.name);
   if (dry) return json({ dry: true, job: job.job, lead: job.lead_id, name: job.name, text, skipped });
+  // Tuntut giliran secara atomik (elak dua panggilan serentak) + tetapkan masa rawak seterusnya
+  const { data: nextAt } = await admin.rpc("tiktok_auto_claim");
+  if (!nextAt) return json({ skip: "giliran_diambil" });
 
   let ok = false, err = "";
   try {
