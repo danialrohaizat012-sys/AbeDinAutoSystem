@@ -1,0 +1,6 @@
+-- V150: tiktok_auto_next langkau lead yang gagal "not on WhatsApp / no LID found"
+-- (sebelum ini lead sama dicuba berulang setiap ~31 min dan menyekat barisan auto)
+-- Fungsi penuh digunakan melalui migration v150_auto_skip_bukan_whatsapp di Supabase.
+-- Tambahan pada setiap cabang (link / first / followup):
+--   and not exists (select 1 from public.tiktok_wa_sends s where s.lead_id = l.id
+--                   and s.status = 'failed' and s.error ~* 'not on WhatsApp|no LID found')
