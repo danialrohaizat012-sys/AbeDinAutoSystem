@@ -2711,3 +2711,5 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-sales-period{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-bottom:2px}
 .ada-sales-period button{min-height:40px;padding:0 16px;border-radius:999px;font-size:13.5px}
 .ada-sales-period button.secondary:not(.on){font-weight:600}
+.ada-claim-lbl{align-self:center;font-size:12px;font-weight:700;opacity:.85;margin-right:2px}
+.ada-claim{display:block;margin-top:5px;font-weight:700}.ada-claim.is-ok{color:#1fb85a}.ada-claim.is-wait{color:#f0a020}
