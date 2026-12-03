@@ -2706,3 +2706,8 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-vcf-total{display:flex;justify-content:space-between;margin:12px 0;padding:12px;border-radius:12px;background:#f4c43014;font-weight:800}
 .ada-fin-h{margin:18px 0 10px;font-size:15px;color:#f4c430}
 .ada-xcost+.ada-vcost{margin-bottom:6px}
+
+/* V132 Jualan: butang tempoh */
+.ada-sales-period{display:flex;gap:6px;flex-wrap:wrap;width:100%;margin-bottom:2px}
+.ada-sales-period button{min-height:40px;padding:0 16px;border-radius:999px;font-size:13.5px}
+.ada-sales-period button.secondary:not(.on){font-weight:600}
