@@ -2704,3 +2704,5 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-form .ada-vcf-row input.is-ai{border-color:#3ecf8e!important;background:#3ecf8e14!important}
 .ada-form .ada-vcf-addlain{width:auto!important;margin:8px 0 0!important;min-height:36px;font-size:13px}
 .ada-vcf-total{display:flex;justify-content:space-between;margin:12px 0;padding:12px;border-radius:12px;background:#f4c43014;font-weight:800}
+.ada-fin-h{margin:18px 0 10px;font-size:15px;color:#f4c430}
+.ada-xcost+.ada-vcost{margin-bottom:6px}
