@@ -2688,3 +2688,10 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-form .ada-vcost-cats label:has(input:checked){background:#f4c430;color:#111;border-color:#f4c430}
 .ada-vcost-hint{color:#93c5fd;font-size:12.5px;margin:0 0 8px}
 .ada-form label[data-vc-label][hidden],.ada-form label[data-tenure-other][hidden],.ada-form label[data-loanbank][hidden]{display:none!important}
+.ada-vc-ai{border:1.5px dashed #60a5fa88;border-radius:14px;padding:12px;background:#60a5fa0d;display:grid;gap:8px;margin:4px 0 10px}
+.ada-vc-ai small{color:#9ca3af;font-size:12px}
+.ada-vc-ai-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ada-form .ada-vc-ai-btns button{margin:0!important;min-height:42px}
+.ada-vc-ai-msg{margin:0;font-size:13px;color:#3ecf8e;font-weight:700}.ada-vc-ai-msg.is-bad{color:#ff9f43}
+.ada-vc-ai-prev{max-width:100%;max-height:180px;border-radius:10px;object-fit:contain;background:#fff}
+.ada-vc-ai-prev[hidden]{display:none}
