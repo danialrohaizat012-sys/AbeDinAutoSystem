@@ -391,8 +391,33 @@ function quickCard() {
   const gNote = mk('p', 'wa-note');
   g.append(gapChips, gGrid, gNote);
 
+  // --- Nombor penghantar auto (V152) ---
+  const n = mk('div', 'qsec'); n.append(mk('div', 'qsec-h', '📱 Nombor penghantar auto'));
+  const numChips = mk('div', 'qchips'), nNote = mk('p', 'wa-note');
+  let rot = !!auto?.auto_rotate;
+  for (const [val, t] of [[false, 'Satu nombor (session asal)'], [true, 'Selang-seli 2 nombor']]) {
+    const b = mk('button', 'qchip', t); b.type = 'button'; b.dataset.r = String(val);
+    b.onclick = async () => {
+      if (rot === val) return;
+      const prevRot = rot; rot = val; paintNum(); nNote.textContent = 'Menyimpan...';
+      const res = await client.rpc('tiktok_auto_rotate_set', { p_on: val });
+      if (res.error) { rot = prevRot; paintNum(); nNote.textContent = 'Gagal simpan: ' + res.error.message; return; }
+      if (res.data) auto = res.data;
+      paintNum(); st.textContent = 'Disimpan ✓ ' + jamMY(Date.now()); st.dataset.s = 'ok';
+    };
+    numChips.append(b);
+  }
+  const paintNum = () => {
+    for (const b of numChips.children) { const on = b.dataset.r === String(rot); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    nNote.textContent = rot
+      ? 'Auto hantar bergilir: 011-5636 6925 → 011-1102 2216 → 011-5636 6925 … Jika satu nombor tak sedia, nombor yang satu lagi digunakan. Sejarah chat disemak pada kedua-dua nombor.'
+      : 'Auto hantar dari session asal sahaja (Tetapan WAHA).';
+  };
+  paintNum();
+  n.append(numChips, nNote);
+
   const st = mk('p', 'wa-note quick-st'); st.setAttribute('role', 'status');
-  card.append(r, g, st);
+  card.append(r, g, n, st);
 
   const paintLive = () => {
     if (!auto) { live.textContent = ''; return; }

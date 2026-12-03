@@ -28,6 +28,17 @@ const fill = (tpl: string, name: string) => tpl.replace("{nama}", firstName(name
 
 // V151: kegagalan disebabkan nombor (bukan WhatsApp / tidak sah) -> lead terus Tidak berminat, tiada rehat
 const BAD_NO = /not on WhatsApp|no LID found/i;
+// V152: dua nombor kedai (sama dengan tiktok-wa/senders.mjs). Jika auto_rotate ON, auto selang-seli antara kedua-dua.
+const SENDERS: Record<string, string> = { default: "601156366925", tester: "601111022216" };
+async function senderReady(base: string, H: Record<string, string>, session: string) {
+  try {
+    const r = await fetch(base + "/api/sessions/" + encodeURIComponent(session), { headers: H, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return false;
+    const p = await r.json();
+    const phone = String(p?.me?.id || "").match(/^(\d+)@(?:c\.us|s\.whatsapp\.net)$/)?.[1] || "";
+    return p?.status === "WORKING" && phone === SENDERS[session] && p?.me?.reachoutTimelock?.isActive !== true;
+  } catch (_) { return false; }
+}
 async function note(leadId: string, text: string, next: string | null, by: string) {
   await admin.from("tiktok_lead_followups").insert({ lead_id: leadId, note: text, next_followup_at: next, created_by: by });
 }
@@ -74,6 +85,19 @@ Deno.serve(async (req) => {
   if (cfg.api_key) H["X-Api-Key"] = cfg.api_key;
   const base = String(cfg.base_url).replace(/\/$/, "");
   const owner = cfg.owner_id as string;
+  // Pilih nombor penghantar: satu nombor (session asal) atau selang-seli dua nombor
+  let session = String(cfg.session || "default");
+  let histSessions = [session];
+  if (cfg.auto_rotate) {
+    const { data: lastS } = await admin.from("tiktok_wa_sends").select("sender_session").eq("auto", true).eq("status", "sent").not("sender_session", "is", null).order("created_at", { ascending: false }).limit(1);
+    const order = Object.keys(SENDERS), prev = lastS?.[0]?.sender_session;
+    const want = order.find((x) => x !== prev) || order[0];
+    const ready: string[] = [];
+    for (const x of [want, ...order.filter((y) => y !== want)]) if (await senderReady(base, H, x)) ready.push(x);
+    if (!ready.length) return json({ skip: "tiada_nombor_sedia" });
+    session = ready[0];
+    histSessions = ready; // semak sejarah chat pada setiap nombor yang hidup supaya pelanggan tak dapat mesej dua kali
+  }
   const skipped: string[] = [];
   let job: any = null, tplKind = "followup";
   // Cuba sehingga 5 lead dalam satu pusingan; lead yang dilangkau tidak membazir giliran
@@ -83,12 +107,14 @@ Deno.serve(async (req) => {
     if (!cand) break;
     if (dry && attempt > 0) break;
     const chatId = String(cand.phone).slice(1) + "@c.us";
-    let msgs: any[] = [], fetchOk = false;
-    try {
-      const r = await fetch(`${base}/api/${encodeURIComponent(cfg.session)}/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`, { headers: H, signal: AbortSignal.timeout(20000) });
-      if (r.ok) { msgs = await r.json(); fetchOk = true; }
-    } catch (_) { /* teruskan dengan berhati-hati */ }
-    msgs = (Array.isArray(msgs) ? msgs : []).sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+    let msgs: any[] = [], fetchOk = true;
+    for (const hs of histSessions) {
+      try {
+        const r = await fetch(`${base}/api/${encodeURIComponent(hs)}/chats/${encodeURIComponent(chatId)}/messages?limit=20&downloadMedia=false`, { headers: H, signal: AbortSignal.timeout(20000) });
+        if (r.ok) { const m = await r.json(); if (Array.isArray(m)) msgs.push(...m); } else fetchOk = false;
+      } catch (_) { fetchOk = false; /* teruskan dengan berhati-hati */ }
+    }
+    msgs = msgs.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
     if (cand.job === "followup") {
       if (msgs.find((m) => m.fromMe === false)) {
         if (!dry) await note(cand.lead_id, "Auto susulan dibatalkan: pelanggan pernah mesej kedai di WhatsApp. Sila semak chat.", null, owner);
@@ -134,17 +160,17 @@ Deno.serve(async (req) => {
   let ok = false, err = "";
   try {
     const post = (path: string, payload: unknown) => fetch(base + path, { method: "POST", headers: H, body: JSON.stringify(payload), signal: AbortSignal.timeout(20000) });
-    if (job.job === "link") await post("/api/sendSeen", { session: cfg.session, chatId }).catch(() => null);
-    await post("/api/startTyping", { session: cfg.session, chatId }).catch(() => null);
+    if (job.job === "link") await post("/api/sendSeen", { session, chatId }).catch(() => null);
+    await post("/api/startTyping", { session, chatId }).catch(() => null);
     await sleep(Math.min(7000, 2000 + text.length * 30 + Math.random() * 2000));
-    await post("/api/stopTyping", { session: cfg.session, chatId }).catch(() => null);
-    const r = await post("/api/sendText", { session: cfg.session, chatId, text });
+    await post("/api/stopTyping", { session, chatId }).catch(() => null);
+    const r = await post("/api/sendText", { session, chatId, text });
     ok = r.ok;
     if (!ok) err = `WAHA ${r.status}: ${(await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 160)}`;
   } catch (e) {
     err = "Tidak dapat sambung ke WAHA: " + String((e as Error)?.message || e).slice(0, 200);
   }
-  await admin.from("tiktok_wa_sends").insert({ lead_id: job.lead_id, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: owner, kind: tplKind, auto: true });
+  await admin.from("tiktok_wa_sends").insert({ lead_id: job.lead_id, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: owner, kind: tplKind, auto: true, sender_session: session });
   if (ok && job.job === "link") await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", job.lead_id);
   if (ok && job.job === "first") await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", job.lead_id).eq("status", "new");
   if (!ok && BAD_NO.test(err)) {
@@ -153,5 +179,5 @@ Deno.serve(async (req) => {
     await admin.rpc("tiktok_auto_release"); // terus cuba nombor seterusnya pada minit berikut
     return json({ ok, job: job.job, lead: job.lead_id, skipped, err, tindakan: "tidak_berminat_dan_langkau" });
   }
-  return json({ ok, job: job.job, lead: job.lead_id, skipped, err: err || undefined });
+  return json({ ok, job: job.job, lead: job.lead_id, session, skipped, err: err || undefined });
 });
