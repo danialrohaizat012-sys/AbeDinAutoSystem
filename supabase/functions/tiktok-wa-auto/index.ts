@@ -26,6 +26,8 @@ function firstName(name: string) {
 }
 const fill = (tpl: string, name: string) => tpl.replace("{nama}", firstName(name) || "tuan/puan");
 
+// V151: kegagalan disebabkan nombor (bukan WhatsApp / tidak sah) -> lead terus Tidak berminat, tiada rehat
+const BAD_NO = /not on WhatsApp|no LID found/i;
 async function note(leadId: string, text: string, next: string | null, by: string) {
   await admin.from("tiktok_lead_followups").insert({ lead_id: leadId, note: text, next_followup_at: next, created_by: by });
 }
@@ -61,7 +63,7 @@ Deno.serve(async (req) => {
   if (!dry && cfg.auto_next_at && new Date(cfg.auto_next_at).getTime() > Date.now()) return json({ skip: "tunggu_giliran", seterusnya: cfg.auto_next_at });
 
   // Jika hantaran auto gagal dalam 30 minit lepas (cth. WAHA mati), berehat dulu
-  const { data: lastFail } = await admin.from("tiktok_wa_sends").select("created_at").eq("auto", true).eq("status", "failed").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).limit(1);
+  const { data: lastFail } = await admin.from("tiktok_wa_sends").select("created_at").eq("auto", true).eq("status", "failed").not("error", "ilike", "%not on WhatsApp%").not("error", "ilike", "%no LID found%").gte("created_at", new Date(Date.now() - 30 * 60e3).toISOString()).limit(1);
   if (!dry && lastFail?.length) return json({ skip: "rehat_selepas_gagal" });
 
   // Rehat berkala (V142): selepas N mesej auto berturut-turut, rehat M minit (owner tetapkan di dashboard)
@@ -145,5 +147,11 @@ Deno.serve(async (req) => {
   await admin.from("tiktok_wa_sends").insert({ lead_id: job.lead_id, template_id: tpl.id, channel: "waha", status: ok ? "sent" : "failed", error: err || null, sent_by: owner, kind: tplKind, auto: true });
   if (ok && job.job === "link") await admin.from("tiktok_leads").update({ link_sent_at: new Date().toISOString() }).eq("id", job.lead_id);
   if (ok && job.job === "first") await admin.from("tiktok_leads").update({ status: "contacted" }).eq("id", job.lead_id).eq("status", "new");
+  if (!ok && BAD_NO.test(err)) {
+    await admin.from("tiktok_leads").update({ status: "not_interested" }).eq("id", job.lead_id);
+    await note(job.lead_id, "Auto: gagal hantar WhatsApp (nombor tiada WhatsApp / tidak sah). Status ditukar ke Tidak berminat.", null, owner);
+    await admin.rpc("tiktok_auto_release"); // terus cuba nombor seterusnya pada minit berikut
+    return json({ ok, job: job.job, lead: job.lead_id, skipped, err, tindakan: "tidak_berminat_dan_langkau" });
+  }
   return json({ ok, job: job.job, lead: job.lead_id, skipped, err: err || undefined });
 });
