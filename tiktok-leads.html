@@ -344,6 +344,18 @@ main{max-width:1480px;padding:0 18px 40px}
 .auto-rot.on{border-color:#22c55e;background:rgba(34,197,94,.10)}
 .auto-rot-txt b{display:block;font-size:15px}.auto-rot-txt small{display:block;opacity:.8;margin-top:2px}
 .auto-rot-st{grid-column:1/-1;opacity:.8}.auto-rot-st:empty{display:none}
+.wa-log{margin-bottom:14px}.wa-log-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.wa-log-head h3{margin:0}
+.wa-log-head .btn{min-height:36px;padding:0 12px}
+.wa-log-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.wa-log-n{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.wa-log-n b{display:block;font-size:24px;line-height:1.2}.wa-log-n small{display:block;opacity:.8}
+.wa-log-n.n-default{border-color:#3b82f6}.wa-log-n.n-tester{border-color:#a855f7}
+.wa-log-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.wa-log-list{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.wa-log-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.wa-log-row.is-fail{border-color:#ef4444}.wa-log-main b{display:block;font-size:14px}.wa-log-main small{display:block;opacity:.75}
+.wa-log-tag{font-size:12px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap;background:var(--card2)}
+.wa-log-tag.n-default{background:rgba(59,130,246,.18);color:#60a5fa}.wa-log-tag.n-tester{background:rgba(168,85,247,.18);color:#c084fc}
+.wa-log-st{font-weight:700}.wa-log-row.is-fail .wa-log-st{color:#ef4444}.wa-log-row:not(.is-fail) .wa-log-st{color:#22c55e}
 </style><script>try{if(localStorage.getItem("ada_theme")==="light")document.documentElement.classList.add("ada-light")}catch(_){}</script>
 <main>
 <header class="top"><a class="icon-btn" href="/app.html?admin=1" aria-label="Kembali ke dashboard"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></a><img src="abe-din-logo.png" alt="Abe Din Auto"><div class="ttl"><small>ABE DIN AUTO</small><h1>TikTok Lead</h1></div><a id="m-import" class="icon-btn mobile-only" href="tiktok-import-preview.html" aria-label="Import pelanggan" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></a><a id="m-cloud" class="icon-btn mobile-only" href="tiktok-cloud.html" aria-label="Cloud API rasmi" hidden><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg></a><button type="button" id="m-open-wa" class="icon-btn mobile-only" hidden aria-label="Mesej WhatsApp &amp; WAHA"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/></svg></button><button type="button" id="m-open-staff" class="icon-btn mobile-only" hidden aria-label="Prestasi Sale Advisor"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></button><button id="refresh" class="icon-btn" aria-label="Muat semula"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button></header>
@@ -390,5 +402,5 @@ main{max-width:1480px;padding:0 18px 40px}
 </section>
 </div>
 </main>
-<script type="module" src="js/tiktok-leads-page.js?v=22"></script>
+<script type="module" src="js/tiktok-leads-page.js?v=23"></script>
 </html>

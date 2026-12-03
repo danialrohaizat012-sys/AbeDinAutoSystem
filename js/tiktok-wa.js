@@ -319,8 +319,53 @@ function renderPanel() {
   const tplGrid = mk('div', 'tpl-grid');
   tplGrid.append(tplCard('first'), tplCard('followup'), tplCard('link'));
   tplWrap.append(tplHead, tplGrid);
-  const right = mk('div', 'wa-area-right'); right.append(tplWrap, f);
+  const right = mk('div', 'wa-area-right'); right.append(logCard(), tplWrap, f);
   body.append(heroStats(), quickCard(), autoCard(), right);
+}
+
+// ---------- V154: Log hantaran WAHA (nombor penghantar) ----------
+function logCard() {
+  const card = mk('section', 'wa-card wa-log');
+  const head = mk('div', 'wa-log-head');
+  const refresh = mk('button', 'btn', '↻'); refresh.type = 'button'; refresh.setAttribute('aria-label', 'Muat semula log');
+  head.append(mk('h3', null, '📋 Log hantaran WAHA'), refresh);
+  const tabs = mk('div', 'wa-log-tabs'), sum = mk('div', 'wa-log-sum'), list = mk('div', 'wa-log-list');
+  list.setAttribute('aria-live', 'polite');
+  let filt = '', rows = [];
+  for (const [k, t] of [['', 'Semua'], ['default', SENDER_LABELS.default], ['tester', SENDER_LABELS.tester]]) {
+    const b = mk('button', 'qchip', t); b.type = 'button'; b.dataset.k = k;
+    b.onclick = () => { filt = k; paint(); }; tabs.append(b);
+  }
+  card.append(head, sum, tabs, list);
+  const jam = (d) => new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  const todayKey = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+  const paint = () => {
+    for (const b of tabs.children) { const on = b.dataset.k === filt; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    const today = rows.filter((r) => r.status === 'sent' && new Date(new Date(r.created_at).getTime() + 8 * 3600e3).toISOString().slice(0, 10) === todayKey);
+    sum.replaceChildren(...['default', 'tester'].map((k) => { const c = mk('div', 'wa-log-n n-' + k); c.append(mk('small', null, '📱 ' + SENDER_LABELS[k]), mk('b', null, String(today.filter((r) => r.sender_session === k).length)), mk('small', null, 'dihantar hari ini')); return c; }));
+    const show = rows.filter((r) => !filt || r.sender_session === filt).slice(0, 40);
+    list.replaceChildren();
+    if (!show.length) { list.append(mk('p', 'wa-note', 'Tiada rekod.')); return; }
+    for (const r of show) {
+      const row = mk('div', 'wa-log-row' + (r.status === 'failed' ? ' is-fail' : ''));
+      const tag = mk('span', 'wa-log-tag n-' + (r.sender_session || 'none'), r.sender_session ? senderLabel(r.sender_session) : 'Tidak direkod');
+      const main = mk('div', 'wa-log-main');
+      main.append(mk('b', null, r.tiktok_leads?.name || 'Lead'), mk('small', null, [jam(r.created_at), r.tiktok_leads?.phone, r.auto ? 'Auto' : 'Manual', { first: 'Mesej pertama', followup: 'Susulan', link: 'Pautan' }[r.kind] || ''].filter(Boolean).join(' · ')));
+      row.append(tag, main, mk('span', 'wa-log-st', r.status === 'sent' ? '✓' : '✗ Gagal'));
+      if (r.error) row.title = r.error;
+      list.append(row);
+    }
+  };
+  const load = async () => {
+    list.replaceChildren(mk('p', 'wa-note', 'Memuatkan...'));
+    const { data, error } = await client.from('tiktok_wa_sends').select('created_at,status,auto,kind,sender_session,error,tiktok_leads(name,phone)')
+      .eq('channel', 'waha').order('created_at', { ascending: false }).limit(200);
+    if (error) { list.replaceChildren(mk('p', 'wa-note', 'Gagal muat log: ' + error.message)); return; }
+    rows = data || []; paint();
+  };
+  refresh.onclick = load;
+  load();
+  return card;
 }
 
 // ---------- Ringkasan atas panel ----------
@@ -600,10 +645,10 @@ function paintBadge(x) {
   const failed = list.filter((s) => s.channel === 'waha' && s.status === 'failed');
   if (manual.length) x.badge.append(chip('manual', 'Manual' + (manual.length > 1 ? ' ×' + manual.length : ''), fmt(manual[0].created_at) + ' · ' + (hooks.senderName?.(manual[0].sent_by) || 'Tidak direkodkan')));
   if (sent.length) x.badge.append(chip('waha', 'WAHA dihantar' + (sent.length > 1 ? ' ×' + sent.length : ''), fmt(sent[0].created_at) + ' · ' + (hooks.senderName?.(sent[0].sent_by) || 'Tidak direkodkan') + (sent[0].sender_session ? ' · ' + senderLabel(sent[0].sender_session) : '')));
-  if (autoSent.length) x.badge.append(chip('auto', 'Auto susulan' + (autoSent.length > 1 ? ' ×' + autoSent.length : ''), fmt(autoSent[0].created_at)));
+  if (autoSent.length) x.badge.append(chip('auto', 'Auto susulan' + (autoSent.length > 1 ? ' ×' + autoSent.length : ''), fmt(autoSent[0].created_at) + (autoSent[0].sender_session ? ' · 📱 ' + senderLabel(autoSent[0].sender_session) : '')));
   // Tunjuk gagal hanya jika ia cubaan WAHA terkini (selepas hantaran berjaya terakhir)
   const okAll = list.filter((s) => s.channel === 'waha' && s.status === 'sent');
-  if (failed.length && (!okAll.length || new Date(failed[0].created_at) > new Date(okAll[0].created_at))) x.badge.append(chip('fail', 'WAHA gagal', fmt(failed[0].created_at)));
+  if (failed.length && (!okAll.length || new Date(failed[0].created_at) > new Date(okAll[0].created_at))) x.badge.append(chip('fail', 'WAHA gagal', fmt(failed[0].created_at) + (failed[0].sender_session ? ' · 📱 ' + senderLabel(failed[0].sender_session) : '')));
 }
 export async function loadBadges() {
   const items = leads.slice();
