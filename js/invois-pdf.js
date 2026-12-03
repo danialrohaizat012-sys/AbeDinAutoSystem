@@ -97,7 +97,7 @@ export async function buildSaleInvoicePdf(PDFLib,{x,v={},c={},pays=[],sig=null})
   ['Setiap belian kenderaan adalah TANPA JAMINAN (warranty).','Pembeli wajib memeriksa kenderaan dengan teliti sebelum mengambil kenderaan.','Dengan mengambil kenderaan, pembeli mengesahkan kenderaan berada dalam keadaan baik dan diterima seperti yang telah dipersetujui oleh kedua-dua pihak.'].forEach((t,i)=>{txt((i+1)+'.',M,ty,{size:8.5,bold:true});wrap(t,W-2*M-16,8.5).forEach(ln=>{txt(ln,M+14,ty,{size:8.5,color:rgb(0.2,0.22,0.25)});ty-=12});ty-=2});
   // Tandatangan
   const sy=70;
-  page.drawRectangle({x:M,y:sy,width:200,height:0.8,color:mut});txt('Disahkan oleh',M,sy-12,{size:8,bold:true,color:mut});txt('ABE DIN AUTO',M,sy-23,{size:8,color:mut});
+  txt('Invois ini dicetak berkomputer dan',M,sy-12,{size:8,bold:true,color:mut});txt('tidak memerlukan tandatangan Abe Din Auto.',M,sy-23,{size:8,color:mut});
   {const sw2=200,sx2=W-M-sw2;page.drawRectangle({x:sx2,y:sy,width:sw2,height:0.8,color:mut});txt('Tandatangan Pelanggan',sx2,sy-12,{size:8,bold:true,color:mut});txt(clean(c.full_name||''),sx2,sy-23,{size:8,color:mut,max:sw2});if(drawSig(sig,sx2+4,sy+3,128,48))txt(sigNote(sig),sx2,sy-34,{size:7,color:rgb(0.09,0.18,0.38),max:sw2})}
   txt('Invois ini dijana oleh sistem Abe Din Auto. Terima kasih kerana memilih Abe Din Auto.',W/2,22,{size:8,color:mut,center:true});
   page.drawRectangle({x:0,y:0,width:W,height:6,color:y});
