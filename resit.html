@@ -65,6 +65,8 @@ const rm = n => 'RM ' + Number(n || 0).toLocaleString('en-MY', { minimumFraction
 const fail = t => { $('msg').textContent = t; $('spin')?.remove(); };
 const loadPdfLib = () => window.PDFLib ? Promise.resolve(window.PDFLib) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/pdf-lib.min.js'; s.onload = () => window.PDFLib ? ok(window.PDFLib) : no(new Error('PDF')); s.onerror = () => no(new Error('PDF')); document.head.appendChild(s); });
 const tok = new URLSearchParams(location.search).get('t') || '';
+const signMode = new URLSearchParams(location.search).get('s') === '1';
+if (signMode) { document.title = 'Tandatangan Digital – Abe Din Auto'; const h = document.querySelector('#card h1'); if (h) h.textContent = 'TANDATANGAN DIGITAL'; }
 if (!/^[0-9a-f-]{36}$/i.test(tok)) fail('Pautan resit tidak sah. Sila hubungi Abe Din Auto.');
 else {
   try {
@@ -97,6 +99,7 @@ else {
         ${sig ? `<p class="signed">✍ Ditandatangani secara digital pada ${esc(when)}</p>` : inv ? `<div class="sig" id="sigbox"><h2>✍ Tandatangan Digital</h2><p class="tip" style="margin:0">Sila semak Resit dan Invois dahulu. Tandatangan sekali sahaja — tandatangan yang sama akan dipaparkan pada Resit, Invois dan Borang Serahan Kenderaan (DO).</p><canvas id="pad" width="800" height="300" aria-label="Ruang tandatangan"></canvas><button type="button" class="btn sec" id="clr">Padam & lukis semula</button><label class="acc" style="margin-top:10px"><input type="checkbox" id="acc"> <span>${esc(CONSENT)}</span></label><button type="button" class="btn pri" id="sgn" style="margin-top:12px" disabled>Tandatangan & Sahkan</button><p class="err" id="serr" role="status" aria-live="polite"></p></div>` : ''}
         <p class="tip">Di iPhone: tekan <b>Lihat</b>, kemudian Kongsi → Simpan ke Fail.</p>
         <iframe class="prev" src="${url}" title="Resit PDF"></iframe>`;
+      if (signMode) { const h = $('card').querySelector('h1'); if (h) h.textContent = sig ? 'DOKUMEN DITANDATANGANI' : 'TANDATANGAN DIGITAL'; const sb = $('sigbox') || $('card').querySelector('.signed'); const rows = $('card').querySelector('.rows'); if (sb && rows) rows.after(sb); }
       if (!sig && inv) {
         let has = false; const acc = $('acc'), btn = $('sgn'), serr = $('serr');
         const upd = () => { btn.disabled = !(has && acc.checked); };
