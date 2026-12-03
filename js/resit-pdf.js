@@ -1,3 +1,4 @@
+import {saleTerms} from './terma-jualan.js?v=1';
 // Abe Din Auto — penjana PDF Resit Bayaran jualan kereta (dikongsi: sistem admin & halaman awam resit.html).
 const dmy=d=>{if(!d)return '-';const x=new Date(d);return isNaN(x)?'-':x.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric'})};
 const rm2=v=>'RM '+Number(v||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -65,7 +66,7 @@ export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[],sig=null})
     let ty=top-96;
     txt('TERMA & SYARAT',M,ty,{bold:true,size:9.5});ty-=6;page.drawRectangle({x:M,y:ty,width:W-2*M,height:1,color:line});ty-=14;
     const wrap=(t,max,size)=>{const words=clean(t).split(' '),out=[];let cur='';words.forEach(w=>{const n=cur?cur+' '+w:w;if(f.widthOfTextAtSize(n,size)>max&&cur){out.push(cur);cur=w}else cur=n});if(cur)out.push(cur);return out};
-    ['Setiap belian kenderaan adalah TANPA JAMINAN (warranty).','Pembeli wajib memeriksa kenderaan dengan teliti sebelum mengambil kenderaan.','Dengan mengambil kenderaan, pembeli mengesahkan kenderaan berada dalam keadaan baik dan diterima seperti yang telah dipersetujui oleh kedua-dua pihak.'].forEach((t,i)=>{txt((i+1)+'.',M,ty,{size:8.5,bold:true});wrap(t,W-2*M-16,8.5).forEach((ln,j)=>{txt(ln,M+14,ty,{size:8.5,color:rgb(0.2,0.22,0.25)});ty-=12});ty-=2});
+    saleTerms(x,pays).forEach((t,i)=>{txt((i+1)+'.',M,ty,{size:8.5,bold:true});wrap(t,W-2*M-16,8.5).forEach((ln,j)=>{txt(ln,M+14,ty,{size:8.5,color:rgb(0.2,0.22,0.25)});ty-=12});ty-=2});
     // Kotak nota
     const ny=96,nh=Math.max(62,Math.min(110,ty-ny-10));
     page.drawRectangle({x:M,y:ny,width:W-2*M,height:nh,borderColor:rgb(0.75,0.77,0.8),borderWidth:1,color:rgb(1,1,1)});
