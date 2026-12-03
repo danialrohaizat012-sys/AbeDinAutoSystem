@@ -403,7 +403,7 @@ function quickCard() {
       const res = await client.rpc('tiktok_auto_rotate_set', { p_on: val });
       if (res.error) { rot = prevRot; paintNum(); nNote.textContent = 'Gagal simpan: ' + res.error.message; return; }
       if (res.data) auto = res.data;
-      paintNum(); st.textContent = 'Disimpan ✓ ' + jamMY(Date.now()); st.dataset.s = 'ok';
+      paintNum(); st.textContent = 'Disimpan ✓ ' + jamMY(Date.now()); st.dataset.s = 'ok'; const ar = document.querySelector('.auto-rot input'); if (ar && ar.checked !== rot) { ar.checked = rot; ar.dispatchEvent(new Event('paint')); }
     };
     numChips.append(b);
   }
@@ -475,7 +475,29 @@ function autoCard() {
   const head = mk('div', 'auto-head'), ht = mk('div');
   ht.append(mk('h3', null, '🤖 Auto susulan WAHA'), state);
   head.append(ht, switchWrap);
-  card.append(head, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej pada selang masa rawak, ikut had harian, jarak dan rehat yang ditetapkan. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
+  // V153: suis selang-seli 2 nombor (simpan terus bila tekan)
+  const rotRow = mk('div', 'auto-rot');
+  const rotOn = document.createElement('input'); rotOn.type = 'checkbox'; rotOn.checked = !!a.auto_rotate; rotOn.setAttribute('role', 'switch'); rotOn.setAttribute('aria-label', 'Selang-seli 2 nombor');
+  const rotLbl = mk('label', 'auto-toggle'); rotLbl.append(rotOn, mk('i'));
+  const rotTxt = mk('div', 'auto-rot-txt'), rotSt = mk('small', 'auto-rot-st'); rotSt.setAttribute('role', 'status');
+  const paintRot = () => {
+    rotTxt.replaceChildren(mk('b', null, '📱 Selang-seli 2 nombor: ' + (rotOn.checked ? 'ON' : 'OFF')),
+      mk('small', null, rotOn.checked ? '011-5636 6925 ⇄ 011-1102 2216 bergilir setiap mesej' : 'Hantar dari session asal sahaja'));
+    rotRow.classList.toggle('on', rotOn.checked);
+  };
+  rotOn.addEventListener('paint', paintRot);
+  rotOn.onchange = async () => {
+    const want = rotOn.checked; rotOn.disabled = true; rotSt.textContent = 'Menyimpan...'; paintRot();
+    const res = await client.rpc('tiktok_auto_rotate_set', { p_on: want });
+    rotOn.disabled = false;
+    if (res.error) { rotOn.checked = !want; paintRot(); rotSt.textContent = 'Gagal simpan: ' + res.error.message; return; }
+    if (res.data) auto = res.data;
+    rotSt.textContent = 'Disimpan ✓ ' + jamMY(Date.now());
+    document.getElementById('wa-quick')?.replaceWith(quickCard());
+  };
+  paintRot();
+  rotRow.append(rotTxt, rotLbl, rotSt);
+  card.append(head, rotRow, mk('p', 'wa-note', 'Sistem hantar sendiri dari server, satu mesej pada selang masa rawak, ikut had harian, jarak dan rehat yang ditetapkan. Halaman ini tak perlu dibuka. Lead yang pernah mesej kedai tidak diganggu.'));
   const sec = (n, t) => { const s = mk('div', 'auto-sec'); const h = mk('div', 'auto-sec-h'); h.append(mk('span', null, String(n)), mk('b', null, t)); s.append(h); card.append(s); return s; };
 
   // Mod: siapa yang dihantar mesej
