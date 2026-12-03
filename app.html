@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ms"><head><meta charset="utf-8"/><script src="js/shadow-theme.js?v=3"></script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta content="#111214" name="theme-color"/><link rel="manifest" href="manifest.webmanifest">
+<html lang="ms"><head><meta charset="utf-8"/><script src="js/shadow-theme.js?v=3"></script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta content="#111214" name="theme-color"/><script>(function(){var a=false;try{var q=new URLSearchParams(location.search);a=q.has("admin")||/\/admin\/?$/.test(location.pathname)}catch(e){}document.write('<link rel="manifest" href="'+(a?"manifest-admin.webmanifest":"manifest.webmanifest")+'">');window.__adaAdminEntry=a})();</script>
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Abe Din Auto">
+<script>document.write('<meta name="apple-mobile-web-app-title" content="'+(window.__adaAdminEntry?"ADA Sistem":"Abe Din Auto")+'">');</script>
 <title>Abe Din Auto | Management System</title>
 
 
@@ -440,7 +440,7 @@ async function verify(){
       return;
     }
     profile=p;
-    setRouteMode('staff');try{const ml=document.querySelector('link[rel=manifest]');if(ml)ml.href='manifest-admin.webmanifest'}catch(_){}
+    setRouteMode('staff');try{const ml=document.querySelector('link[rel=manifest]');if(ml)ml.href='manifest-admin.webmanifest';const u=new URL(location.href);if(!u.searchParams.has('admin')&&!/\/admin\/?$/.test(u.pathname)){u.searchParams.delete('catalogue');u.searchParams.delete('car');const qs=u.searchParams.toString();history.replaceState(history.state,'','/admin/'+(qs?'?'+qs:'')+u.hash)}document.querySelectorAll('meta[name=apple-mobile-web-app-title]').forEach(m=>m.content='ADA Sistem')}catch(_){}
     el('ada-cloud-panel').dataset.userRole=p.role||'';
     el('ada-owner-notice-shortcut').hidden=true;
     // The shared dashboard page displays the public catalogue for non-owner staff.
