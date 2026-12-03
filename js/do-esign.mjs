@@ -76,15 +76,21 @@ function pdfActions(host,data,phone='',staff=false,link=''){
  appendOriginalArchive(host,data);
 }
 const STYLE='<style>.es-form{display:grid;gap:10px}.es-form label{display:grid;gap:5px}.es-form input,.es-form textarea,.es-form select{width:100%;min-width:0}.es-checks{display:flex;flex-wrap:wrap;gap:10px}.es-checks label{display:flex;align-items:center}.es-checks input{width:auto}.es-actions{display:grid;gap:9px;margin:12px 0}.es-btn,.es-green{box-sizing:border-box;display:block;text-align:center;border:1px solid #80808066;border-radius:10px;padding:12px;text-decoration:none;color:inherit;font:inherit;font-weight:650;cursor:pointer}.es-green{background:#15803d!important;color:#fff!important}.es-muted{font-size:12px;opacity:.85}.es-good{color:#39bc78;font-weight:750}</style>';
+// Tandatangan bersama (Resit/Invois <-> DO): minta server tandatangan DO guna tandatangan sedia ada pelanggan.
+export async function syncSharedSignature(client,saleId){
+ try{return await withSalesSession(client,async jwt=>{const res=await fetch(ENDPOINT.replace(/delivery-order-esign$/,'sale-esign'),{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY,Authorization:'Bearer '+jwt},body:JSON.stringify({action:'staff_sync',sale_id:saleId}),cache:'no-store',referrerPolicy:'no-referrer'});const out=await res.json().catch(()=>({}));if(!res.ok||out.error)throw Object.assign(Error(out.error||'Sync gagal'),{status:res.status});return out})}catch(e){console.warn('Tandatangan bersama:',e.message);return null}
+}
 export async function mountStaffESign({client,cloudModal,saleId,fields:a,phone}){
  const request=(action,params={})=>withSalesSession(client,jwt=>esignRequest(action,{sale_id:saleId,...params},jwt));
+ const shared=await syncSharedSignature(client,saleId);
  const current=await request('staff_get');
  if(current.status==='signed'){
   const o=cloudModal('E-Sign DO - Sudah sign',STYLE+'<p class="es-good">Sudah ditandatangani: '+esc(formatTime(current.signed_at))+' MYT</p><p>PDF dikunci dan disimpan dalam sistem.</p><div class="es-actions" data-pdf></div>');
   o.querySelector('form').onsubmit=e=>e.preventDefault();const host=o.querySelector('[data-pdf]');host.textContent='Menjana pautan PDF…';try{const link=await issueDeliveryLink(client,saleId,true);pdfActions(host,current,phone,true,link)}catch(e){pdfActions(host,current,phone,true);o.querySelector('.ada-form-error').textContent=e.message} return;
  }
+ const sharedNote=shared?.has_signature?'<p class="es-good">✍ Pelanggan sudah tandatangan '+(shared.signature_source==='invois'?'Resit/Invois':'dokumen jualan')+'. Bila pautan DO dijana, DO akan ditandatangani automatik dengan tandatangan yang sama.</p>':'';
  const notice=current.status==='pending'?'Pautan aktif sehingga '+formatTime(current.expires_at)+'. Menjana pautan baharu membatalkan pautan lama.':current.status==='expired'?'Pautan lama telah tamat tempoh.':'Belum ditandatangani.';
- const o=cloudModal('E-Sign DO - '+a.plate,STYLE+'<p>'+esc(notice)+'</p><p class="es-muted">Pastikan butiran sebenar serahan tepat. Pelanggan akan melihat PDF ini sebelum tandatangan.</p><div class="cloud-notice">'+esc(a.name)+' · '+esc(a.model)+' · '+esc(a.plate)+'</div><div class="es-form">'+
+ const o=cloudModal('E-Sign DO - '+a.plate,STYLE+sharedNote+'<p>'+esc(notice)+'</p><p class="es-muted">Pastikan butiran sebenar serahan tepat. Pelanggan akan melihat PDF ini sebelum tandatangan.</p><div class="cloud-notice">'+esc(a.name)+' · '+esc(a.model)+' · '+esc(a.plate)+'</div><div class="es-form">'+
  '<label>Tarikh serahan<input name="date" type="date" required></label><label>Masa serahan<input name="time" type="time" required></label>'+
  '<label>No. IC<input name="ic" maxlength="40" value="'+esc(a.ic)+'"></label><label>Alamat<textarea name="address" maxlength="180" rows="2">'+esc(a.address)+'</textarea></label>'+
  '<label>Mileage (km)<input name="mileage" type="number" min="0" max="999999999" step="1" value="'+esc(a.mileage)+'"></label>'+
@@ -98,7 +104,7 @@ export async function mountStaffESign({client,cloudModal,saleId,fields:a,phone})
  const box=form.querySelector('[data-result]');box.innerHTML='<p class="es-good">Pautan berjaya dijana. Tamat: '+esc(formatTime(result.expires_at))+'</p><a class="es-green" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Sign pada telefon ini</a>'+(phone?'<a class="es-green" href="https://wa.me/'+esc(phone)+'?text='+encodeURIComponent(text)+'" target="_blank" rel="noopener noreferrer">Hantar pautan ke WhatsApp pelanggan</a>':'')+'<button type="button" data-copy>Salin pautan sulit</button><button type="button" data-refresh>Semak status tandatangan</button><p class="es-muted">Jangan kongsi pautan dengan pihak lain.</p>';
  box.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(link);err.textContent='Pautan disalin.'}catch(_){window.prompt('Salin pautan sulit ini:',link)}};
  box.querySelector('[data-refresh]').onclick=async()=>{try{const data=await request('staff_get');if(data.status==='signed'){box.innerHTML='<p class="es-good">Sudah ditandatangani: '+esc(formatTime(data.signed_at))+' MYT</p><div data-pdf class="es-actions"></div>';const host=box.querySelector('[data-pdf]');host.textContent='Menjana pautan PDF…';try{const link=await issueDeliveryLink(client,saleId,true);pdfActions(host,data,phone,true,link)}catch(e){pdfActions(host,data,phone,true);err.textContent=e.message}}else err.textContent='Status: '+(data.status==='pending'?'Belum ditandatangani':'Pautan tamat tempoh.')}catch(e){err.textContent=e.message}};
- err.textContent='';}catch(e){err.textContent=e.message;btn.disabled=false}};
+ err.textContent='';if(shared?.has_signature){const sy=await syncSharedSignature(client,saleId);if(sy?.do_signed){err.textContent='DO ditandatangani automatik dengan tandatangan pelanggan.';box.querySelector('[data-refresh]').click()}}}catch(e){err.textContent=e.message;btn.disabled=false}};
 }
 export function mountSignaturePad(canvas,onChange){
  const ctx=canvas.getContext('2d');let strokes=[],active=null,pointer=null,points=0;

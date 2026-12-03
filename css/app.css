@@ -2644,3 +2644,27 @@ html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login .secondar
 html.ada-light:not(.ada-public-route) #ada-cloud-gate #ada-cloud-login .secondary:hover{border-color:#d4a90c!important;color:#8a6500!important}
 html.ada-light:not(.ada-public-route) #ada-cloud-gate .ada-login-secure{color:#6e7476!important}
 html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!important}
+/* V144: jenis harga Cash / Loan */
+.ada-price-type{display:grid;gap:8px;margin:4px 0 12px}
+.ada-price-type>span{font-weight:700;font-size:14px}
+.ada-price-type>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ada-form .ada-price-type label{display:flex!important;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:0;border-radius:12px;border:1.5px solid var(--ada-line,#ffffff2a);font-weight:700;cursor:pointer}
+.ada-form .ada-price-type input{width:auto!important;min-width:0!important;margin:0!important;accent-color:#f4c430}
+.ada-form .ada-price-type label:has(input:checked){background:linear-gradient(135deg,#ffe878,#f4c430);border-color:#f4c430;color:#111}
+.ada-ptype{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px}
+.ada-ptype-cash{background:#3ecf8e22;color:#3ecf8e}
+.ada-ptype-loan{background:#60a5fa22;color:#60a5fa}
+.ada-form .ada-loan-box{border:1.5px solid #60a5fa66;background:#60a5fa10;border-radius:14px;padding:12px;margin:4px 0 12px;display:grid;gap:10px}
+.ada-form .ada-loan-box[hidden]{display:none}
+.ada-form .ada-loan-box legend{font-weight:800;color:#93c5fd;padding:0 6px}
+.ada-loan-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ada-form .ada-loan-actions button{width:auto!important;margin:0!important;min-height:38px;padding:8px 12px!important;font-size:13px}
+.ada-form .ada-lender-add{border:1.5px dashed #f4c430;border-radius:12px;padding:10px;background:#f4c43010;display:grid;gap:8px}
+.ada-loan-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ada-form .ada-loan-seg label{display:flex!important;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:10px;border:1.5px solid var(--ada-line,#ffffff2a);font-weight:700;margin:0}
+.ada-form .ada-loan-seg input{width:auto!important;min-width:0!important;margin:0!important;accent-color:#f4c430}
+.ada-form .ada-loan-seg label:has(input:checked){background:#f4c430;color:#111;border-color:#f4c430}
+.ada-ll-wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.ada-ll-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--ada-line,#ffffff2a);border-radius:999px;font-size:12.5px}
+.ada-ll-pill.is-own{border-color:#60a5fa88;color:#93c5fd}
+.ada-form .ada-ll-pill button{width:auto!important;min-height:0!important;margin:0!important;padding:0 4px!important;background:none!important;border:0!important;color:#fb7185!important;box-shadow:none!important;font-weight:800}

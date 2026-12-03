@@ -6,7 +6,7 @@ const saleKindLabel=k=>({deposit:'Deposit',full_payment:'Bayaran Penuh'}[k]||Str
 const payMethodOf=p=>{const m=String(p?.notes||'').match(/^\[Kaedah:\s*([^\]]+)\]/);return m?m[1].trim():''};
 const payNoteOf=p=>String(p?.notes||'').replace(/^\[Kaedah:\s*[^\]]+\]\s*/,'').trim();
 export function receiptNo(x){return 'ADA-'+String(x?.id||'').replace(/-/g,'').slice(0,8).toUpperCase()}
-export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[]}){
+export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[],sig=null}){
     const {PDFDocument,StandardFonts,rgb}=PDFLib;
     pays=[...pays].sort((a,b)=>String(a.confirmed_at||'').localeCompare(String(b.confirmed_at||'')));
     const paid=pays.reduce((a,p)=>a+Number(p.amount||0),0),bal=Math.max(0,Number(x.agreed_price||0)-paid);
@@ -15,6 +15,8 @@ export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[]}){
     const f=await doc.embedFont(StandardFonts.Helvetica),fb=await doc.embedFont(StandardFonts.HelveticaBold);
     const ink=rgb(0.07,0.08,0.09),mut=rgb(0.37,0.4,0.44),y=rgb(0.957,0.769,0.188),line=rgb(0.88,0.89,0.91),soft=rgb(0.973,0.976,0.98);
     const txt=(t,x0,y0,o={})=>{let s=clean(t);const font=o.bold?fb:f,size=o.size||10;if(o.max){while(s.length>1&&font.widthOfTextAtSize(s,size)>o.max)s=s.slice(0,-2)+'…'}const w=font.widthOfTextAtSize(s,size);page.drawText(s,{x:o.right?x0-w:o.center?x0-w/2:x0,y:y0,size,font,color:o.color||ink});return w};
+    const drawSig=(sig,x0,y0,w,h)=>{if(!sig||!Array.isArray(sig.signature))return false;const col=rgb(0.09,0.18,0.38);for(const st of sig.signature){for(let i=1;i<st.length;i++){const [x1,y1]=st[i-1],[x2,y2]=st[i];page.drawLine({start:{x:x0+x1*w,y:y0+h-y1*h},end:{x:x0+x2*w,y:y0+h-y2*h},thickness:1.3,color:col})}}return true};
+    const sigNote=sig=>sig?'Ditandatangani secara digital '+dmy(sig.signed_at)+(sig.source==='do'?' (melalui DO)':''):'';
     // Kepala
     page.drawRectangle({x:0,y:H-118,width:W,height:118,color:ink});page.drawRectangle({x:0,y:H-122,width:W,height:4,color:y});
     let lx=M;try{const bytes=await (await fetch('/assets/embedded-300045c966fa.png')).arrayBuffer();const img=await doc.embedPng(bytes);const sc=56/img.height;page.drawImage(img,{x:M,y:H-90,width:img.width*sc,height:56});lx=M+img.width*sc+14}catch(_){}
@@ -35,7 +37,7 @@ export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[]}){
     top-=Math.max(h1,h2)+22;
     // Butiran jualan
     txt('BUTIRAN JUALAN',M,top,{bold:true,size:10});top-=8;page.drawRectangle({x:M,y:top,width:W-2*M,height:1,color:line});top-=18;
-    [['Harga dipersetujui',rm2(x.agreed_price)],['Tarikh jualan',dmy(x.created_at)],...(x.sold_at?[['Tarikh selesai',dmy(x.sold_at)]]:[])].forEach(([k,val])=>{txt(k,M,top,{size:10,color:mut});txt(val,W-M,top,{size:10,bold:true,right:true});top-=17});
+    [...(x.price_type?[['Jenis harga',x.price_type==='loan'?['Loan',x.loan_lender,x.loan_tenure_months?(Number(x.loan_tenure_months)%12===0?Number(x.loan_tenure_months)/12+' tahun':x.loan_tenure_months+' bulan'):'',x.loan_monthly?rm2(x.loan_monthly)+'/bulan':''].filter(Boolean).join(' · '):'Cash']]:[]),['Harga dipersetujui',rm2(x.agreed_price)],['Tarikh jualan',dmy(x.created_at)],...(x.sold_at?[['Tarikh selesai',dmy(x.sold_at)]]:[])].forEach(([k,val])=>{txt(k,M,top,{size:10,color:mut});txt(val,W-M,top,{size:10,bold:true,right:true});top-=17});
     top-=10;
     // Jadual bayaran
     txt('REKOD PEMBAYARAN',M,top,{bold:true,size:10});top-=10;
@@ -74,7 +76,7 @@ export async function buildSaleReceiptPdf(PDFLib,{x,v={},c={},pays=[]}){
     else{for(let k=ny+nh-34;k>ny+8;k-=16)page.drawRectangle({x:M+10,y:k,width:W-2*M-20,height:0.5,color:line})}
     // Tandatangan
     const sy=62;
-    {const sw=220,sx=W-M-sw;page.drawRectangle({x:sx,y:sy,width:sw,height:0.8,color:mut});txt('Tandatangan Pelanggan',sx,sy-12,{size:8,bold:true,color:mut});txt(clean(c.full_name||''),sx,sy-23,{size:8,color:mut,max:sw});txt('Tarikh: '+dmy(x.created_at),M,sy-12,{size:8,bold:true,color:mut})}
+    {const sw=220,sx=W-M-sw;page.drawRectangle({x:sx,y:sy,width:sw,height:0.8,color:mut});txt('Tandatangan Pelanggan',sx,sy-12,{size:8,bold:true,color:mut});txt(clean(c.full_name||''),sx,sy-23,{size:8,color:mut,max:sw});txt('Tarikh: '+dmy(x.created_at),M,sy-12,{size:8,bold:true,color:mut});if(drawSig(sig,sx+4,sy+2,80,30)){txt('Ditandatangani secara digital',sx+90,sy+16,{size:6.5,color:rgb(0.09,0.18,0.38)});txt(dmy(sig.signed_at)+(sig.source==='do'?' (melalui DO)':''),sx+90,sy+7,{size:6.5,color:rgb(0.09,0.18,0.38)})}}
     txt('Resit ini dijana oleh sistem Abe Din Auto. Terima kasih kerana memilih Abe Din Auto.',W/2,22,{size:8,color:mut,center:true});
     page.drawRectangle({x:0,y:0,width:W,height:6,color:y});
     doc.setTitle('Resit '+no);doc.setAuthor('Abe Din Auto');doc.setCreator('Abe Din Auto Management System');
