@@ -87,7 +87,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=54.8">
+<link rel="stylesheet" href="css/app.css?v=54.9">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -1346,7 +1346,7 @@ async function loadVehicleFinTrail(vid){
   box.innerHTML=`<div class="ada-fin-sum"><div class="is-cost"><span>Modal</span><b>${RMf(cost)}</b></div><div class="is-repair"><span>Kos baiki</span><b>${RMf(repair)}</b></div><div class="is-extra"><span>Tukar nama</span><b>${RMf(xc.t)}</b></div><div class="is-extra"><span>Puspakom</span><b>${RMf(xc.p)}</b></div><div class="is-extra"><span>Transport</span><b>${RMf(xc.r)}</b></div><div class="is-extra"><span>Komisen ejen</span><b>${RMf(xc.k)}</b>${!xc.k&&offerAmt>0?`<small class="muted" style="display:block;font-size:11px;margin-top:2px">Cadangan RM ${Number(offerAmt).toLocaleString('en-MY')} · ditolak bila diluluskan</small>`:''}</div>${vcostItems(v.id).map(c=>`<div class="is-extra"><span>${safe(vcostLabel(c))}${c.notes?` <small>(${safe(c.notes)})</small>`:''}</span><b>${RMf(Number(c.amount||0))}</b></div>`).join('')}<div class="is-total"><span>Jumlah kos</span><b>${RMf(allCost)}</b></div><div class="is-sell"><span>${liveSale.length?'Harga dijual':'Harga jual'}</span><b>${RMf(sell)}</b></div>${sellP!==sell?`<div class="is-sell"><span>Harga dikira untung <small>(jualan loan · harga asal inventori)</small></span><b>${RMf(sellP)}</b></div>`:''}<div class="is-pay"><span>Bayaran diterima</span><b>${RMf(paid)}</b></div><div class="${profit>=0?'is-up':'is-down'} is-wide"><span>${est==='sold'?'Untung bersih':'Anggaran untung'}</span><b>${profit<0?'−':''}${RMf(Math.abs(profit))}${allCost>0?` <small>${(profit/allCost*100).toFixed(1)}%</small>`:''}</b></div></div>
   <ol class="ada-fin-tl">${ev.map(e=>`<li class="${e.cls}"><i>${e.ico}</i><div><div class="ada-fin-row"><b>${e.title}</b>${e.amt?`<span class="ada-fin-amt">${e.amt}</span>`:''}</div><small class="muted">${dt(e.t)}</small>${e.body?`<div class="ada-fin-body">${e.body}</div>`:''}</div></li>`).join('')}</ol>
   <form class="ada-xcost" id="ada-xcost-form"><h4>Kos tambahan</h4><div class="ada-xcost-grid"><label>Tukar nama (RM)<input type="number" min="0" step="0.01" name="cost_transfer" value="${xc.t||''}" placeholder="0"></label><label>Puspakom (RM)<input type="number" min="0" step="0.01" name="cost_puspakom" value="${xc.p||''}" placeholder="0"></label><label>Transport (RM)<input type="number" min="0" step="0.01" name="cost_transport" value="${xc.r||''}" placeholder="0"></label></div><div class="ada-xcost-act"><button type="submit">Simpan kos</button><span class="muted" data-xmsg></span></div></form>
-  <section class="ada-vcost"><h4>Kos Loan & Jualan</h4>${vcostItems(v.id).length?`<ul class="ada-vcost-list">${vcostItems(v.id).map(c=>`<li><div><b>${safe(vcostLabel(c))}</b><small class="muted">${dt(c.cost_date)}${c.notes?' · '+safe(c.notes):''}</small></div><span>${RMf(Number(c.amount||0))}</span>${c.image_path?`<button type="button" class="secondary" data-vc-img="${safe(c.id)}" title="Lihat resit">🧾</button>`:''}${profile?.role==='owner'||c.created_by===profile?.id?`<button type="button" class="ada-danger-mini" data-vc-del="${safe(c.id)}" title="Padam">🗑</button>`:''}</li>`).join('')}</ul><p class="ada-vcost-sum">Jumlah: <b>${RMf(vcostTotal(v.id))}</b></p>`:'<p class="muted">Belum ada kos loan / jualan direkodkan.</p>'}<button type="button" data-vc-add>＋ Tambah kos</button></section>
+  <section class="ada-vcost"><h4>Kos Loan & Jualan</h4>${vcostItems(v.id).length?`<ul class="ada-vcost-list">${vcostItems(v.id).map(c=>`<li><div><b>${safe(vcostLabel(c))}</b><small class="muted">${dt(c.cost_date)}${c.notes?' · '+safe(c.notes):''}</small></div><span>${RMf(Number(c.amount||0))}</span>${c.image_path?`<button type="button" class="secondary" data-vc-img="${safe(c.id)}" title="Lihat resit">🧾</button>`:''}${profile?.role==='owner'||c.created_by===profile?.id?`<button type="button" class="ada-danger-mini" data-vc-del="${safe(c.id)}" title="Padam">🗑</button>`:''}</li>`).join('')}</ul><p class="ada-vcost-sum">Jumlah: <b>${RMf(vcostTotal(v.id))}</b></p>`:'<p class="muted">Belum ada kos loan / jualan direkodkan.</p>'}<button type="button" data-vc-add>✎ Isi / ubah kos loan & jualan</button></section>
   <p class="muted" style="font-size:12px;margin:8px 0 0">Untung = Harga jual − Modal − Kos baiki − Tukar nama − Puspakom − Transport − Komisen ejen (diluluskan) − Kos loan & jualan.</p>`;
   wireVehCosts(box,v,vid);
   const xf=box.querySelector('#ada-xcost-form');xf.onsubmit=async e=>{e.preventDefault();const fd=new FormData(xf),b=xf.querySelector('button'),m=xf.querySelector('[data-xmsg]');const ch={cost_transfer:Math.max(0,Number(fd.get('cost_transfer')||0)),cost_puspakom:Math.max(0,Number(fd.get('cost_puspakom')||0)),cost_transport:Math.max(0,Number(fd.get('cost_transport')||0))};b.disabled=true;m.textContent='Menyimpan…';try{const {error}=await client.from('vehicles').update(ch).eq('id',vid);if(error)throw error;Object.assign(v,ch);m.textContent='';loadVehicleFinTrail(vid)}catch(err){m.textContent='Gagal: '+(err.message||err);b.disabled=false}};
@@ -1371,24 +1371,40 @@ function vcGuessCat(d){const t=[d.vendor,d.summary,d.receipt_no,...(Array.isArra
   if(/(handling|processing|proses|admin)/.test(t)&&/(bank|maybank|cimb|public|rhb|hong leong|ambank|affin|alliance|islam|muamalat|rakyat|bsn|agrobank|mbsb|rajhi|kfh|ocbc|uob|hsbc|standard chartered)/.test(t))return 'handling_bank';
   if(aeon)return 'handling_aeon';
   return null}
+/* V149: Kos Loan & Jualan — satu borang untuk semua kategori */
+function vcItemCat(name,vendor){const t=String(name||'').toLowerCase(),vd=String(vendor||'').toLowerCase(),aeon=/aeon/.test(t+' '+vd),gaza=/gaza/.test(vd+' '+t);
+  const fee=/(fee|caj|charge|handling|process|proses|admin|komisen|commission|upah)/.test(t);
+  if(/(ewp|extended|warrant|waranti)/.test(t))return aeon?'ewp_aeon':'lain';
+  if(/(advance|pendahuluan)/.test(t))return 'advance_aeon';
+  if(/(stamp|setem|duti)/.test(t))return 'stamping_bank';
+  if(/(insurans|insurance|takaful|cover ?note)/.test(t))return 'insurans';
+  if(/(reject|ditolak)/.test(t))return 'loan_reject';
+  if(!fee&&/(harga|price|otr|loan amount|jumlah pinjaman|amaun pinjaman|financ|kereta|vehicle|kenderaan|baki|balance|total|jumlah)/.test(t))return null;
+  if(fee){if(gaza)return 'gaza_auto';if(aeon)return 'handling_aeon';return 'handling_bank'}
+  if(gaza)return 'gaza_auto';
+  return null}
 function showVehCostForm(v,done){
   const sl=sales.filter(x=>x.vehicle_id===v.id&&!/^(cancelled|canceled|void)$/i.test(x.status||''));
   const isAeon=sl.some(x=>/aeon/i.test(x.loan_lender||''))||payments.some(p=>sl.some(x=>x.id===p.sale_id)&&/Loan AEON/i.test(p.notes||''));
   const isBank=!isAeon&&sl.some(x=>x.price_type==='loan');
-  const order=isAeon?['handling_aeon','ewp_aeon','advance_aeon','gaza_auto','insurans']:isBank?['handling_bank','stamping_bank','gaza_auto','insurans']:[];
-  const cats=[...VCOST_CATS].sort((a,b)=>{const ia=order.indexOf(a[0]),ib=order.indexOf(b[0]);return (ia<0?99:ia)-(ib<0?99:ib)});
-  const o=cloudModal('Tambah kos kereta',`<div class="cloud-notice">${safe(v.plate||'')} · ${safe([v.model_year,v.make,v.model].filter(Boolean).join(' '))}</div>
-    <div class="ada-vc-ai"><b>🤖 Snap resit — AI isi automatik</b><small>Ambil gambar atau pilih resit/invois. AI akan baca jumlah, tarikh, kategori dan nota. Semak sebelum simpan.</small><div class="ada-vc-ai-btns"><button type="button" data-vc-cam>📷 Ambil gambar</button><button type="button" class="secondary" data-vc-pick>🖼 Pilih gambar / PDF</button></div><input type="file" accept="image/*" capture="environment" hidden data-vc-cam-file><input type="file" accept="image/*,application/pdf" hidden data-vc-pick-file><p class="ada-vc-ai-msg" role="status" aria-live="polite" hidden></p><img class="ada-vc-ai-prev" alt="" hidden></div>
-    <div class="ada-vcost-cats" role="radiogroup" aria-label="Kategori">${cats.map(([k,l],i)=>`<label><input type="radio" name="vc_cat" value="${k}"${i===0?' checked':''}> ${l}</label>`).join('')}</div>
-    ${isAeon?'<p class="ada-vcost-hint">💡 Jualan ini Loan AEON — kategori AEON dipaparkan dahulu</p>':isBank?'<p class="ada-vcost-hint">💡 Jualan ini Loan bank — kategori bank dipaparkan dahulu</p>':''}
-    <label data-vc-label hidden>Nama kos<input name="vc_label" maxlength="80" placeholder="cth: Roadtax"></label>
-    <div class="ada-edit-grid"><label>Jumlah (RM)<input name="vc_amount" type="number" min="0.01" step="0.01" inputmode="decimal" required></label><label>Tarikh<input name="vc_date" type="date" value="${isoDate(new Date())}" required></label></div>
+  const items=vcostItems(v.id),sumCat=c=>items.filter(x=>x.category===c).reduce((a,x)=>a+Number(x.amount||0),0);
+  const groups=[['AEON',[['handling_aeon','Handling fee AEON',''],['ewp_aeon','EWP AEON','Waranti 1 tahun'],['advance_aeon','Advance payment AEON','Isi jika dikenakan']]],['BANK',[['handling_bank','Handling fee bank',''],['stamping_bank','Stamping bank','']]],['LAIN-LAIN',[['gaza_auto','Invois Gaza Auto','Ejen proses loan'],['insurans','Kos insurans',''],['loan_reject','Cas permohonan reject','']]]];
+  if(isBank)groups.unshift(groups.splice(1,1)[0]);
+  const fixed=groups.flatMap(g=>g[1].map(r=>r[0]));
+  const amt=n=>n?Number(n).toFixed(2):'';
+  const row=([k,l,sub])=>`<div class="ada-vcf-row"><span>${l}${sub?`<small>${sub}</small>`:''}</span><input type="number" min="0" step="0.01" inputmode="decimal" name="vc_${k}" value="${amt(sumCat(k))}" placeholder="0.00"></div>`;
+  const lainRow=(x={})=>`<div class="ada-vcf-row ada-vcf-lain" data-lain-id="${safe(x.id||'')}"><input name="lain_label" maxlength="80" placeholder="Nama kos (cth: Roadtax)" value="${safe(x.label||'')}"><input type="number" min="0" step="0.01" inputmode="decimal" name="lain_amount" value="${amt(x.amount)}" placeholder="0.00"></div>`;
+  const lain=items.filter(x=>x.category==='lain');
+  const o=cloudModal('Kos Loan & Jualan',`<div class="cloud-notice">${safe(v.plate||'')} · ${safe([v.model_year,v.make,v.model].filter(Boolean).join(' '))}${isAeon?' · Loan AEON':isBank?' · Loan bank':''}</div>
+    ${groups.map(([h,rows])=>`<h3 class="ada-vcf-h">${h}</h3>${h==='LAIN-LAIN'?rows.map(row).join('')+`<div data-lain-host>${(lain.length?lain:[{}]).map(lainRow).join('')}</div><button type="button" class="secondary ada-vcf-addlain" data-lain-add>＋ Tambah baris lain-lain</button>`:rows.map(row).join('')}`).join('')}
+    <div class="ada-vcf-total"><span>Jumlah kos loan & jualan</span><b data-vcf-total>RM 0.00</b></div>
     <label>Nota (pilihan)<input name="vc_notes" maxlength="300" placeholder="cth: no. invois / rujukan"></label>
-    
-    <button>Simpan kos</button>`);
-  const f=o.querySelector('form'),err=o.querySelector('.ada-form-error'),lab=f.querySelector('[data-vc-label]');
-  const syncLab=()=>{const on=f.querySelector('[name=vc_cat]:checked')?.value==='lain';lab.hidden=!on;lab.querySelector('input').required=on};
-  f.querySelectorAll('[name=vc_cat]').forEach(r=>r.addEventListener('change',syncLab));syncLab();
+    <div class="ada-vc-ai"><b>📎 Lampiran resit / invois (pilihan)</b><small>AI akan baca resit dan isi kategori kos yang dijumpai sahaja (kotak hijau). Jumlah besar invois / harga kereta tidak diambil.</small><div class="ada-vc-ai-btns"><button type="button" data-vc-cam>📷 Ambil gambar</button><button type="button" class="secondary" data-vc-pick>🖼 Pilih fail</button></div><input type="file" accept="image/*" capture="environment" hidden data-vc-cam-file><input type="file" accept="image/*,application/pdf" hidden data-vc-pick-file><p class="ada-vc-ai-msg" role="status" aria-live="polite" hidden></p><img class="ada-vc-ai-prev" alt="" hidden></div>
+    <button>Simpan</button>`);
+  const f=o.querySelector('form'),err=o.querySelector('.ada-form-error'),host=f.querySelector('[data-lain-host]');
+  const total=()=>{let t=0;f.querySelectorAll('input[type=number]').forEach(i=>t+=Math.max(0,Number(i.value)||0));f.querySelector('[data-vcf-total]').textContent=money(t)};
+  f.addEventListener('input',e=>{if(e.target.type==='number'){e.target.classList.remove('is-ai');total()}});total();
+  f.querySelector('[data-lain-add]').onclick=()=>{host.insertAdjacentHTML('beforeend',lainRow());host.lastElementChild.querySelector('input').focus()};
   let pickedFile=null;const aiMsg=f.querySelector('.ada-vc-ai-msg'),prev=f.querySelector('.ada-vc-ai-prev');
   const say=(t,bad)=>{aiMsg.hidden=!t;aiMsg.textContent=t||'';aiMsg.classList.toggle('is-bad',!!bad)};
   f.querySelector('[data-vc-cam]').onclick=()=>f.querySelector('[data-vc-cam-file]').click();
@@ -1396,32 +1412,35 @@ function showVehCostForm(v,done){
   const onFile=async file=>{if(!file)return;const isPdf=/pdf/i.test(file.type);
     try{pickedFile=isPdf?file:await vcToJpeg(file);if(pickedFile.size>5*1024*1024)throw new Error('Fail melebihi 5MB.');
       if(!isPdf){prev.src=URL.createObjectURL(pickedFile);prev.hidden=false}else prev.hidden=true;
-      if(isPdf){say('📄 PDF dilampirkan. AI hanya boleh baca gambar — sila isi maklumat sendiri.');return}
+      if(isPdf){say('📄 PDF dilampirkan. AI hanya boleh baca gambar — sila isi jumlah sendiri.');return}
       say('🤖 AI sedang baca resit…');
       const res=await client.functions.invoke('scan-receipt',{body:{image:await vcB64(pickedFile),mime:'image/jpeg'}});
       if(res.error){let m=res.error.message;try{const j=await res.error.context?.json?.();if(j?.error)m=j.error}catch(_){}throw new Error(m)}
       const d=res.data?.data||{};
-      if(d.is_receipt===false){say('⚠️ AI: gambar ini mungkin bukan resit. Gambar tetap dilampirkan — sila isi sendiri.',true);return}
-      if(Number(d.amount)>0)f.elements.vc_amount.value=Number(d.amount).toFixed(2);
-      let dt0=d.receipt_date||'';const today=isoDate(new Date());if(dt0>today){const [yy,mm,dd]=dt0.split('-');const sw=`${yy}-${dd}-${mm}`;if(+dd<=12&&sw<=today)dt0=sw}
-      if(/^\d{4}-\d{2}-\d{2}$/.test(dt0)&&dt0<=today)f.elements.vc_date.value=dt0;
-      const note=[d.vendor,d.receipt_no?'No. '+d.receipt_no:'',d.summary].filter(Boolean).join(' · ').slice(0,300);if(note)f.elements.vc_notes.value=note;
-      const cat=vcGuessCat(d);let catTxt='';if(cat){const r=f.querySelector(`[name=vc_cat][value="${cat}"]`);if(r){r.checked=true;syncLab();catTxt=' · Kategori: '+vcostLabel({category:cat})}}
-      if(cat==='lain'&&!f.elements.vc_label.value)f.elements.vc_label.value=String(d.vendor||'').slice(0,80);
-      say(`✅ AI dah isi${Number(d.amount)>0?' jumlah '+money(d.amount):''}${catTxt}. Semak sebelum simpan.`);
-    }catch(x){say('AI tidak dapat baca: '+(x.message||x)+' — gambar tetap dilampirkan, sila isi sendiri.',true)}};
+      if(d.is_receipt===false){say('⚠️ AI: gambar ini mungkin bukan resit. Lampiran tetap disimpan — sila isi sendiri.',true);return}
+      const found={};(Array.isArray(d.items)?d.items:[]).forEach(it=>{const c=vcItemCat(it?.name,d.vendor);const p=Number(it?.price)*(Number(it?.qty)||1);if(c&&c!=='lain'&&p>0)found[c]=(found[c]||0)+p});
+      if(!Object.keys(found).length&&!(Array.isArray(d.items)&&d.items.length>1)){const c=vcGuessCat(d);if(c&&Number(d.amount)>0&&Number(d.amount)<=10000)found[c]=Number(d.amount)}
+      const note=[d.vendor,d.receipt_no?'No. '+d.receipt_no:''].filter(Boolean).join(' · ').slice(0,300);if(note&&!f.elements.vc_notes.value)f.elements.vc_notes.value=note;
+      const keys=Object.keys(found).filter(k=>fixed.includes(k));
+      if(!keys.length){say('⚠️ AI tidak jumpa item kos (handling fee, EWP, insurans dll.) dalam resit ini. Lampiran tetap disimpan — sila isi jumlah sendiri.',true);return}
+      keys.forEach(k=>{const inp=f.elements['vc_'+k];inp.value=found[k].toFixed(2);inp.classList.add('is-ai')});total();
+      say('✅ AI isi: '+keys.map(k=>vcostLabel({category:k})+' '+money(found[k])).join(' · ')+'. Semak kotak hijau sebelum simpan.');
+    }catch(x){say('AI tidak dapat baca: '+(x.message||x)+' — lampiran tetap disimpan, sila isi sendiri.',true)}};
   f.querySelector('[data-vc-cam-file]').onchange=e=>onFile(e.target.files[0]);
   f.querySelector('[data-vc-pick-file]').onchange=e=>onFile(e.target.files[0]);
-  f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button:not([type=button])');const fd=new FormData(f);const amount=Number(fd.get('vc_amount'));
-    if(!Number.isFinite(amount)||amount<=0){err.textContent='Jumlah mesti lebih daripada RM0.';return}
-    btn.disabled=true;err.textContent='Menyimpan…';let image_path=null;
+  f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button:not([type=button])');btn.disabled=true;err.textContent='Menyimpan…';let image_path=null;
     try{
-      const file=pickedFile;
-      if(file&&file.size){if(file.size>5*1024*1024)throw new Error('Gambar terlalu besar (maks 5MB).');const {data:u}=await client.auth.getUser();const uid=u?.user?.id;const isPdf=/pdf/i.test(file.type);const path=`${uid}/kos-kereta/${v.id}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.${isPdf?'pdf':(file.type.split('/')[1]||'jpg').replace('jpeg','jpg')}`;const {error:ue}=await client.storage.from('staff-docs').upload(path,file,{contentType:file.type||'image/jpeg'});if(ue)throw ue;image_path=path}
-      const cat=fd.get('vc_cat');const row={vehicle_id:v.id,category:cat,label:cat==='lain'?String(fd.get('vc_label')||'').trim()||null:null,amount,cost_date:fd.get('vc_date')||isoDate(new Date()),notes:String(fd.get('vc_notes')||'').trim()||null,image_path};
-      const {data,error}=await client.from('vehicle_cost_items').insert(row).select('id,vehicle_id,category,label,amount,cost_date,notes,image_path,created_by,created_at').single();if(error)throw error;
-      vehCostItems.push(data);o.remove();msg('Kos disimpan: '+vcostLabel(data)+' '+money(amount));done&&done();
-    }catch(x){if(image_path)client.storage.from('staff-docs').remove([image_path]).catch(()=>{});err.textContent='Gagal simpan: '+(x.message||x);btn.disabled=false}};
+      const today=isoDate(new Date()),notes=String(f.elements.vc_notes.value||'').trim()||null,del=[],ins=[];
+      for(const k of fixed){const want=Math.round(Math.max(0,Number(f.elements['vc_'+k].value)||0)*100)/100,cur=Math.round(sumCat(k)*100)/100;if(Math.abs(want-cur)<0.005)continue;const old=items.filter(x=>x.category===k);old.forEach(x=>del.push(x.id));if(want>0)ins.push({vehicle_id:v.id,category:k,amount:want,cost_date:today,notes:notes||old.find(x=>x.notes)?.notes||null,keep_img:old.find(x=>x.image_path)?.image_path||null})}
+      const seen=new Set();host.querySelectorAll('.ada-vcf-lain').forEach(r=>{const id=r.dataset.lainId,label=r.querySelector('[name=lain_label]').value.trim(),a=Math.round(Math.max(0,Number(r.querySelector('[name=lain_amount]').value)||0)*100)/100,old=id&&lain.find(x=>x.id===id);if(old)seen.add(id);if(old&&old.label===label&&Math.abs(Number(old.amount)-a)<0.005)return;if(old)del.push(old.id);if(a>0)ins.push({vehicle_id:v.id,category:'lain',label:label||'Lain-lain',amount:a,cost_date:today,notes,keep_img:old?.image_path||null})});
+      lain.filter(x=>!seen.has(x.id)).forEach(x=>del.push(x.id));
+      if(!del.length&&!ins.length&&!pickedFile){o.remove();return}
+      if(pickedFile){const {data:u}=await client.auth.getUser();const uid=u?.user?.id;const isPdf=/pdf/i.test(pickedFile.type);const path=`${uid}/kos-kereta/${v.id}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.${isPdf?'pdf':'jpg'}`;const {error:ue}=await client.storage.from('staff-docs').upload(path,pickedFile,{contentType:pickedFile.type||'image/jpeg'});if(ue)throw ue;image_path=path}
+      const rows=ins.map(({keep_img,...r})=>({...r,image_path:image_path||keep_img||null}));
+      if(rows.length){const {data,error}=await client.from('vehicle_cost_items').insert(rows).select('id,vehicle_id,category,label,amount,cost_date,notes,image_path,created_by,created_at');if(error)throw error;vehCostItems.push(...(data||[]))}
+      if(del.length){const {error}=await client.from('vehicle_cost_items').delete().in('id',del);if(error)throw new Error('Kos baru disimpan, tetapi kos lama gagal dibuang: '+error.message+'. Semak senarai kos.');vehCostItems=vehCostItems.filter(x=>!del.includes(x.id))}
+      o.remove();msg('Kos loan & jualan disimpan.');done&&done();
+    }catch(x){if(image_path&&!vehCostItems.some(y=>y.image_path===image_path))client.storage.from('staff-docs').remove([image_path]).catch(()=>{});err.textContent='Gagal simpan: '+(x.message||x);btn.disabled=false}};
 }
 function vehicleProfile(vehicleId){
   const v=vehicles.find(x=>x.id===vehicleId);

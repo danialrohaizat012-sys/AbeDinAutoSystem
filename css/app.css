@@ -2695,3 +2695,12 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-vc-ai-msg{margin:0;font-size:13px;color:#3ecf8e;font-weight:700}.ada-vc-ai-msg.is-bad{color:#ff9f43}
 .ada-vc-ai-prev{max-width:100%;max-height:180px;border-radius:10px;object-fit:contain;background:#fff}
 .ada-vc-ai-prev[hidden]{display:none}
+/* V149: borang kos satu skrin */
+.ada-vcf-h{font-size:12.5px!important;color:#f4c430;letter-spacing:.05em;margin:12px 0 4px!important}
+.ada-vcf-row{display:grid;grid-template-columns:1fr 130px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #ffffff10}
+.ada-vcf-row>span{font-weight:600;font-size:14px}.ada-vcf-row small{display:block;color:#9ca3af;font-size:11.5px;font-weight:500}
+.ada-form .ada-vcf-row input{margin:0!important;text-align:right;font-weight:700}
+.ada-form .ada-vcf-lain{grid-template-columns:1fr 130px}.ada-form .ada-vcf-lain input[name=lain_label]{text-align:left;font-weight:500}
+.ada-form .ada-vcf-row input.is-ai{border-color:#3ecf8e!important;background:#3ecf8e14!important}
+.ada-form .ada-vcf-addlain{width:auto!important;margin:8px 0 0!important;min-height:36px;font-size:13px}
+.ada-vcf-total{display:flex;justify-content:space-between;margin:12px 0;padding:12px;border-radius:12px;background:#f4c43014;font-weight:800}
