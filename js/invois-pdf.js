@@ -11,8 +11,9 @@ export function invoiceFields({x={},v={},c={},pays=[]}={}){
   const address=c.address||note.match(/(?:^|\n)\s*Alamat\s*:\s*([^\r\n]+)/i)?.[1]?.trim()||'';
   const sorted=[...pays].sort((a,b)=>String(a.confirmed_at||'').localeCompare(String(b.confirmed_at||'')));
   const paid=sorted.reduce((a,p)=>a+Number(p.amount||0),0);
-  const total=Number(x.agreed_price||0),ptype=x.price_type==='loan'?'loan':x.price_type==='cash'?'cash':'',ask=ptype==='loan'?Number(v.loan_price||v.asking_price||0):Number(v.asking_price||0);
-  const discount=ask>total&&total>0?ask-total:0;
+  const total=Number(x.agreed_price||0),ptype=x.price_type==='loan'?'loan':x.price_type==='cash'?'cash':'',ask=total;
+  // Hanya harga akhir yang dimasukkan dalam jualan dipaparkan (harga inventori tidak ditunjukkan)
+  const discount=0;
   const bal=Math.max(0,total-paid);
   const lastPay=sorted.length?sorted[sorted.length-1].confirmed_at:null;
   return {ptype,no:invoiceNo(x),ic,address,pays:sorted,paid,total,ask,discount,bal,date:lastPay||x.created_at,status:paid<=0?'BELUM DIBAYAR':bal>0?'DIBAYAR SEBAHAGIAN':'DIBAYAR PENUH'};
@@ -65,7 +66,7 @@ export async function buildSaleInvoicePdf(PDFLib,{x,v={},c={},pays=[],sig=null})
   top-=rowH;page.drawRectangle({x:M,y:top,width:W-2*M,height:1,color:line});
   // Ringkasan jumlah
   top-=14;const sx=W-M-230,sw=230;
-  const sumRows=[['Jumlah kecil',rm2(unit)],...(F.discount?[['Diskaun','- '+rm2(F.discount)]]:[]),['Jumlah invois',rm2(F.total)],['Bayaran diterima','- '+rm2(F.paid)]];
+  const sumRows=[['Jumlah invois',rm2(F.total)],['Bayaran diterima','- '+rm2(F.paid)]];
   const sh=sumRows.length*18+34;
   page.drawRectangle({x:sx,y:top-sh,width:sw,height:sh,color:soft,borderColor:line,borderWidth:1});
   sumRows.forEach(([k,val],i)=>{const yy=top-16-i*18;const b=k==='Jumlah invois';txt(k,sx+12,yy,{size:9.5,color:b?ink:mut,bold:b});txt(val,W-M-12,yy,{size:9.5,right:true,bold:b})});

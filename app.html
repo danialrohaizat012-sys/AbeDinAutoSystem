@@ -984,7 +984,7 @@ async function downloadSaleInvoice(saleId,btn){
   try{
     const PDFLib=await loadPdfLib();
     const v=vehicles.find(y=>y.id===x.vehicle_id)||{},c=customers.find(y=>y.id===x.customer_id)||{};
-    const {buildSaleInvoicePdf}=await import('./js/invois-pdf.js?v=4');
+    const {buildSaleInvoicePdf}=await import('./js/invois-pdf.js?v=5');
     const sig=await getSaleSig(x.id);const {bytes,fname}=await buildSaleInvoicePdf(PDFLib,{x,v,c,pays,sig});
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     msg('Invois PDF dimuat turun: '+fname);
