@@ -162,17 +162,30 @@ export function describeAttendanceAssignment(assignment, shifts, settings, punch
   const shift = a.shift_id ? (sh ? sh.name + hours(sh.start_time,sh.end_time) + (sh.active ? '' : ' · Tidak aktif') : 'Syif tidak dijumpai') : 'Waktu kerja umum' + hours(settings?.work_start,settings?.work_end);
   return { shift, work_location: describePunchLocation(punch) };
 }
+// V169: Tetapan lokasi yang dibenarkan (sama seperti Kehadiran → Lokasi staf)
+export function describeLocationRule(a, locations) {
+  if (a?.allow_punch_anywhere) return 'Bebas lokasi (boleh punch di mana-mana)';
+  const ids = a?.allowed_location_ids;
+  if (Array.isArray(ids)) { const names = ids.map(id => locations.find(l => l.id === id)?.name).filter(Boolean); return names.length ? names.join(', ') : 'Lokasi tertentu (tidak dijumpai)'; }
+  const act = locations.filter(l => l.active).map(l => l.name);
+  return act.length ? 'Semua lokasi tag: ' + act.join(', ') : 'Semua lokasi tag (belum ada lokasi)';
+}
 export async function loadAttendanceAssignment(client, staffId, viewer) {
   const unavailable = { shift:'Tidak dapat dimuatkan', work_location:'Tidak dapat dimuatkan' };
   if (viewer?.role !== 'owner' && viewer?.id !== staffId) return unavailable;
   try {
-    const [a,sh,st,punch] = await Promise.all([
-      client.from('attendance_staff').select('shift_id').eq('staff_id',staffId).maybeSingle(),
+    const [a,sh,st,punch,loc] = await Promise.all([
+      client.from('attendance_staff').select('shift_id,allowed_location_ids,allow_punch_anywhere').eq('staff_id',staffId).maybeSingle(),
       client.from('attendance_shifts').select('id,name,start_time,end_time,active'),
       client.from('attendance_settings').select('work_start,work_end').eq('id',1).maybeSingle(),
-      client.from('attendance_punches').select('location_name,lat,lng,inside,manual,punched_at').eq('staff_id',staffId).eq('kind','in').order('punched_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle()
+      client.from('attendance_punches').select('location_name,lat,lng,inside,manual,punched_at').eq('staff_id',staffId).eq('kind','in').order('punched_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle(),
+      client.from('attendance_locations').select('id,name,active').order('name')
     ]);
     const result = describeAttendanceAssignment(a.data,sh.data||[],st.data,punch.data);
+    const locations = loc.data || [];
+    result.last_punch = result.work_location;
+    if (!loc.error) result.work_location = describeLocationRule(a.data, locations);
+    result.raw = { row: a.data || null, shifts: sh.data || [], locations, settings: st.data || null, ok: !a.error && !sh.error && !loc.error };
     if ([a,sh,st].some(r=>r.error)) result.shift = unavailable.shift;
     if (punch.error) result.work_location = unavailable.work_location;
     return result;
@@ -218,7 +231,23 @@ export function mountProfile(app, ctx, staff, onBack) {
   }
   function input(f) {
     const [k, label, type, opt, src] = f;
-    if (type === "attendance") return `<div><label>${esc(label)}</label><div class="field" style="opacity:.8;overflow-wrap:anywhere">${esc(P.attendance?.[k] || "Tidak dapat dimuatkan")}</div><small class="note">${k === "work_location" ? "Lokasi daripada punch masuk terakhir." : "Ubah melalui Kehadiran → Tetapan."}</small></div>`;
+    if (type === "attendance") {
+      const R = P.attendance?.raw;
+      if (me.role !== "owner" || !R?.ok) return `<div><label>${esc(label)}</label><div class="field" style="opacity:.8;overflow-wrap:anywhere">${esc(P.attendance?.[k] || "Tidak dapat dimuatkan")}</div></div>`;
+      const row = R.row || {}, hh = (a, b) => a && b ? ` (${String(a).slice(0, 5)}–${String(b).slice(0, 5)})` : "";
+      if (k === "shift") {
+        const opts = R.shifts.filter(x => x.active || x.id === row.shift_id).sort((x, y) => String(x.start_time).localeCompare(String(y.start_time)));
+        return `<div><label>${esc(label)}</label><select class="field" name="att_shift"><option value="">Waktu kerja umum${esc(hh(R.settings?.work_start, R.settings?.work_end))}</option>${opts.map(x => `<option value="${esc(x.id)}" ${x.id === row.shift_id ? "selected" : ""}>${esc(x.name + hh(x.start_time, x.end_time) + (x.active ? "" : " · Tidak aktif"))}</option>`).join("")}</select><small class="note">Disimpan terus ke Kehadiran. Urus senarai syif di Kehadiran → Tetapan → Syif & Jadual.</small></div>`;
+      }
+      const mode = row.allow_punch_anywhere ? "anywhere" : Array.isArray(row.allowed_location_ids) ? "individual" : "global", sel = new Set(row.allowed_location_ids || []);
+      const act = R.locations.filter(l => l.active || sel.has(l.id));
+      return `<div class="full att-loc"><label>${esc(label)}</label><div class="field" style="display:grid;gap:8px;padding:10px 12px">
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600;text-transform:none;letter-spacing:0"><input type="radio" name="att_mode" value="global" ${mode === "global" ? "checked" : ""}> Semua lokasi tag (ikut tetapan umum)</label>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600;text-transform:none;letter-spacing:0"><input type="radio" name="att_mode" value="individual" ${mode === "individual" ? "checked" : ""}> Lokasi tertentu sahaja:</label>
+        <div data-att-locs style="display:flex;flex-wrap:wrap;gap:8px;padding-left:26px">${act.length ? act.map(l => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;text-transform:none;letter-spacing:0;border:1px solid var(--line);border-radius:99px;padding:5px 11px"><input type="checkbox" name="att_loc" value="${esc(l.id)}" ${sel.has(l.id) ? "checked" : ""}> ${esc(l.name)}${l.active ? "" : " (tidak aktif)"}</label>`).join("") : `<span class="note">Belum ada lokasi tag. Tambah di Kehadiran → Tetapan → Lokasi Tag (GPS).</span>`}</div>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:600;text-transform:none;letter-spacing:0"><input type="radio" name="att_mode" value="anywhere" ${mode === "anywhere" ? "checked" : ""}> Bebas lokasi (boleh punch di mana-mana)</label></div>
+        <small class="note">Disimpan terus ke Kehadiran. Punch masuk terakhir: ${esc(P.attendance?.last_punch || "-")}</small></div>`;
+    }
     let v = val(k, src); if (v == null) v = "";
     // The DB defaults extra/carry to 0; keep the first annual-leave setup form visually blank.
     // Preserve any explicit configured base, including 0, and do not overwrite existing records.
@@ -457,7 +486,20 @@ export function mountProfile(app, ctx, staff, onBack) {
           const v = { ...base, staff_id: id, pay_type: pay.pay_type || base.pay_type, rate: pay.rate ?? 0, allowance: pay.allowance ?? 0, updated_at: new Date().toISOString() };
           const { data, error } = await client.from("staff_pay").upsert(v, { onConflict: "staff_id" }).select().single(); if (error) throw error; P.pay = data;
         }
-        await saveHr(hr); P.edit = null;
+        await saveHr(hr);
+        if (key === "job" && me.role === "owner" && f.elements.att_shift && P.attendance?.raw?.ok) {
+          const R = P.attendance.raw, mode = f.querySelector("[name=att_mode]:checked")?.value || "global";
+          const shiftId = f.elements.att_shift.value || null;
+          if (shiftId && !R.shifts.some(x => x.id === shiftId)) throw new Error("Syif tidak sah.");
+          const ids = mode === "individual" ? [...new Set([...f.querySelectorAll("[name=att_loc]:checked")].map(x => x.value))] : null;
+          if (ids && (!ids.length || ids.some(x => !R.locations.some(l => l.id === x && l.active)))) throw new Error("Pilih sekurang-kurangnya satu lokasi aktif.");
+          const patch = { shift_id: shiftId, allowed_location_ids: ids, allow_punch_anywhere: mode === "anywhere", updated_at: new Date().toISOString() };
+          const q = client.from("attendance_staff");
+          const { error } = await (R.row ? q.update(patch).eq("staff_id", id) : q.insert({ staff_id: id, ...patch })).select().single();
+          if (error) throw error;
+          P.attendance = await loadAttendanceAssignment(client, id, me);
+        }
+        P.edit = null;
       }, TITLE[key] + " disimpan.");
     });
     app.querySelectorAll("[data-up]").forEach(i => i.onchange = () => { const file = i.files[0]; if (!file) return; const k = i.dataset.up;
