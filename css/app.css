@@ -2717,3 +2717,12 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-claim-alert{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:12px 14px;border:1px solid #ef4444;border-radius:14px;background:rgba(239,68,68,.10)}
 .ada-claim-alert b{display:block;color:#ef4444}.ada-claim-alert small{display:block;opacity:.85;margin-top:2px}
 .ada-claim-alert button{min-height:40px;padding:0 16px;border-radius:999px;white-space:nowrap}
+/* V158 untung setiap kereta */
+.ada-cpr .cpr-sorts{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.ada-cpr .cpr-sorts button{min-height:38px;padding:0 14px;border-radius:999px;font-size:13px}
+.ada-cpr td small{display:block;opacity:.7;font-size:12px}
+.ada-cpr .cpr-pr{text-align:right;white-space:nowrap}.ada-cpr tr:not(.cpr-neg):not(.cpr-miss) .cpr-pr b{color:#22c55e}
+.ada-cpr tr.cpr-neg .cpr-pr b{color:#ef4444}.ada-cpr tr.cpr-miss{opacity:.65}
+.ada-cpr tfoot td{border-top:2px solid rgba(128,128,128,.4);font-weight:700}
+.ada-cpr .cpr-open{min-height:32px;padding:0 12px;font-size:12px}
+.ada-cpr .cpr-note{font-size:12px;opacity:.75;margin:8px 0 0}

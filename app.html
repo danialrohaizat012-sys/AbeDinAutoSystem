@@ -86,7 +86,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=55.4">
+<link rel="stylesheet" href="css/app.css?v=55.5">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -508,6 +508,20 @@ function canPage(p,page){if(!p)return false;if(page==='marketingads')return p.ro
 
 let reportYear=String(new Date().getFullYear()),reportMonth=String(new Date().getMonth()+1).padStart(2,'0'),reportDay='',reportScale='daily';
 const reportMYDate=v=>{if(!v)return '';const d=new Date(v);if(!Number.isFinite(d.getTime()))return '';const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(d);const x=k=>p.find(z=>z.type===k)?.value||'';return x('year')+'-'+x('month')+'-'+x('day')};
+/* V158: untung bersih setiap kereta (formula sama dengan carProfitStrip) */
+let cprSort='untung';
+function carProfitReport(chosen){
+  const ids=new Set(chosen.filter(r=>!['cancelled','canceled','void'].includes(String(r.status||'').toLowerCase())).map(r=>r.id));
+  const list=sales.filter(x=>ids.has(x.id)).map(x=>{const v=vehicles.find(y=>y.id===x.vehicle_id)||{};const sell=profitAmt(x),cost=Number(v.purchase_cost||0),rep=Number((typeof inspCosts!=='undefined'&&inspCosts[v.id]?.kos)||0),xc=v.id?extraCosts(v):{total:0,parts:[]},tot=cost+rep+xc.total,pr=sell-tot;return{x,v,sell,cost,rep,xc,tot,pr,pct:tot>0?pr/tot*100:null,ok:cost>0&&sell>0}});
+  const key={untung:(a,b)=>b.pr-a.pr,rugi:(a,b)=>a.pr-b.pr,margin:(a,b)=>(b.pct??-1e9)-(a.pct??-1e9),tarikh:(a,b)=>String(b.x.sold_at||b.x.created_at).localeCompare(String(a.x.sold_at||a.x.created_at))}[cprSort]||((a,b)=>b.pr-a.pr);
+  list.sort((a,b)=>(b.ok-a.ok)||key(a,b));
+  const good=list.filter(r=>r.ok),sum=good.reduce((a,r)=>a+r.pr,0),sumSell=good.reduce((a,r)=>a+r.sell,0),loss=good.filter(r=>r.pr<0).length,miss=list.length-good.length;
+  const sg=v=>(v<0?'−':'')+money(Math.abs(v));
+  const kpis='<div class="ada-r-kpis">'+[['Jumlah untung bersih',sg(sum),good.length+' kereta lengkap kos'],['Purata setiap kereta',good.length?sg(sum/good.length):'—','Untung ÷ bilangan kereta'],['Margin',sumSell?(sum/sumSell*100).toFixed(1)+'%':'—','Untung ÷ harga jual'],['Kereta rugi',String(loss),miss?miss+' kereta modal belum diisi':'Semua kos lengkap']].map(([a,b,c])=>'<div class="ada-r-kpi"><small>'+a+'</small><strong>'+b+'</strong><em>'+c+'</em></div>').join('')+'</div>';
+  const sorts=[['untung','Untung tertinggi'],['rugi','Untung terendah'],['margin','Margin %'],['tarikh','Terbaru']].map(([k,t])=>'<button type="button" class="'+(cprSort===k?'on':'secondary')+'" data-cpr-sort="'+k+'">'+t+'</button>').join('');
+  const rows=list.map(r=>'<tr class="'+(!r.ok?'cpr-miss':r.pr<0?'cpr-neg':'')+'"><td><b>'+safe(r.v.plate||'-')+'</b><small>'+safe([r.v.year,r.v.make,r.v.model].filter(Boolean).join(' '))+(r.x.price_type==='loan'?' · Loan':'')+'</small></td><td>'+(r.x.sold_at||r.x.created_at?dmy(r.x.sold_at||r.x.created_at):'-')+'</td><td>'+money(r.sell)+'</td><td>'+(r.cost?money(r.cost):'<em>Belum diisi</em>')+'</td><td>'+(r.rep?money(r.rep):'—')+'</td><td title="'+safe(r.xc.parts.join(' · '))+'">'+(r.xc.total?money(r.xc.total):'—')+'</td><td class="cpr-pr"><b>'+(r.ok?sg(r.pr):'—')+'</b>'+(r.ok&&r.pct!==null?'<small>'+(r.pct<0?'−':'')+Math.abs(r.pct).toFixed(1)+'%</small>':'')+'</td><td><button type="button" class="secondary cpr-open" data-cpr-open="'+safe(r.v.id||'')+'">Lihat</button></td></tr>').join('');
+  return '<section class="ada-r-card ada-cpr"><h3>Untung Bersih Setiap Kereta ('+list.length+')</h3><p>Harga jual − (modal + kos baiki Pemeriksaan + kos lain: tukar nama, Puspakom, transport, komisen ejen, kos loan). Formula sama dengan profil kereta.</p>'+kpis+'<div class="cpr-sorts">'+sorts+'</div><div class="ada-r-scroll"><table class="ada-r-table"><thead><tr><th>Kereta</th><th>Tarikh</th><th>Harga jual</th><th>Modal</th><th>Kos baiki</th><th>Kos lain</th><th>Untung <small>(% atas kos)</small></th><th></th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">Tiada jualan untuk tempoh dipilih.</td></tr>')+'</tbody>'+(good.length?'<tfoot><tr><td colspan="2"><b>Jumlah ('+good.length+' kereta)</b></td><td>'+money(sumSell)+'</td><td colspan="3"></td><td class="cpr-pr"><b>'+sg(sum)+'</b></td><td></td></tr></tfoot>':'')+'</table></div>'+(miss?'<p class="cpr-note">'+miss+' kereta tidak dikira dalam jumlah kerana modal atau harga jual belum diisi.</p>':'')+'</section>';
+}
 function salesReportCloud(){
   const rows=sales.map(x=>{const vehicle=vehicles.find(v=>v.id===x.vehicle_id)||{};const pp=payments.filter(p=>p.sale_id===x.id);const paid=pp.reduce((v,p)=>v+Number(p.amount||0),0);const price=saleAmt(x);return {id:x.id,date:reportMYDate(x.created_at),soldDate:reportMYDate(x.sold_at),model:[vehicle.make,vehicle.model].filter(Boolean).join(' ')||'Tidak diketahui',plate:vehicle.plate||'-',price,paid,balance:Math.max(0,price-paid),status:x.status,advisor:x.advisor_id||'Tidak ditetapkan'}}).filter(x=>x.date);
   const years=[...new Set([...rows.map(x=>x.date.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
@@ -534,10 +548,13 @@ function salesReportCloud(){
   '<div class="ada-r-grid"><section class="ada-r-card"><h3>Graf Nilai Jualan</h3><p>RM mengikut '+(reportScale==='monthly'?'bulan':'hari')+'</p>'+bar('value','Graf nilai jualan')+'</section><section class="ada-r-card"><h3>Graf Bilangan Kereta</h3><p>Bilangan transaksi mengikut '+(reportScale==='monthly'?'bulan':'hari')+'</p>'+bar('count','Graf unit dijual')+'</section></div>'+
   '<div class="ada-r-grid"><section class="ada-r-card"><h3>Model Terlaris</h3><p>Mengikut nilai jualan tempoh dipilih</p>'+ranks('model')+'</section><section class="ada-r-card"><h3>Prestasi Sales Advisor</h3><p>Ditunjukkan mengikut ID staff dalam rekod</p>'+ranks('advisor')+'</section></div>'+
   '<section class="ada-r-card"><h3>Butiran Transaksi ('+chosen.length+')</h3><div class="ada-r-scroll"><table class="ada-r-table"><thead><tr><th>Tarikh</th><th>Kereta / Plat</th><th>Nilai Jualan</th><th>Bayaran</th><th>Baki</th><th>Status</th></tr></thead><tbody>'+(lines||'<tr><td colspan="6">Tiada jualan direkod untuk tempoh dipilih.</td></tr>')+'</tbody></table></div></section>'+
+  (profile?.role==='owner'?carProfitReport(chosen):'')+
   '<div class="ada-r-note">Graf dikira berdasarkan tarikh rekod jualan (created_at) dalam waktu Malaysia. Jumlah bayaran dikaitkan dengan transaksi tersebut dan bukan semestinya diterima pada tarikh yang sama. Status Sold tidak bermaksud keuntungan bersih.</div></div>';
 }
 function bindSalesReportCloud(){
   [['ada-r-scale',v=>{reportScale=v;if(v==='monthly')reportDay=''}],['ada-r-year',v=>{reportYear=v;reportDay=''}],['ada-r-month',v=>{reportMonth=v;reportDay=''}],['ada-r-day',v=>{reportDay=v;reportScale='daily'}]].forEach(([id,fn])=>el(id)?.addEventListener('change',e=>{fn(e.target.value);renderCloud()}));
+  document.querySelectorAll('[data-cpr-sort]').forEach(b=>b.addEventListener('click',()=>{cprSort=b.dataset.cprSort;const y=window.scrollY;renderCloud();window.scrollTo(0,y)}));
+  document.querySelectorAll('[data-cpr-open]').forEach(b=>b.addEventListener('click',()=>{if(!b.dataset.cprOpen)return;vehicleProfileId=b.dataset.cprOpen;current='vehicleProfile';renderCloud();window.scrollTo(0,0)}));
 }
 
 
