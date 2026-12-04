@@ -1619,6 +1619,11 @@ html.ada-light .ada-theme-toggle{background:#121417!important;border-color:#1214
 html.ada-light .ada-theme-toggle .ada-ico-sun{display:none}
 html.ada-light .ada-theme-toggle .ada-ico-moon{display:block}
 @media(max-width:520px){.ada-theme-label{display:none}.ada-theme-toggle{padding:6px 10px!important}}
+.ada-logout-btn{display:inline-flex!important;align-items:center;gap:7px;min-height:38px!important;padding:6px 14px!important;border-radius:999px!important;background:#ec5b5b1a!important;border:1px solid #ec5b5b66!important;color:#ff8a8a!important;font-size:12.5px!important;font-weight:700!important;box-shadow:none!important;cursor:pointer;width:auto!important;margin:0!important}
+.ada-logout-btn[hidden]{display:none!important}
+.ada-logout-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+html.ada-light .ada-logout-btn{background:#fff!important;border-color:#d64545!important;color:#c03030!important}
+@media(max-width:520px){.ada-logout-label{display:none}.ada-logout-btn{padding:6px 10px!important}}
 /* V66 tema terang admin (dijana daripada tema gelap) */
 html.ada-light:not(.ada-public-route){color:#161410!important;background:#f5f5f6!important}
 html.ada-light:not(.ada-public-route) body{background:radial-gradient(ellipse at 78% -20%,#ffffff 0%,transparent 48%),#f5f5f6!important}
