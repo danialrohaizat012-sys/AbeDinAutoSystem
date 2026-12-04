@@ -1,10 +1,10 @@
-import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=3";
+import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=4";
 import { mountPayrollQueue } from "./payroll-handoff.mjs?v=2";
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=26";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=14";
+import { CSS } from "./staff.js?v=27";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=15";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -211,7 +211,7 @@ export function mountStaffMe(host, ctx) {
     app.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
       const a = b.dataset.act;
       if (a === "slip") loadSlip();
-      if (a === "recordprint" && !S.slipBusy && S.payroll?.kind === "recorded" && !printRecordedPayroll(S.payroll.record,{name:me.full_name})) say("Benarkan pop-up untuk cetak.","err");
+      if (a === "recordprint" && !S.slipBusy && S.payroll?.kind === "recorded" && !printRecordedPayroll(S.payroll.record,{name:me.full_name,hr:S.hr,pay:S.pay})) say("Benarkan pop-up untuk cetak.","err");
       if (a === "edinfo") { S.editInfo = true; render(); }
       if (a === "noinfo") { S.editInfo = false; render(); }
       if (a === "print" && S.slip && !printSlip(S.slip, { name: me.full_name, month: S.month, ic: S.hr.ic_no, code: S.hr.staff_code, position: S.hr.position, bank: [S.hr.bank_name, S.hr.bank_account].filter(Boolean).join(" "), epf: S.hr.epf_no, socso: S.hr.socso_no })) say("Benarkan pop-up untuk cetak.", "err");

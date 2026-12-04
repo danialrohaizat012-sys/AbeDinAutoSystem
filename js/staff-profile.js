@@ -1,6 +1,6 @@
-import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=3";
+import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=4";
 import { mountHandoffPreview, closedMonth } from "./payroll-handoff.mjs?v=2";
-import { manualFormHtml, bindManualForm } from "./payroll-manual.mjs?v=1";
+import { manualFormHtml, bindManualForm } from "./payroll-manual.mjs?v=2";
 // Abe Din Auto – Profil HR staff penuh (dibuka dari menu Staff → Profil). Hanya Owner.
 // Data: staff_hr, staff_pay, staff_work_history, staff_chronology, staff_advances, staff_leaves,
 // dokumen dalam bucket peribadi "staff-docs" (lihat V73_STAFF_HR.sql).
@@ -369,7 +369,7 @@ export function mountProfile(app, ctx, staff, onBack) {
       if (a === "slip") { P.manual = false; loadSlip(); }
       if (a === "payroll-manual") { P.manual = !P.manual; if (P.manual && !P.payroll && !P.slipBusy) loadSlip(); else render(); }
       if (a === "payroll-correction") prepareCorrection();
-      if (a === "recordprint" && !P.slipBusy && P.payroll?.kind === "recorded" && !printRecordedPayroll(P.payroll.record,{name:staff.full_name})) say("Benarkan pop-up untuk cetak.","err");
+      if (a === "recordprint" && !P.slipBusy && P.payroll?.kind === "recorded" && !printRecordedPayroll(P.payroll.record,{name:staff.full_name,hr:P.hr,pay:P.pay})) say("Benarkan pop-up untuk cetak.","err");
       if (a === "slipprint" && P.slip && !P.printSlip(P.slip, { name: staff.full_name, month: P.slipMonth, ic: P.hr.ic_no, code: P.hr.staff_code, position: P.hr.position, bank: [P.hr.bank_name, P.hr.bank_account].filter(Boolean).join(" "), epf: P.hr.epf_no, socso: P.hr.socso_no })) say("Benarkan pop-up untuk cetak.", "err");
       if (a === "pledge") run(() => saveHr({ pledge_signed_at: new Date().toISOString(), pledge_signer: P.hr.pledge_signer || staff.full_name, pledge_signer_ic: P.hr.pledge_signer_ic || P.hr.ic_no }), "Ikrar direkodkan.");
     });

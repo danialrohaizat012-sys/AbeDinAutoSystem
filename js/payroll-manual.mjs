@@ -1,7 +1,7 @@
 // V161: Gaji Manual (Owner) — untuk bulan yang kiraan kehadiran tidak tepat (cth. mula guna sistem pertengahan bulan).
 // Draf manual melalui aliran sama: pratonton → serah kepada penyemak HR → Owner luluskan di Kelulusan Payroll.
 import { STATUTORY } from './payroll-review.mjs?v=2';
-import { validateSnapshot } from './payroll-slip.mjs?v=3';
+import { validateSnapshot } from './payroll-slip.mjs?v=4';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const EARN = [['base','Gaji asas (manual)'],['allowance','Elaun'],['ot','Kerja lebih masa (OT)'],['bonus','Komisen / bonus / insentif'],['other_in','Pendapatan lain']];
 export const DEDUCT = [['advance','Potongan advance'],['other_out','Potongan lain']];
