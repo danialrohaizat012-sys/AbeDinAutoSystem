@@ -138,35 +138,44 @@ import { mountLetters } from "./hr-letters.mjs?v=4";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 
-// V168: Attendance is the sole source of truth for default shift and allowed punch locations.
-export function describeAttendanceAssignment(assignment, shifts, locations, settings) {
+// V168: Default shift from attendance settings; workplace from latest actual punch-in.
+export function describePunchLocation(punch) {
+  if (!punch) return 'Belum ada rekod punch masuk';
+  const name = String(punch.location_name || '').trim();
+  const hasGps = punch.lat != null && punch.lng != null &&
+    Number.isFinite(Number(punch.lat)) && Number.isFinite(Number(punch.lng));
+  const gps = hasGps ? Number(punch.lat).toFixed(5) + ', ' + Number(punch.lng).toFixed(5) : '';
+  let location;
+  if (punch.manual && !hasGps && !name) location = 'Punch manual · Tiada lokasi direkod';
+  else if (punch.inside === false) location = (name ? 'Luar kawasan ' + name : 'Luar kawasan') + (gps ? ' · GPS ' + gps : '');
+  else if (name && name !== 'Bebas lokasi') location = name;
+  else if (gps) location = (name ? name + ' · ' : '') + 'GPS ' + gps;
+  else location = name || 'Tiada lokasi direkod';
+  const date = new Date(punch.punched_at || '');
+  const stamp = Number.isFinite(date.getTime()) ? date.toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+  return location + (stamp ? ' · Punch masuk ' + stamp : '');
+}
+export function describeAttendanceAssignment(assignment, shifts, settings, punch) {
   const a = assignment || {};
   const hours = (start, end) => start && end ? ' (' + String(start).slice(0,5) + '–' + String(end).slice(0,5) + ')' : '';
   const sh = shifts.find(x => x.id === a.shift_id);
   const shift = a.shift_id ? (sh ? sh.name + hours(sh.start_time,sh.end_time) + (sh.active ? '' : ' · Tidak aktif') : 'Syif tidak dijumpai') : 'Waktu kerja umum' + hours(settings?.work_start,settings?.work_end);
-  let work_location;
-  if (a.allow_punch_anywhere === true) work_location = 'Bebas lokasi (GPS direkod)';
-  else if (a.allowed_location_ids == null) {
-    const active = locations.filter(l => l.active).map(l => l.name);
-    work_location = active.length ? 'Semua lokasi aktif: ' + active.join(', ') : 'Belum ada lokasi aktif';
-  } else {
-    const active = locations.filter(l => l.active && a.allowed_location_ids.includes(l.id)).map(l => l.name);
-    work_location = active.length ? active.join(', ') : 'Tiada lokasi individu aktif';
-  }
-  return { shift, work_location };
+  return { shift, work_location: describePunchLocation(punch) };
 }
 export async function loadAttendanceAssignment(client, staffId, viewer) {
   const unavailable = { shift:'Tidak dapat dimuatkan', work_location:'Tidak dapat dimuatkan' };
   if (viewer?.role !== 'owner' && viewer?.id !== staffId) return unavailable;
   try {
-    const [a,sh,loc,st] = await Promise.all([
-      client.from('attendance_staff').select('shift_id,allowed_location_ids,allow_punch_anywhere').eq('staff_id',staffId).maybeSingle(),
+    const [a,sh,st,punch] = await Promise.all([
+      client.from('attendance_staff').select('shift_id').eq('staff_id',staffId).maybeSingle(),
       client.from('attendance_shifts').select('id,name,start_time,end_time,active'),
-      client.from('attendance_locations').select('id,name,active'),
-      client.from('attendance_settings').select('work_start,work_end').eq('id',1).maybeSingle()
+      client.from('attendance_settings').select('work_start,work_end').eq('id',1).maybeSingle(),
+      client.from('attendance_punches').select('location_name,lat,lng,inside,manual,punched_at').eq('staff_id',staffId).eq('kind','in').order('punched_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle()
     ]);
-    if ([a,sh,loc,st].some(r=>r.error)) return unavailable;
-    return describeAttendanceAssignment(a.data,sh.data||[],loc.data||[],st.data);
+    const result = describeAttendanceAssignment(a.data,sh.data||[],st.data,punch.data);
+    if ([a,sh,st].some(r=>r.error)) result.shift = unavailable.shift;
+    if (punch.error) result.work_location = unavailable.work_location;
+    return result;
   } catch { return unavailable; }
 }
 
@@ -209,7 +218,7 @@ export function mountProfile(app, ctx, staff, onBack) {
   }
   function input(f) {
     const [k, label, type, opt, src] = f;
-    if (type === "attendance") return `<div><label>${esc(label)}</label><div class="field" style="opacity:.8;overflow-wrap:anywhere">${esc(P.attendance?.[k] || "Tidak dapat dimuatkan")}</div><small class="note">Ubah melalui Kehadiran → Tetapan.</small></div>`;
+    if (type === "attendance") return `<div><label>${esc(label)}</label><div class="field" style="opacity:.8;overflow-wrap:anywhere">${esc(P.attendance?.[k] || "Tidak dapat dimuatkan")}</div><small class="note">${k === "work_location" ? "Lokasi daripada punch masuk terakhir." : "Ubah melalui Kehadiran → Tetapan."}</small></div>`;
     let v = val(k, src); if (v == null) v = "";
     // The DB defaults extra/carry to 0; keep the first annual-leave setup form visually blank.
     // Preserve any explicit configured base, including 0, and do not overwrite existing records.
