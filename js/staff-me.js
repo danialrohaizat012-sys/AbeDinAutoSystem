@@ -4,8 +4,8 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=30";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=18";
+import { CSS } from "./staff.js?v=31";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=19";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -181,18 +181,21 @@ export function mountStaffMe(host, ctx) {
   function vInfo() {
     const h = S.hr, mask = v => v ? String(v).replace(/.(?=.{4})/g, "•") : "-";
     const kv = rows => `<div class="kv">${rows.map(([a, b]) => `<div><span>${a}</span><span>${esc(b == null || b === "" ? "-" : b)}</span></div>`).join("")}</div>`;
-    const ed = S.editInfo;
+    const canEdit = me.role === "owner" || h.self_edit_enabled === true;
+    const ed = canEdit && S.editInfo;
     const inp = (k, l, t = "text") => `<div class="${t === "area" ? "full" : ""}"><label>${l}</label>${t === "area" ? `<textarea class="field" name="${k}" rows="2">${esc(h[k] || "")}</textarea>` : `<input class="field" name="${k}" type="${t}" value="${esc(h[k] ?? "")}">`}</div>`;
-    return `<div class="sec"><div class="row"><h4 class="grow">Hubungan & waris</h4>${ed ? "" : `<button class="btn sm" data-act="edinfo">✎ Kemas kini</button>`}</div>
+    return `<div class="sec"><div class="row"><h4 class="grow">Hubungan & waris</h4>${ed ? "" : canEdit ? `<button class="btn sm" data-act="edinfo">✎ Kemas kini</button>` : `<span class="chip c-off">Dikunci Owner</span>`}</div>
       ${ed ? `<form class="form" id="f-info" style="border:0;padding:0;background:none">${inp("phone", "Telefon", "tel")}${inp("email_alt", "Emel peribadi", "email")}${inp("address", "Alamat semasa", "area")}${inp("mailing_address", "Alamat surat-menyurat", "area")}
           <div><label>Status perkahwinan</label><select class="field" name="marital"><option value="">-</option>${[["single", "Bujang"], ["married", "Berkahwin"], ["divorced", "Bercerai"], ["widowed", "Balu / Duda"]].map(([k, t]) => `<option value="${k}" ${h.marital === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
           ${inp("children", "Bilangan anak", "number")}${inp("dependents", "Bilangan tanggungan", "number")}${inp("emergency_name", "Waris kecemasan")}${inp("emergency_relation", "Hubungan")}${inp("emergency_phone", "Telefon waris", "tel")}${inp("emergency_phone2", "Telefon waris (2)", "tel")}
+          <div class="full"><h4>Maklumat peribadi</h4></div>${inp("ic_no", "No. IC")}${inp("dob", "Tarikh lahir", "date")}
+          <div><label>Jantina</label><select class="field" name="gender"><option value="">-</option>${[["male", "Lelaki"], ["female", "Perempuan"]].map(([k,t]) => `<option value="${k}" ${h.gender === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>${inp("religion", "Agama")}${inp("race", "Bangsa")}${inp("citizenship", "Warganegara")}
           <div class="full row"><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-act="noinfo">Batal</button></div></form>`
         : kv([["Telefon", h.phone], ["Emel peribadi", h.email_alt], ["Alamat", h.address], ["Alamat surat", h.mailing_address], ["Status perkahwinan", { single: "Bujang", married: "Berkahwin", divorced: "Bercerai", widowed: "Balu / Duda" }[h.marital]], ["Anak / tanggungan", `${h.children || 0} / ${h.dependents || 0}`], ["Waris kecemasan", h.emergency_name ? `${h.emergency_name}${h.emergency_relation ? " (" + h.emergency_relation + ")" : ""}` : ""], ["Telefon waris", [h.emergency_phone, h.emergency_phone2].filter(Boolean).join(" / ")]])}</div>
       <div class="sec"><h4>Peribadi</h4>${kv([["Nama", me.full_name], ["No. IC", h.ic_no], ["Tarikh lahir", dmy(h.dob)], ["Jantina", { male: "Lelaki", female: "Perempuan" }[h.gender]], ["Agama", h.religion], ["Bangsa", h.race], ["Warganegara", h.citizenship]])}</div>
       <div class="sec"><h4>Pekerjaan</h4>${kv([["Jawatan", h.position], ["Jabatan", h.department], ["Kategori", CATEGORY[h.category]], ["Jenis", EMP_TYPE[h.employment_type]], ["Tarikh mula", dmy(h.join_date)], ["Tarikh pengesahan", dmy(h.confirm_date)], ["Syif", h.shift], ["Lokasi", h.work_location]])}</div>
       <div class="sec"><h4>Bank & statutori</h4>${kv([["Bank", h.bank_name], ["No. akaun", mask(h.bank_account)], ["No. KWSP", h.epf_no], ["No. PERKESO", h.socso_no], ["No. SIP", h.sip_no], ["No. cukai", h.tax_no]])}
-        <p class="note" style="margin-top:6px">Maklumat peribadi, pekerjaan dan bank hanya boleh diubah oleh Owner. Hubungi Owner jika ada kesilapan.</p></div>`;
+        <p class="note" style="margin-top:6px">${canEdit ? "Anda boleh mengemas kini hubungan, waris dan butiran peribadi." : "Hubungi Owner untuk membuka akses kemas kini."} Nama akaun, pekerjaan dan bank hanya boleh diubah oleh Owner.</p></div>`;
   }
 
   function render() {
@@ -217,7 +220,7 @@ export function mountStaffMe(host, ctx) {
       const a = b.dataset.act;
       if (a === "slip") loadSlip();
       if (a === "recordprint" && !S.slipBusy && S.payroll?.kind === "recorded" && !printRecordedPayroll(S.payroll.record,{name:me.full_name,hr:S.hr,pay:S.pay,signatures:S.sigs||{}})) say("Benarkan pop-up untuk cetak.","err");
-      if (a === "edinfo") { S.editInfo = true; render(); }
+      if (a === "edinfo" && (me.role === "owner" || S.hr.self_edit_enabled === true)) { S.editInfo = true; render(); }
       if (a === "noinfo") { S.editInfo = false; render(); }
       if (a === "print" && S.slip && !printSlip(S.slip, { name: me.full_name, month: S.month, ic: S.hr.ic_no, code: S.hr.staff_code, position: S.hr.position, bank: [S.hr.bank_name, S.hr.bank_account].filter(Boolean).join(" "), epf: S.hr.epf_no, socso: S.hr.socso_no })) say("Benarkan pop-up untuk cetak.", "err");
     });
@@ -254,7 +257,7 @@ export function mountStaffMe(host, ctx) {
           const { error } = await client.from("staff_advances").insert({ staff_id: uid, amount: a, months: m, start_month: fa.start_month.value, monthly: +(a / m).toFixed(2), note: fa.note.value.trim(), status: "requested", created_by: uid }); if (error) throw error;
         }, "Permohonan advance dihantar."); }; }
     const fi = app.querySelector("#f-info");
-    if (fi) fi.onsubmit = ev => { ev.preventDefault(); const p = Object.fromEntries(new FormData(fi));
+    if (fi) fi.onsubmit = ev => { ev.preventDefault(); if (me.role !== "owner" && S.hr.self_edit_enabled !== true) { S.editInfo = false; render(); return; } const p = Object.fromEntries(new FormData(fi));
       run(fi.querySelector("[type=submit]"), async () => { const { error } = await client.rpc("staff_update_self", { p }); if (error) throw error; S.editInfo = false; }, "Maklumat dikemas kini."); };
   }
 

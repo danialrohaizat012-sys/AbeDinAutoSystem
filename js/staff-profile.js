@@ -339,7 +339,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (!P.hr) { app.innerHTML = `<div class="empty">Memuatkan profil…</div>`; return; }
     const payNote = `<p class="note full" style="margin:0">Jenis gaji, kadar dan elaun dikongsi dengan modul Kehadiran (kiraan gaji).</p>`;
     app.innerHTML = `<div class="pf">${header()}${P.err ? `<p class="msg err">${esc(P.err)}</p>` : ""}<p class="msg ${P.cls}" id="pmsg">${esc(P.msg)}</p>
-      ${photoBox()}${section("personal")}${section("job", `<div class="kv"><div><span>Peranan sistem</span><span>${esc({ owner: "Owner", operations: "Operations", sales_advisor: "Sales Advisor" }[staff.role] || staff.role)}</span></div><div><span>Tempoh khidmat</span><span>${esc(serviceText(P.hr.join_date))}</span></div></div>`)}
+      ${photoBox()}${me.role === "owner" ? `<div class="sec"><div class="row"><h4 class="grow">Akses edit Profil Saya</h4><span class="chip ${P.hr.self_edit_enabled === true ? "c-on" : "c-off"}">${P.hr.self_edit_enabled === true ? "Dibuka" : "Dikunci"}</span><button class="btn sm ${P.hr.self_edit_enabled === true ? "bad" : "pri"}" data-a="self-edit-toggle" ${P.err ? "disabled" : ""}>${P.hr.self_edit_enabled === true ? "Kunci edit staf" : "Buka edit staf"}</button></div><p class="note">Benarkan staf ini mengemas kini hubungan, waris dan maklumat peribadi sendiri. Nama akaun, pekerjaan, bank dan gaji kekal di bawah kawalan Owner.</p></div>` : ""}${section("personal")}${section("job", `<div class="kv"><div><span>Peranan sistem</span><span>${esc({ owner: "Owner", operations: "Operations", sales_advisor: "Sales Advisor" }[staff.role] || staff.role)}</span></div><div><span>Tempoh khidmat</span><span>${esc(serviceText(P.hr.join_date))}</span></div></div>`)}
       ${section("contract")}${section("payroll", "", payNote)}${slipView()}${claimView()}${advView()}${leaveView()}${histView()}${chronoView()}${section("docs", docsExtra())}<details class="sec" id="hr-letters-wrap"><summary>Surat HR digital</summary><div id="hr-letters"></div></details><details class="sec" id="hr-discipline-wrap"><summary>Disiplin &amp; penambahbaikan</summary><div id="hr-discipline"></div></details></div>`;
     const letters = app.querySelector("#hr-letters-wrap"); if (letters) letters.ontoggle = () => { if (letters.open && !letters.dataset.loaded) { letters.dataset.loaded = "1"; mountLetters(letters.querySelector("#hr-letters"), ctx, staff); } };
     const discipline = app.querySelector("#hr-discipline-wrap"); if (discipline) discipline.ontoggle = () => { if (discipline.open && !discipline.dataset.loaded) { discipline.dataset.loaded = "1"; mountDiscipline(discipline.querySelector("#hr-discipline"), ctx, staff); } };
@@ -348,6 +348,7 @@ export function mountProfile(app, ctx, staff, onBack) {
 
   async function saveHr(patch) {
     const row = { ...P.hr, ...patch, staff_id: id, updated_at: new Date().toISOString(), updated_by: me.id || null };
+    delete row.self_edit_enabled; // never overwrite access from a stale profile form
     const { data, error } = await client.from("staff_hr").upsert(row, { onConflict: "staff_id" }).select().single();
     if (error) throw error; P.hr = data;
   }
@@ -367,6 +368,13 @@ export function mountProfile(app, ctx, staff, onBack) {
     app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
       const a = b.dataset.a;
       if (a === "back") return onBack();
+      if (a === "self-edit-toggle" && me.role === "owner" && !b.disabled) {
+        const next = P.hr.self_edit_enabled !== true; b.disabled = true;
+        run(async () => { try {
+          const { data, error } = await client.from("staff_hr").upsert({ staff_id: id, self_edit_enabled: next, updated_at: new Date().toISOString(), updated_by: me.id }, { onConflict: "staff_id" }).select().single();
+          if (error) throw error; P.hr = data;
+        } finally { b.disabled = false; } }, next ? "Akses edit staf dibuka." : "Akses edit staf dikunci.");
+      }
       if (a === "cancel") { P.edit = null; render(); }
       if (a === "pdf") printPdf();
       if (a === "slip") { P.manual = false; loadSlip(); }
