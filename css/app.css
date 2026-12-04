@@ -2726,3 +2726,54 @@ html.ada-light:not(.ada-public-route) #ada-cloud-message-login{color:#8a6500!imp
 .ada-cpr tfoot td{border-top:2px solid rgba(128,128,128,.4);font-weight:700}
 .ada-cpr .cpr-open{min-height:32px;padding:0 12px;font-size:12px}
 .ada-cpr .cpr-note{font-size:12px;opacity:.75;margin:8px 0 0}
+/* V160: Penyata Untung Rugi */
+.pl-tabs{display:flex;gap:6px;padding:5px;background:#151b1c;border:1px solid #394242;border-radius:14px;margin-bottom:14px;width:max-content;max-width:100%}
+.pl-tabs button,#ada-cloud-gate .pl-tabs button{border:0!important;background:transparent!important;color:#b9c2c2!important;box-shadow:none!important;margin:0!important;border-radius:10px;padding:10px 18px;font-weight:700;min-height:42px;cursor:pointer;box-shadow:none}
+#ada-cloud-gate .pl-tabs button.on,.pl-tabs button.on{background:linear-gradient(120deg,#ffeca2,#f2cc34)!important;color:#1b150a!important}
+.pl .pl-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.pl .pl-eyebrow{color:#fbd748;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:800}
+.pl .pl-head h2{font-size:clamp(22px,3vw,30px);margin:4px 0 0!important}
+.pl-badge{display:grid;gap:2px;text-align:right;padding:12px 18px;border-radius:15px;background:linear-gradient(135deg,#14352a,#0f1d19);border:1px solid #2f7a57}
+.pl-badge small{color:#9fe3c2;font-size:11px;text-transform:uppercase;letter-spacing:1px}.pl-badge b{font-size:clamp(20px,3vw,28px);color:#4ade80}.pl-badge em{font-style:normal;font-size:12px;color:#a7c9b9}
+.pl-badge.neg{background:linear-gradient(135deg,#3a1717,#1d1010);border-color:#8a3434}.pl-badge.neg small,.pl-badge.neg em{color:#f3b2b2}.pl-badge.neg b{color:#ff7a7a}
+.pl .ada-r-filters{align-items:end}.pl .pl-act{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}.pl .pl-act button{min-height:43px;margin:0}
+.pl-warns{display:grid;gap:6px}.pl-w{display:flex;gap:8px;align-items:flex-start;padding:10px 13px;border-radius:12px;font-size:13px;border:1px solid #394242;background:#151b1c;color:#d6dcdc}
+.pl-w.bad{border-color:#8a3434;background:#2a1414;color:#ffc7c7}.pl-w.warn{border-color:#8c6d12;background:#2c2412;color:#ffe59a}.pl-w.ok{border-color:#2f7a57;background:#12271f;color:#a6f0cb}
+.pl .ada-r-kpi.pos strong{color:#4ade80}.pl .ada-r-kpi.neg strong{color:#ff7a7a}
+.pl-table{width:100%;border-collapse:collapse;font-size:14px;min-width:560px}
+.pl-table th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#9aa5a5;font-weight:700;padding:8px 10px;border-bottom:1px solid #3a4444;text-align:left}
+.pl-table td{padding:9px 10px;border-bottom:1px solid #263030;vertical-align:top}
+.pl-table td small{display:block;color:#8f9a9a;font-size:11px;margin-top:2px}
+.pl-table .pl-n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.pl-table .pl-p,.pl-table .pl-d{text-align:right;white-space:nowrap;color:#9aa5a5;font-size:12px;font-variant-numeric:tabular-nums}
+.pl-table .pl-prev{color:#9aa5a5}.pl-table .pl-d.up{color:#4ade80}.pl-table .pl-d.dn{color:#ff8a8a}
+.pl-table tr.pl-h td{padding:16px 10px 6px;color:#fbd748;font-size:11.5px;font-weight:800;letter-spacing:1.2px;border-bottom:1px solid #4a4128}
+.pl-table tr.pl-sub td{background:#0f1415;font-size:13px;color:#c9d0d0;padding-top:6px;padding-bottom:6px}.pl-table tr.pl-sub td:first-child{padding-left:38px}
+.pl-table tr.pl-tot td{font-weight:800;border-top:1px solid #4a5555;border-bottom:2px solid #4a5555}
+.pl-table tr.pl-key td{font-weight:800;font-size:15.5px;background:#1d2a24;color:#9ff0c6}.pl-table tr.pl-key.neg td{background:#2a1818;color:#ffb3b3}
+.pl-table tr.pl-net td{font-weight:900;font-size:17px;background:linear-gradient(90deg,#1c3a2c,#13221c);color:#4ade80;border-top:2px solid #2f7a57;border-bottom:3px double #2f7a57;padding:14px 10px}
+.pl-table tr.pl-net.neg td{background:linear-gradient(90deg,#3d1b1b,#201212);color:#ff7a7a;border-color:#8a3434}
+.pl-table tr.pl-key .pl-p,.pl-table tr.pl-net .pl-p,.pl-table tr.pl-key .pl-prev,.pl-table tr.pl-net .pl-prev{color:inherit;opacity:.75}
+.pl-tg{width:24px;height:24px;min-height:0!important;padding:0!important;margin:0 6px 0 0!important;border-radius:7px!important;background:#253030!important;color:#fbd748!important;border:1px solid #3a4646!important;box-shadow:none!important;font-size:11px;vertical-align:middle;cursor:pointer}
+.pl-stack{display:flex;height:22px;border-radius:9px;overflow:hidden;gap:2px;margin:6px 0 14px}.pl-stack i{min-width:3px}
+.pl-stack-l{display:grid;gap:8px}.pl-stack-l div{display:grid;grid-template-columns:12px 1fr auto auto;gap:10px;align-items:center;font-size:13px}.pl-stack-l i{width:12px;height:12px;border-radius:4px}.pl-stack-l b{font-variant-numeric:tabular-nums}.pl-stack-l em{font-style:normal;color:#9aa5a5;font-size:12px;min-width:90px;text-align:right}
+.pl-chart{display:flex;gap:6px;height:200px;align-items:flex-end;border-bottom:1px solid #44504e;padding:6px 2px 0;margin-bottom:8px}
+.pl-col{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;border-radius:8px}.pl-col.on{background:#fbd74812}
+.pl-bars{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}.pl-bars i{width:30%;max-width:14px;border-radius:4px 4px 0 0;min-height:0}
+.pl-col small{font-size:10.5px;color:#9aa5a5}
+.pl-chart i.r,.pl-legend i.r{background:#fbd748}.pl-chart i.o,.pl-legend i.o{background:#5aa9ff}.pl-chart i.n,.pl-legend i.n{background:#22c55e}.pl-chart i.n.neg,.pl-legend i.n.neg{background:#ef4444}
+.pl-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#aab3b3;margin-bottom:12px}.pl-legend span{display:flex;align-items:center;gap:6px}.pl-legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.pl-mt td.pos b{color:#4ade80}.pl-mt td.neg b{color:#ff7a7a}.pl-mt tr.on td{background:#fbd74812}.pl-mt tfoot td{font-weight:800;border-top:2px solid #4a5555}
+.pl-mlink{background:none!important;border:0!important;box-shadow:none!important;color:#fbd748!important;padding:0!important;min-height:0!important;margin:0!important;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:700px){.pl-badge{text-align:left;width:100%}.pl .pl-act{margin-left:0;width:100%}.pl .pl-act button{flex:1}.pl-tabs{width:100%}.pl-tabs button{flex:1;padding:10px 8px}.pl-table{font-size:13px;min-width:0}.pl-table .pl-prev,.pl-table .pl-d{display:none}.pl-table td:first-child{min-width:150px}.pl-table td,.pl-table th{padding-left:8px;padding-right:8px}.pl-table tr.pl-sub td:first-child{padding-left:24px}}
+html.ada-light:not(.ada-public-route) .pl-tabs,html.ada-light:not(.ada-public-route) .pl-w{background:#fff;border-color:#e3e3e7;color:#333}
+html.ada-light:not(.ada-public-route) .pl-table td{border-color:#ececf0}html.ada-light:not(.ada-public-route) .pl-table tr.pl-sub td{background:#f7f7f9;color:#333}
+html.ada-light:not(.ada-public-route) .pl-table tr.pl-key td{background:#e9f8f0;color:#137a46}html.ada-light:not(.ada-public-route) .pl-table tr.pl-net td{background:#dff5ea;color:#0f6b3c}
+html.ada-light:not(.ada-public-route) .pl-table tr.pl-net.neg td,html.ada-light:not(.ada-public-route) .pl-table tr.pl-key.neg td{background:#fde8e8;color:#b42318}
+html.ada-light:not(.ada-public-route) .pl-table tr.pl-h td{color:#9a7400}
+@media print{html.pl-printing body *{visibility:hidden!important}html.pl-printing .pl,html.pl-printing .pl *{visibility:visible!important}
+html.pl-printing .pl{position:absolute;left:0;top:0;width:100%;color:#111!important}
+html.pl-printing .pl *:not(i){background:#fff!important;color:#111!important;border-color:#ccc!important;box-shadow:none!important}
+html.pl-printing .pl .ada-r-filters,html.pl-printing .pl .pl-tg,html.pl-printing .pl .ada-cpr .cpr-sorts,html.pl-printing .pl .cpr-open{display:none!important}
+html.pl-printing .pl-table tr[hidden]{display:table-row!important}html.pl-printing .pl-chart i,html.pl-printing .pl-legend i,html.pl-printing .pl-stack i,html.pl-printing .pl-stack-l i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html.pl-printing .pl-chart i.r{background:#e0b400!important}html.pl-printing .pl-chart i.o{background:#3b82f6!important}html.pl-printing .pl-chart i.n{background:#16a34a!important}html.pl-printing .pl-chart i.n.neg{background:#dc2626!important}
+html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl section{break-inside:avoid}}
