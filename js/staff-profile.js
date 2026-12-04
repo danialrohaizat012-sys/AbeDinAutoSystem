@@ -1,5 +1,6 @@
 import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=3";
-import { mountHandoffPreview } from "./payroll-handoff.mjs?v=1";
+import { mountHandoffPreview, closedMonth } from "./payroll-handoff.mjs?v=1";
+import { manualFormHtml, bindManualForm } from "./payroll-manual.mjs?v=1";
 // Abe Din Auto – Profil HR staff penuh (dibuka dari menu Staff → Profil). Hanya Owner.
 // Data: staff_hr, staff_pay, staff_work_history, staff_chronology, staff_advances, staff_leaves,
 // dokumen dalam bucket peribadi "staff-docs" (lihat V73_STAFF_HR.sql).
@@ -274,12 +275,20 @@ export function mountProfile(app, ctx, staff, onBack) {
         <td style="white-space:nowrap">${c.status === "pending" ? `<select class="field" data-cm="${c.id}" style="width:auto;padding:6px;font-size:13px">${opts.map(m => `<option value="${m}" ${m === ym() ? "selected" : ""}>${esc(monthName(m))}</option>`).join("")}</select> <button class="btn sm pri" data-cl="approved:${c.id}">Lulus</button> <button class="btn sm" data-cl="rejected:${c.id}">Tolak</button>` : ""}
           ${c.status === "approved" ? `<button class="btn sm" data-cl="paid:${c.id}">Tanda dibayar</button>` : ""} <button class="btn sm bad" data-del="staff_claims:${c.id}">✕</button></td></tr>`).join("") || `<tr><td colspan="6" class="note"><i>Tiada tuntutan.</i></td></tr>`}</table></div></div>`;
   }
+  function manualPrefill() {
+    const pay = P.pay || {}, x = {};
+    if (pay.pay_type === "monthly" && +pay.rate) x.base = (+pay.rate).toFixed(2);
+    if (+pay.allowance) x.allowance = (+pay.allowance).toFixed(2);
+    const rec = P.payroll?.kind === "recorded" ? P.payroll.record : P.previousPayroll;
+    (rec?.lines || []).forEach(l => { const k = String(l.label || "").trim().toUpperCase(); if (["KWSP","PERKESO","SIP","PCB"].includes(k)) { x[k + "_amount"] = (Math.abs(l.amount_sen) / 100).toFixed(2); x[k + "_ref"] = l.detail || ""; } });
+    return x;
+  }
   function slipView() {
     const opts = []; for (let i = 0; i < 12; i++) opts.push(addMonths(ym(), -i));
     const rec = P.payroll?.kind === "recorded" ? P.payroll.record : null;
     return `<div class="sec"><div class="row"><h4 class="grow">Slip Gaji</h4><select class="field" id="slipm" style="width:auto">${opts.map(m => `<option value="${m}" ${m === P.slipMonth ? "selected" : ""}>${esc(monthName(m))}</option>`).join("")}</select>
-      <button class="btn sm" data-a="slip" ${P.slipBusy ? "disabled" : ""}>Semak slip</button>${rec && !P.slipBusy ? `<button class="btn sm pri" data-a="recordprint">PDF rekod</button><button class="btn sm" data-a="payroll-correction">Sediakan pembetulan</button>` : P.slip && !P.slipBusy ? `<button class="btn sm" data-a="slipprint">PDF anggaran</button>` : ""}</div>
-      <div style="margin-top:8px">${P.slipBusy ? `<p class="note">Memuatkan…</p>` : P.slipErr ? `<p class="msg err">${esc(P.slipErr)}</p>` : rec ? recordHtml(rec) : P.slip ? `<p class="warn">ANGGARAN · BELUM DISAHKAN</p>${P.slipHtml(P.slip)}${P.previousPayroll ? `<p class="warn">Pembetulan versi ${esc(P.previousPayroll.revision)}</p>` : ""}${P.slip.c.hasPay && me.role === "owner" ? reviewFormHtml(P.slip) : ""}` : `<p class="note">Tekan Semak slip.</p>`}</div></div>`;
+      <button class="btn sm" data-a="slip" ${P.slipBusy ? "disabled" : ""}>Semak slip</button>${me.role === "owner" && !P.slipBusy && closedMonth(P.slipMonth) ? `<button class="btn sm${P.manual ? " pri" : ""}" data-a="payroll-manual">✎ Gaji manual</button>` : ""}${rec && !P.slipBusy ? `<button class="btn sm pri" data-a="recordprint">PDF rekod</button><button class="btn sm" data-a="payroll-correction">Sediakan pembetulan</button>` : P.slip && !P.slipBusy ? `<button class="btn sm" data-a="slipprint">PDF anggaran</button>` : ""}</div>
+      <div style="margin-top:8px">${P.manual && !P.slipBusy && me.role === "owner" ? manualFormHtml({ month: P.slipMonth, monthLabel: monthName(P.slipMonth), isCorrection: !!(rec || P.previousPayroll), prefill: manualPrefill() }) : P.slipBusy ? `<p class="note">Memuatkan…</p>` : P.slipErr ? `<p class="msg err">${esc(P.slipErr)}</p>` : rec ? recordHtml(rec) : P.slip ? `<p class="warn">ANGGARAN · BELUM DISAHKAN</p>${P.slipHtml(P.slip)}${P.previousPayroll ? `<p class="warn">Pembetulan versi ${esc(P.previousPayroll.revision)}</p>` : ""}${P.slip.c.hasPay && me.role === "owner" ? reviewFormHtml(P.slip) : ""}` : `<p class="note">Tekan Semak slip.</p>`}</div></div>`;
   }
   async function loadSlip() {
     const token = (P.slipToken || 0) + 1; P.slipToken = token;
@@ -350,13 +359,15 @@ export function mountProfile(app, ctx, staff, onBack) {
   const run = async (fn, okMsg) => { try { say("Sila tunggu…"); await fn(); P.msg = okMsg; P.cls = "ok"; await signUrls(); render(); } catch (e) { say(e?.message || String(e), "err"); } };
 
   function bind() {
-    if (P.slip && !P.slipBusy && me.role === "owner") bindReviewForm(app,{staffId:id,month:P.slipMonth,slip:P.slip,onPreview:(out,payload)=>mountHandoffPreview(out,{client,me,staffId:id,payload,previousId:P.previousPayroll?.id||null})});
+    if (P.manual && !P.slipBusy && me.role === "owner") bindManualForm(app, { staffId: id, month: P.slipMonth, recordHtml, onCancel: () => { P.manual = false; render(); }, onPreview: (out, payload) => mountHandoffPreview(out, { client, me, staffId: id, payload, previousId: (P.payroll?.kind === "recorded" ? P.payroll.record.id : P.previousPayroll?.id) || null }) });
+    else if (P.slip && !P.slipBusy && me.role === "owner") bindReviewForm(app,{staffId:id,month:P.slipMonth,slip:P.slip,onPreview:(out,payload)=>mountHandoffPreview(out,{client,me,staffId:id,payload,previousId:P.previousPayroll?.id||null})});
     app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
       const a = b.dataset.a;
       if (a === "back") return onBack();
       if (a === "cancel") { P.edit = null; render(); }
       if (a === "pdf") printPdf();
-      if (a === "slip") loadSlip();
+      if (a === "slip") { P.manual = false; loadSlip(); }
+      if (a === "payroll-manual") { P.manual = !P.manual; if (P.manual && !P.payroll && !P.slipBusy) loadSlip(); else render(); }
       if (a === "payroll-correction") prepareCorrection();
       if (a === "recordprint" && !P.slipBusy && P.payroll?.kind === "recorded" && !printRecordedPayroll(P.payroll.record,{name:staff.full_name})) say("Benarkan pop-up untuk cetak.","err");
       if (a === "slipprint" && P.slip && !P.printSlip(P.slip, { name: staff.full_name, month: P.slipMonth, ic: P.hr.ic_no, code: P.hr.staff_code, position: P.hr.position, bank: [P.hr.bank_name, P.hr.bank_account].filter(Boolean).join(" "), epf: P.hr.epf_no, socso: P.hr.socso_no })) say("Benarkan pop-up untuk cetak.", "err");
