@@ -4,8 +4,8 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=29";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=17";
+import { CSS } from "./staff.js?v=30";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=18";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -37,7 +37,7 @@ async function shrink(file) {
 
 import { mountKpi } from "./hr-kpi.mjs?v=1";
 
-import { mountLetters } from "./hr-letters.mjs?v=3";
+import { mountLetters } from "./hr-letters.mjs?v=4";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 import { mountAssets } from "./hr-assets.mjs?v=1";
