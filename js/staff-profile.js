@@ -1,5 +1,5 @@
 import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=3";
-import { mountHandoffPreview, closedMonth } from "./payroll-handoff.mjs?v=1";
+import { mountHandoffPreview, closedMonth } from "./payroll-handoff.mjs?v=2";
 import { manualFormHtml, bindManualForm } from "./payroll-manual.mjs?v=1";
 // Abe Din Auto – Profil HR staff penuh (dibuka dari menu Staff → Profil). Hanya Owner.
 // Data: staff_hr, staff_pay, staff_work_history, staff_chronology, staff_advances, staff_leaves,

@@ -41,7 +41,7 @@ for(const width of [390,1280])test('Payroll profile, independent reviewer and ap
  });
  const owner=page.locator('#owner'),profile=page.locator('#profile'),reviewer=page.locator('#reviewer'),worker=page.locator('#worker');
  await owner.locator('#payroll-queue-wrap summary').click();const oq=owner.locator('#payroll-queue');
- await oq.locator('[data-delegate]').selectOption('00000000-0000-0000-0000-000000000003');
+ await oq.locator('.pq-rev summary').click();await oq.locator('[data-delegate]').selectOption('00000000-0000-0000-0000-000000000003');
  await oq.getByRole('button',{name:'Lantik',exact:true}).click();await oq.getByText('Penyemak aktif: Demo HR',{exact:true}).waitFor();
  const month=await profile.locator('#slipm option').nth(1).getAttribute('value');await profile.locator('#slipm').selectOption(month);
  await profile.getByText('ANGGARAN · BELUM DISAHKAN',{exact:true}).waitFor();
@@ -53,10 +53,10 @@ for(const width of [390,1280])test('Payroll profile, independent reviewer and ap
  assert.equal(await page.evaluate(()=>window.payrollState.records.length),0);
  await worker.getByRole('button',{name:'Slip Gaji',exact:true}).click();await worker.locator('#month').selectOption(month);await worker.getByText('ANGGARAN · BELUM DISAHKAN',{exact:true}).waitFor();assert.equal(await worker.getByRole('button',{name:'PDF rekod',exact:true}).count(),0);
  await reviewer.getByRole('button',{name:'Semakan payroll',exact:true}).click();const rq=reviewer.locator('#my-payroll-queue');
- await rq.locator('details summary').first().click();await rq.locator('[data-confirm]').check();await rq.getByRole('button',{name:'Hantar untuk kelulusan'}).click();await rq.getByText('submitted',{exact:false}).first().waitFor();
+ await rq.locator('[data-confirm]').check();await rq.getByRole('button',{name:'Hantar untuk kelulusan'}).click();await rq.getByText('Tunggu kelulusan Owner',{exact:false}).first().waitFor();
  assert.equal(await page.evaluate(()=>window.payrollState.records.length),0);
- await oq.getByRole('button',{name:'Refresh',exact:true}).click();await oq.getByText('pending',{exact:false}).first().click();await oq.locator('[data-note]').fill('Demo approved');await oq.getByRole('button',{name:'Lulus dan kunci'}).click();
- await oq.getByText('approved',{exact:false}).first().waitFor();
+ await oq.getByRole('button',{name:'Refresh',exact:true}).click();await oq.locator('[data-note]').fill('Demo approved');await oq.getByRole('button',{name:'Lulus dan kunci'}).click();
+ await oq.getByText('Diluluskan',{exact:true}).last().waitFor();
  await worker.getByRole('button',{name:'Muat semula',exact:true}).click();await worker.getByText('REKOD GAJI DISAHKAN · BUKAN BUKTI PEMBAYARAN',{exact:true}).waitFor();await worker.getByRole('button',{name:'PDF rekod',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>window.payrollState.records[0].net_sen),176600);
  assert.deepEqual(await page.evaluate(()=>window.payrollState.calls.map(x=>x.name)),['hr_set_payroll_reviewer','hr_create_payroll_handoff','hr_submit_payroll_handoff','hr_decide_payroll']);

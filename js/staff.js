@@ -1,4 +1,4 @@
-import { mountPayrollQueue } from "./payroll-handoff.mjs?v=1";
+import { mountPayrollQueue } from "./payroll-handoff.mjs?v=2";
 // Abe Din Auto – Urus Staff (menu Staff). Hanya Owner.
 // Cipta akaun log masuk baharu melalui Supabase Auth (klien sementara, sesi Owner tidak terjejas),
 // kemudian aktifkan profil melalui RPC staff_save. Senarai melalui RPC staff_list (lihat V66_STAFF_MIGRATION.sql).
