@@ -8,7 +8,7 @@ const SIG_RE = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 export const safeSigSrc = v => (typeof v === 'string' && SIG_RE.test(v)) ? v : '';
 
 export async function loadMySignature(client, uid) {
-  const { data, error } = await client.from('hr_my_signatures').select('image,updated_at').eq('user_id', uid).maybeSingle();
+  const { data, error } = await client.from('hr_my_signatures').select('image,updated_at,redraw_allowed').eq('user_id', uid).maybeSingle();
   if (error) throw error; return data;
 }
 export async function loadRecordSignatures(client, recordId) {
@@ -45,12 +45,15 @@ export function mountSignaturePad(host, ctx, { title = 'Tandatangan digital saya
   const client = ctx.client, uid = ctx.profile?.id; let mine = null, drawing = false;
   host.innerHTML = `<style>${CSS}</style><section class="sec sg"><h4>✍️ ${esc(title)}</h4><p class="note">${esc(note || 'Tandatangan ini disimpan sekali dan digunakan semula pada slip gaji, surat perlantikan, surat penamatan dan dokumen HR lain. Setiap dokumen tetap perlu anda sahkan sendiri dengan satu ketikan.')}</p><div data-sg-body>Memuatkan…</div><p class="note" data-sg-msg role="status"></p></section>`;
   const body = host.querySelector('[data-sg-body]'), msg = t => host.querySelector('[data-sg-msg]').textContent = t;
+  const canRedraw = () => !mine || ctx.profile?.role === 'owner' || mine.redraw_allowed === true;
   const showPreview = () => {
     if (!mine) return showPad();
-    body.innerHTML = `<div class="sg-prev"><img src="${safeSigSrc(mine.image)}" alt="Tandatangan saya"><div class="sg-meta"><span class="sg-ok">✔ Tandatangan berdaftar</span><br>Dikemas kini ${esc(dt(mine.updated_at))}</div><button type="button" class="btn sm" data-sg-redo>Lukis semula</button></div>`;
-    body.querySelector('[data-sg-redo]').onclick = showPad;
+    body.innerHTML = `<div class="sg-prev"><img src="${safeSigSrc(mine.image)}" alt="Tandatangan saya"><div class="sg-meta"><span class="sg-ok">✔ Tandatangan berdaftar</span><br>Dikemas kini ${esc(dt(mine.updated_at))}</div>${canRedraw() ? '<button type="button" class="btn sm" data-sg-redo>Lukis semula</button>' : '<span class="sg-meta">🔒 Dikunci. Minta kebenaran Owner untuk lukis semula.</span>'}<button type="button" class="btn sm" data-sg-refresh>Muat semula status</button></div>`;
+    const redo = body.querySelector('[data-sg-redo]'); if (redo) redo.onclick = showPad;
+    body.querySelector('[data-sg-refresh]').onclick = async e => { const b=e.currentTarget; b.disabled=true; try { mine=await loadMySignature(client,uid); msg(''); showPreview(); } catch(x) { msg('Gagal semak: '+err(x)); b.disabled=false; } };
   };
   function showPad() {
+    if (!canRedraw()) return showPreview();
     body.innerHTML = `<div class="sg-box"><canvas aria-label="Ruang tandatangan"></canvas></div><label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px"><input type="checkbox" data-sg-ok> <span>Saya mengesahkan ini tandatangan saya sendiri dan membenarkan ia digunakan pada dokumen HR yang saya sahkan.</span></label><div class="sg-row"><button type="button" class="btn pri" data-sg-save>Simpan tandatangan</button><button type="button" class="btn" data-sg-clear>Padam</button>${mine ? '<button type="button" class="btn" data-sg-cancel>Batal</button>' : ''}</div>`;
     const box = body.querySelector('.sg-box'), cv = box.querySelector('canvas'), c2 = cv.getContext('2d');
     const size = () => { const r = cv.getBoundingClientRect(), dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); c2.setTransform(dpr, 0, 0, dpr, 0, 0); c2.lineWidth = 2.6; c2.lineCap = 'round'; c2.lineJoin = 'round'; c2.strokeStyle = '#0f172a'; };
@@ -65,11 +68,11 @@ export function mountSignaturePad(host, ctx, { title = 'Tandatangan digital saya
       const b = e.currentTarget; if (!body.querySelector('[data-sg-ok]').checked) return msg('Tandakan pengesahan dahulu.');
       const image = trimToPng(cv); if (!image) return msg('Tandatangan terlalu kecil atau kosong. Lukis semula.');
       b.disabled = true; msg('Menyimpan…');
-      try { const { data, error } = await client.from('hr_my_signatures').upsert({ user_id: uid, image, updated_at: new Date().toISOString() }, { onConflict: 'user_id' }).select('image,updated_at').single(); if (error) throw error; mine = data; msg('Tandatangan disimpan.'); showPreview(); onSaved?.(mine); }
-      catch (x) { msg('Gagal simpan: ' + err(x)); b.disabled = false; }
+      try { const { data, error } = await client.rpc('hr_save_my_signature', { p_image: image }); if (error) throw error; mine = data; msg(ctx.profile?.role === 'owner' ? 'Tandatangan disimpan.' : 'Tandatangan disimpan dan dikunci.'); showPreview(); onSaved?.(mine); }
+      catch (x) { msg('Gagal simpan: ' + err(x)); if (x?.code === '42501') { try { mine=await loadMySignature(client,uid); if(mine) showPreview(); } catch {} } b.disabled = false; }
     };
   }
-  (async () => { try { mine = await loadMySignature(client, uid); if (host.isConnected) showPreview(); } catch (x) { body.textContent = 'Gagal memuatkan: ' + err(x) + ' (pastikan V164 telah dijalankan)'; } })();
+  (async () => { try { mine = await loadMySignature(client, uid); if (host.isConnected) showPreview(); } catch (x) { body.textContent = 'Gagal memuatkan: ' + err(x) + ' (pastikan V167 telah dijalankan)'; } })();
 }
 
 // Status 3 tandatangan slip gaji + butang tandatangan untuk peranan yang dibenarkan
@@ -98,4 +101,23 @@ export async function mountHrPendingSignatures(host, ctx) {
     sec.innerHTML = `<h4>✍️ Slip menunggu tandatangan HR (${list.length})</h4>${list.length ? list.map(r => `<div class="row" style="border-top:1px solid var(--line,#ddd);padding:8px 0"><div class="grow"><b>${esc(r.staff_name)}</b><div class="note">${esc(String(r.pay_month).slice(0, 7))} · Versi ${esc(r.revision)} · Bersih ${rm(r.net_sen)}</div></div><button type="button" class="btn sm pri" data-hr-sign="${esc(r.record_id)}">Tandatangan</button></div>`).join('') : '<p class="note">Tiada slip menunggu.</p>'}<p class="note" data-sign-msg role="status"></p>`;
     sec.querySelectorAll('[data-hr-sign]').forEach(b => b.onclick = async () => { b.disabled = true; try { await signRecord(client, b.dataset.hrSign, 'hr'); mountHrPendingSignatures(host, ctx); } catch (x) { sec.querySelector('[data-sign-msg]').textContent = err(x); b.disabled = false; } });
   } catch (x) { if (/Penyemak HR diperlukan/.test(err(x))) host.replaceChildren(); else sec.innerHTML = '<p class="note">Gagal memuatkan tandatangan: ' + esc(err(x)) + '</p>'; }
+}
+
+// Owner grants one replacement; staff must draw and save their own signature.
+export async function mountSignatureAccess(host, ctx, staffId) {
+  if(ctx.profile?.role !== 'owner') { host.replaceChildren(); return; }
+  host.innerHTML='<p class="note">Memuatkan status tandatangan…</p>';
+  try {
+    const { data,error }=await ctx.client.from('hr_my_signatures').select('redraw_allowed').eq('user_id',staffId).maybeSingle();
+    if(error) throw error; if(!host.isConnected) return;
+    if(!data) {host.innerHTML='<p class="note">Staff belum mendaftar tandatangan. Pendaftaran pertama dibenarkan.</p>';return;}
+    const allowed=data.redraw_allowed===true;
+    host.innerHTML=`<div class="row"><span class="grow chip ${allowed?'c-on':'c-off'}">${allowed?'Dibenarkan sekali':'Dikunci'}</span><button type="button" class="btn sm ${allowed?'bad':'pri'}" data-sign-toggle>${allowed?'Tarik balik kebenaran':'Benarkan lukis semula'}</button></div><p class="note">Kebenaran habis selepas satu simpanan berjaya. Dokumen terdahulu tidak berubah.</p><p role="status" class="note" data-sign-access-msg></p>`;
+    const b=host.querySelector('[data-sign-toggle]'); b.onclick=async()=>{
+      if(!allowed && !confirm('Benarkan Staff ini menggantikan tandatangan sekali sahaja?')) return;
+      b.disabled=true;
+      try { const {error}=await ctx.client.rpc('hr_set_signature_redraw',{p_staff:staffId,p_allowed:!allowed});if(error)throw error;await mountSignatureAccess(host,ctx,staffId); }
+      catch(x){host.querySelector('[data-sign-access-msg]').textContent=err(x);b.disabled=false;}
+    };
+  } catch(x) {host.textContent='Gagal semak akses tandatangan: '+err(x);}
 }
