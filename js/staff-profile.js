@@ -90,7 +90,7 @@ const F = {
     ["children", "Bilangan anak", "num"], ["dependents", "Bilangan tanggungan", "num"], ["address", "Alamat semasa", "area"], ["mailing_address", "Alamat surat-menyurat", "area"],
     ["emergency_name", "Waris kecemasan (nama)", "text"], ["emergency_relation", "Hubungan", "list", ["Isteri", "Suami", "Ibu", "Bapa", "Adik-beradik", "Anak", "Saudara"]], ["emergency_phone", "Telefon waris", "tel"], ["emergency_phone2", "Telefon waris (2)", "tel"]],
   job: [["join_date", "Tarikh mula kerja", "date"], ["confirm_date", "Tarikh pengesahan", "date"], ["department", "Jabatan", "list", ["Pengurusan", "HR", "Jualan", "Operasi", "Servis / Bengkel", "Akaun", "Sewa Kereta"]],
-    ["position", "Jawatan", "text"], ["category", "Kategori staff", "sel", CATEGORY], ["shift", "Syif", "text"], ["work_location", "Lokasi kerja", "text"]],
+    ["position", "Jawatan", "text"], ["category", "Kategori staff", "sel", CATEGORY], ["shift", "Syif (Kehadiran)", "attendance"], ["work_location", "Lokasi kerja (Kehadiran)", "attendance"]],
   contract: [["employment_type", "Jenis pekerjaan", "sel", EMP_TYPE], ["contract_status", "Status kontrak", "sel", CONTRACT], ["probation_months", "Tempoh percubaan (bulan)", "num"], ["contract_end", "Tarikh tamat kontrak", "date"]],
   payroll: [["pay_type", "Jenis gaji", "sel", PAY, "pay"], ["rate", "Kadar gaji (RM)", "money", null, "pay"], ["allowance", "Elaun tetap sebulan (RM)", "money", null, "pay"],
     ["bank_name", "Nama bank", "list", BANKS], ["bank_account", "No. akaun bank", "text"], ["epf_no", "No. KWSP", "text"], ["socso_no", "No. PERKESO", "text"], ["sip_no", "No. SIP / EIS", "text"], ["tax_no", "No. cukai (LHDN)", "text"],
@@ -138,6 +138,47 @@ import { mountLetters } from "./hr-letters.mjs?v=4";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 
+// V168: Default shift from attendance settings; workplace from latest actual punch-in.
+export function describePunchLocation(punch) {
+  if (!punch) return 'Belum ada rekod punch masuk';
+  const name = String(punch.location_name || '').trim();
+  const hasGps = punch.lat != null && punch.lng != null &&
+    Number.isFinite(Number(punch.lat)) && Number.isFinite(Number(punch.lng));
+  const gps = hasGps ? Number(punch.lat).toFixed(5) + ', ' + Number(punch.lng).toFixed(5) : '';
+  let location;
+  if (punch.manual && !hasGps && !name) location = 'Punch manual · Tiada lokasi direkod';
+  else if (punch.inside === false) location = (name ? 'Luar kawasan ' + name : 'Luar kawasan') + (gps ? ' · GPS ' + gps : '');
+  else if (name && name !== 'Bebas lokasi') location = name;
+  else if (gps) location = (name ? name + ' · ' : '') + 'GPS ' + gps;
+  else location = name || 'Tiada lokasi direkod';
+  const date = new Date(punch.punched_at || '');
+  const stamp = Number.isFinite(date.getTime()) ? date.toLocaleString('ms-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+  return location + (stamp ? ' · Punch masuk ' + stamp : '');
+}
+export function describeAttendanceAssignment(assignment, shifts, settings, punch) {
+  const a = assignment || {};
+  const hours = (start, end) => start && end ? ' (' + String(start).slice(0,5) + '–' + String(end).slice(0,5) + ')' : '';
+  const sh = shifts.find(x => x.id === a.shift_id);
+  const shift = a.shift_id ? (sh ? sh.name + hours(sh.start_time,sh.end_time) + (sh.active ? '' : ' · Tidak aktif') : 'Syif tidak dijumpai') : 'Waktu kerja umum' + hours(settings?.work_start,settings?.work_end);
+  return { shift, work_location: describePunchLocation(punch) };
+}
+export async function loadAttendanceAssignment(client, staffId, viewer) {
+  const unavailable = { shift:'Tidak dapat dimuatkan', work_location:'Tidak dapat dimuatkan' };
+  if (viewer?.role !== 'owner' && viewer?.id !== staffId) return unavailable;
+  try {
+    const [a,sh,st,punch] = await Promise.all([
+      client.from('attendance_staff').select('shift_id').eq('staff_id',staffId).maybeSingle(),
+      client.from('attendance_shifts').select('id,name,start_time,end_time,active'),
+      client.from('attendance_settings').select('work_start,work_end').eq('id',1).maybeSingle(),
+      client.from('attendance_punches').select('location_name,lat,lng,inside,manual,punched_at').eq('staff_id',staffId).eq('kind','in').order('punched_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle()
+    ]);
+    const result = describeAttendanceAssignment(a.data,sh.data||[],st.data,punch.data);
+    if ([a,sh,st].some(r=>r.error)) result.shift = unavailable.shift;
+    if (punch.error) result.work_location = unavailable.work_location;
+    return result;
+  } catch { return unavailable; }
+}
+
 export function mountProfile(app, ctx, staff, onBack) {
   const client = ctx.client, me = ctx.profile || {}, id = staff.id;
   const P = { hr: null, pay: null, hist: [], chrono: [], adv: [], leaves: [], claims: [], slip: null, slipMonth: ym(), slipBusy: false, edit: null, msg: "", cls: "", urls: {}, err: "" };
@@ -150,7 +191,8 @@ export function mountProfile(app, ctx, staff, onBack) {
       client.from("staff_advances").select("*").eq("staff_id", id).order("created_at", { ascending: false }),
       client.from("staff_leaves").select("*").eq("staff_id", id).order("date_from", { ascending: false }),
       client.from("staff_claims").select("*").eq("staff_id", id).order("claim_date", { ascending: false })];
-    const [hr, pay, hist, chrono, adv, lv, cl] = await Promise.all(q);
+    const [hr, pay, hist, chrono, adv, lv, cl, attendance] = await Promise.all([...q, loadAttendanceAssignment(client,id,me)]);
+    P.attendance = attendance;
     P.claims = cl.data || [];
     const err = [hr, pay, hist, chrono, adv, lv].find(r => r.error)?.error;
     if (err) P.err = /does not exist|schema cache/i.test(err.message) ? "Jadual profil staff belum dipasang. Jalankan V73_STAFF_HR.sql." : "Gagal memuatkan profil: " + err.message;
@@ -166,7 +208,7 @@ export function mountProfile(app, ctx, staff, onBack) {
   }
   const val = (k, src) => { const v = (src === "pay" ? (P.pay || {}) : P.hr)[k]; return v; };
   function show(f) {
-    const [k, , type, opt, src] = f, v = val(k, src);
+    const [k, , type, opt, src] = f, v = type === "attendance" ? P.attendance?.[k] : val(k, src);
     if (type === "bool") return v === false ? "Tidak" : "Ya";
     if (v == null || v === "") return "-";
     if (type === "sel") return opt[v] || v;
@@ -175,7 +217,9 @@ export function mountProfile(app, ctx, staff, onBack) {
     return String(v);
   }
   function input(f) {
-    const [k, label, type, opt, src] = f; let v = val(k, src); if (v == null) v = "";
+    const [k, label, type, opt, src] = f;
+    if (type === "attendance") return `<div><label>${esc(label)}</label><div class="field" style="opacity:.8;overflow-wrap:anywhere">${esc(P.attendance?.[k] || "Tidak dapat dimuatkan")}</div><small class="note">${k === "work_location" ? "Lokasi daripada punch masuk terakhir." : "Ubah melalui Kehadiran → Tetapan."}</small></div>`;
+    let v = val(k, src); if (v == null) v = "";
     // The DB defaults extra/carry to 0; keep the first annual-leave setup form visually blank.
     // Preserve any explicit configured base, including 0, and do not overwrite existing records.
     if (["al_extra", "al_carry"].includes(k) && P.hr.al_days == null && +v === 0) v = "";
@@ -349,6 +393,7 @@ export function mountProfile(app, ctx, staff, onBack) {
   async function saveHr(patch) {
     const row = { ...P.hr, ...patch, staff_id: id, updated_at: new Date().toISOString(), updated_by: me.id || null };
     delete row.self_edit_enabled; // never overwrite access from a stale profile form
+    delete row.shift; delete row.work_location; // legacy HR fields are not authoritative
     const { data, error } = await client.from("staff_hr").upsert(row, { onConflict: "staff_id" }).select().single();
     if (error) throw error; P.hr = data;
   }
@@ -399,7 +444,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (ic) ic.onchange = () => { const r = fromIC(ic.value), f = ic.form; if (!r) return; if (!f.dob.value) f.dob.value = r.dob; if (!f.gender.value) f.gender.value = r.gender; };
     app.querySelectorAll("[data-sf]").forEach(f => f.onsubmit = ev => {
       ev.preventDefault(); const key = f.dataset.sf, hr = {}, pay = {};
-      F[key].forEach(([k, , type, , src]) => { const el = f.elements[k]; if (!el) return; let v;
+      F[key].forEach(([k, , type, , src]) => { if (type === "attendance") return; const el = f.elements[k]; if (!el) return; let v;
         if (type === "bool") v = el.checked; else if (["num", "dec", "money"].includes(type)) v = el.value === "" ? null : +el.value; else v = el.value.trim() === "" ? null : el.value.trim();
         if (k === "ic_no" && v) v = v.replace(/[^\dA-Za-z]/g, "");
         if (["children", "dependents", "al_extra", "al_carry"].includes(k) && v == null) v = 0;

@@ -3,7 +3,7 @@ import { mountPayrollQueue } from "./payroll-handoff.mjs?v=2";
 // Cipta akaun log masuk baharu melalui Supabase Auth (klien sementara, sesi Owner tidak terjejas),
 // kemudian aktifkan profil melalui RPC staff_save. Senarai melalui RPC staff_list (lihat V66_STAFF_MIGRATION.sql).
 // UI dalam Shadow DOM supaya tidak bercampur dengan CSS sistem sedia ada.
-import { mountProfile, PROFILE_CSS, CATEGORY, EMP_TYPE, CONTRACT, completeness, LEAVE, CLAIM } from "./staff-profile.js?v=20";
+import { mountProfile, PROFILE_CSS, CATEGORY, EMP_TYPE, CONTRACT, completeness, LEAVE, CLAIM } from "./staff-profile.js?v=21";
 export const HUB_CSS = `.hub{display:grid;gap:12px;margin:4px 0 8px}.hub-h{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}.hub-h h3{margin:2px 0 0}
 .hub-q{display:flex;gap:8px;flex-wrap:wrap}.hq{font:inherit;font-weight:800;font-size:13px;min-height:40px;padding:0 14px;border-radius:12px;border:0;cursor:pointer;color:#fff;background:var(--c,#64748b);box-shadow:0 4px 14px color-mix(in srgb,var(--c,#64748b) 35%,transparent)}.hq.c-go{color:#1b1406}
 .hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:12px;align-items:start}
