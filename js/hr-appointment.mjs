@@ -14,6 +14,8 @@ const FALLBACK = {
   runner: ['Menghantar dan mengambil kereta antara premis, pelanggan, bengkel dan Puspakom.', 'Menguruskan urusan dokumen di JPJ, bank dan agensi berkaitan.', 'Memastikan kereta yang dipandu berada dalam keadaan selamat dan merekod perjalanan dalam sistem.', 'Mematuhi undang-undang jalan raya serta menjaga aset syarikat.'],
   pengurusan: ['Merancang dan memantau operasi harian, jualan dan stok kereta.', 'Menyelia staff serta memastikan prosedur syarikat dipatuhi.', 'Menyemak laporan kewangan, jualan dan prestasi.', 'Mewakili syarikat dalam urusan dengan pembiaya, pembekal dan pelanggan.'],
 };
+// Rujukan undang-undang (semak semula bila undang-undang berubah)
+export const LAW = { minWageMonthly: 1700, minWageNote: 'Perintah Gaji Minimum 2024 (RM1,700 sebulan; dijadual naik ke RM2,000 mulai Jun 2027)', otExemptAbove: 4000 };
 const GENERAL = 'Menjalankan tugas-tugas lain yang diarahkan oleh pengurusan dari semasa ke semasa.';
 
 export function appointmentFacts({ staff = {}, hr = {}, pay = null }) {
@@ -24,17 +26,23 @@ export function appointmentFacts({ staff = {}, hr = {}, pay = null }) {
   if (pay && num(pay.rate)) {
     gaji = pay.pay_type === 'daily' ? `Gaji harian sebanyak ${rm(pay.rate)} bagi setiap hari bekerja` : pay.pay_type === 'hourly' ? `Gaji sebanyak ${rm(pay.rate)} sejam` : `Gaji pokok sebanyak ${rm(pay.rate)} sebulan`;
   } else gaji = f('', 'gaji pokok');
-  return { missing, jawatan, tarikh, gaji, allowance: pay && num(pay.allowance) ? rm(pay.allowance) : '', ot: pay && num(pay.ot_rate) ? rm(pay.ot_rate) : '' };
+  const warnings = [];
+  if (pay && num(pay.rate)) {
+    const monthly = pay.pay_type === 'daily' ? +pay.rate * 26 : pay.pay_type === 'hourly' ? +pay.rate * 8 * 26 : +pay.rate;
+    if (monthly < LAW.minWageMonthly && !['part_time', 'intern'].includes(hr.employment_type)) warnings.push(`Gaji (anggaran ${rm(monthly)} sebulan) di bawah gaji minimum ${rm(LAW.minWageMonthly)} — ${LAW.minWageNote}.`);
+    const hourly = monthly / 26 / 8;
+    if (num(pay.ot_rate) && +pay.ot_rate + 0.005 < hourly * 1.5 && monthly <= LAW.otExemptAbove) warnings.push(`Kadar OT ${rm(pay.ot_rate)}/jam kurang daripada 1.5 kali kadar sejam (minimum ${rm(hourly * 1.5)}/jam) mengikut seksyen 60A(3) Akta Kerja 1955.`);
+  }
+  return { missing, warnings, jawatan, tarikh, gaji, allowance: pay && num(pay.allowance) ? rm(pay.allowance) : '', ot: pay && num(pay.ot_rate) ? rm(pay.ot_rate) : '' };
 }
 
 export function buildAppointmentLetter({ staff = {}, hr = {}, pay = null, ai = null, today = new Date() }) {
-  const F = appointmentFacts({ staff, hr, pay }), missing = [...F.missing];
+  const F = appointmentFacts({ staff, hr, pay }), missing = [...F.missing], warnings = [...F.warnings];
   const name = String(staff.full_name || hr.full_name || '').trim() || '[ISI NAMA]';
   const ic = String(hr.ic_no || '').trim();
   const addr = String(hr.address || '').trim();
   const emp = EMP[hr.employment_type] || 'Tetap';
   const prob = num(hr.probation_months);
-  const al = num(hr.al_days) || 8, mc = num(hr.mc_days) || 14, hosp = num(hr.hosp_days) || 60;
   const loc = String(hr.work_location || '').trim() || 'Premis ABE DIN AUTO, 926-D Kampung Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan';
   const tugas = (ai?.tugas?.length ? ai.tugas : (FALLBACK[hr.category] || FALLBACK.sales)).map(s => String(s).trim()).filter(Boolean);
   if (!tugas.some(t => /tugas(-tugas)? lain/i.test(t))) tugas.push(GENERAL);
@@ -50,12 +58,13 @@ export function buildAppointmentLetter({ staff = {}, hr = {}, pay = null, ai = n
   L.push(`1. JAWATAN DAN TARIKH MULA BERTUGAS\n   a) Jawatan: ${F.jawatan}${hr.department ? `\n   b) Jabatan: ${hr.department}` : ''}\n   ${hr.department ? 'c' : 'b'}) Tarikh mula bertugas: ${F.tarikh}\n   ${hr.department ? 'd' : 'c'}) Tempat bertugas: ${loc}\n   ${hr.department ? 'e' : 'd'}) Melapor kepada: Pengurusan ABE DIN AUTO`);
   L.push(`2. TARAF PERKHIDMATAN\n   Perlantikan ini adalah secara ${emp}${hr.category && CAT[hr.category] ? ` dalam kategori ${CAT[hr.category]}` : ''}.${prob ? ` Tuan/puan akan menjalani tempoh percubaan selama ${prob} bulan bermula dari tarikh lapor diri. Prestasi, disiplin dan kehadiran akan dinilai sebelum pengesahan jawatan; tempoh percubaan boleh dilanjutkan jika perlu.` : ''}${hr.employment_type === 'contract' && hr.contract_end ? ` Kontrak ini berakhir pada ${longDate(hr.contract_end)} melainkan disambung secara bertulis.` : ''}`);
   L.push(`3. SKOP TUGAS\n${tugas.map((t, i) => `   ${String.fromCharCode(97 + i)}) ${t}`).join('\n')}`);
-  L.push(`4. GAJI DAN ELAUN\n   a) ${F.gaji}.${F.allowance ? `\n   b) Elaun tetap sebanyak ${F.allowance} sebulan.` : ''}${F.ot ? `\n   ${F.allowance ? 'c' : 'b'}) Kerja lebih masa yang diluluskan terlebih dahulu dibayar pada kadar ${F.ot} sejam.` : ''}\n   ${['b', 'c', 'd'][(F.allowance ? 1 : 0) + (F.ot ? 1 : 0)]}) Gaji dibayar secara bulanan ke akaun bank yang didaftarkan, tertakluk kepada potongan berkanun dan potongan lain yang dipersetujui. Slip gaji disediakan melalui sistem ABE DIN AUTO.`);
-  L.push(`5. WAKTU BEKERJA DAN KEHADIRAN\n   a) Hari bekerja: Sabtu hingga Khamis. Jumaat ialah hari rehat mingguan.\n   b) Waktu bekerja: 9.00 pagi hingga 6.00 petang, termasuk rehat selama 1 jam (8 jam bekerja sehari).\n   c) Kehadiran direkod melalui sistem kehadiran syarikat (punch masuk/balik dengan swafoto dan lokasi). Waktu bekerja yang kurang daripada 8 jam sehari akan dipotong mengikut kadar gaji seminit.\n   d) Waktu dan hari bekerja boleh diselaraskan mengikut keperluan operasi dengan makluman terlebih dahulu.`);
-  L.push(`6. CUTI\n   a) Cuti tahunan: ${al} hari setahun.\n   b) Cuti sakit bergaji: ${mc} hari setahun dengan sijil sakit yang sah; cuti hospitalisasi sehingga ${hosp} hari setahun.\n   c) Cuti umum mengikut senarai yang diwartakan bagi negeri Kelantan.\n   d) Cuti bersalin, cuti paterniti dan cuti lain mengikut Akta Kerja 1955.\n   e) Semua permohonan cuti dibuat melalui sistem ABE DIN AUTO dan tertakluk kepada kelulusan.`);
-  L.push('7. CARUMAN BERKANUN\n   Syarikat akan membuat caruman KWSP, PERKESO dan SIP (EIS) serta potongan cukai bulanan (PCB) mengikut undang-undang yang berkuat kuasa.');
+  L.push(`4. GAJI DAN ELAUN\n   a) ${F.gaji}.${F.allowance ? `\n   b) Elaun tetap sebanyak ${F.allowance} sebulan.` : ''}\n   ${F.allowance ? 'c' : 'b'}) Kerja lebih masa hendaklah diluluskan terlebih dahulu dan dibayar tidak kurang daripada 1.5 kali kadar gaji sejam pada hari bekerja biasa, 2 kali pada hari rehat dan 3 kali pada hari cuti am${F.ot ? ` (kadar OT hari biasa: ${F.ot} sejam)` : ''}, mengikut seksyen 60, 60A dan 60D Akta Kerja 1955.\n   ${F.allowance ? 'd' : 'c'}) Tempoh gaji ialah satu (1) bulan kalendar. Gaji dibayar ke akaun bank yang didaftarkan tidak lewat daripada hari ketujuh (7) selepas tamat tempoh gaji (seksyen 19 Akta Kerja 1955).\n   ${F.allowance ? 'e' : 'd'}) Potongan gaji hanya dibuat setakat yang dibenarkan oleh undang-undang (seksyen 24 Akta Kerja 1955), termasuk caruman berkanun dan bayaran balik pendahuluan gaji. Slip gaji disediakan melalui sistem ABE DIN AUTO.`);
+  L.push(`5. WAKTU BEKERJA DAN KEHADIRAN\n   a) Hari bekerja: Sabtu hingga Khamis. Jumaat ialah hari rehat mingguan (seksyen 59 Akta Kerja 1955).\n   b) Waktu bekerja: 9.00 pagi hingga 6.00 petang dengan rehat selama 1 jam. Waktu bekerja biasa tidak melebihi 8 jam sehari dan 45 jam seminggu (seksyen 60A Akta Kerja 1955); jam bekerja melebihi had ini dikira sebagai kerja lebih masa dan dibayar mengikut perkara 4.\n   c) Kehadiran direkod melalui sistem kehadiran syarikat (punch masuk/balik dengan swafoto dan lokasi). Masa tidak bekerja tanpa cuti yang diluluskan adalah tidak bergaji.\n   d) Jadual kerja boleh diselaraskan mengikut keperluan operasi dengan makluman terlebih dahulu, tertakluk kepada had di atas.`);
+  L.push(`6. CUTI (Akta Kerja 1955)\n   a) Cuti tahunan bergaji (seksyen 60E): 8 hari setahun bagi perkhidmatan kurang 2 tahun; 12 hari bagi 2 hingga kurang 5 tahun; 16 hari bagi 5 tahun ke atas${num(hr.al_days) > 8 ? `. Kelayakan tuan/puan: ${num(hr.al_days)} hari setahun` : ''}.\n   b) Cuti sakit bergaji (seksyen 60F) dengan sijil sakit yang sah: 14 hari setahun bagi perkhidmatan kurang 2 tahun; 18 hari bagi 2 hingga kurang 5 tahun; 22 hari bagi 5 tahun ke atas. Cuti hospitalisasi sehingga 60 hari setahun (termasuk cuti sakit).\n   c) Cuti kelepasan am bergaji sekurang-kurangnya 11 hari setahun termasuk lima (5) hari wajib, mengikut seksyen 60D dan senarai yang diwartakan bagi negeri Kelantan.\n   d) Cuti bersalin 98 hari berturut-turut bagi pekerja wanita yang layak, dan cuti paterniti 7 hari berturut-turut bagi pekerja lelaki yang telah berkahwin dan layak (seksyen 37 dan 60FA).\n   e) Semua permohonan cuti dibuat melalui sistem ABE DIN AUTO dan tertakluk kepada kelulusan, kecuali cuti yang menjadi hak di bawah undang-undang.`);
+  L.push('7. CARUMAN BERKANUN\n   Syarikat akan membuat caruman KWSP (Akta KWSP 1991), PERKESO (Akta Keselamatan Sosial Pekerja 1969), SIP (Akta Sistem Insurans Pekerjaan 2017) serta potongan cukai bulanan (PCB) mengikut kadar yang berkuat kuasa.');
   L.push('8. PERATURAN DAN TATATERTIB\n   a) Tuan/puan hendaklah mematuhi peraturan, polisi dan arahan syarikat yang berkuat kuasa dari semasa ke semasa.\n   b) Semua maklumat syarikat, pelanggan, harga, pembiaya dan data sistem adalah sulit dan tidak boleh didedahkan kepada pihak luar semasa dan selepas perkhidmatan.\n   c) Aset syarikat termasuk kereta stok, kunci, dokumen dan peralatan hendaklah dijaga dengan baik dan dipulangkan apabila diminta atau apabila perkhidmatan tamat.\n   d) Pemanduan kereta syarikat atau kereta stok hanya dibenarkan dengan lesen memandu yang sah dan kebenaran pengurusan.');
-  L.push('9. PENAMATAN PERKHIDMATAN\n   Mana-mana pihak boleh menamatkan perkhidmatan ini dengan memberi notis bertulis sekurang-kurangnya empat (4) minggu atau bayaran gaji sebagai ganti notis. Syarikat berhak menamatkan perkhidmatan tanpa notis atas salah laku yang dibuktikan selepas siasatan dalaman, mengikut Akta Kerja 1955.');
+  L.push('9. PENAMATAN PERKHIDMATAN\n   a) Mana-mana pihak boleh menamatkan perkhidmatan ini dengan notis bertulis atau bayaran gaji sebagai ganti notis, mengikut tempoh yang sama bagi kedua-dua pihak (seksyen 12 dan 13 Akta Kerja 1955): empat (4) minggu bagi perkhidmatan kurang 2 tahun; enam (6) minggu bagi 2 hingga kurang 5 tahun; lapan (8) minggu bagi 5 tahun ke atas.\n   b) Syarikat boleh menamatkan perkhidmatan tanpa notis atas salah laku yang dibuktikan selepas siasatan wajar dijalankan (seksyen 14 Akta Kerja 1955).\n   c) Semua aset syarikat hendaklah dipulangkan dan baki gaji dibayar mengikut seksyen 20 Akta Kerja 1955.');
+  L.push('10. GANGGUAN SEKSUAL DAN DISKRIMINASI\n   Syarikat tidak bertolak ansur dengan gangguan seksual dan diskriminasi. Sebarang aduan boleh dibuat kepada pengurusan dan akan disiasat mengikut Bahagian XVA dan seksyen 69F Akta Kerja 1955.');
   L.push(penutup);
   L.push('Sila tandatangan surat ini melalui sistem ABE DIN AUTO dalam tempoh tujuh (7) hari dari tarikh surat sebagai tanda penerimaan tawaran perlantikan ini.');
   L.push('Sekian, terima kasih.');
@@ -63,7 +72,7 @@ export function buildAppointmentLetter({ staff = {}, hr = {}, pay = null, ai = n
     kind: 'appointment', recipient: name, subject: `Tawaran Perlantikan sebagai ${F.jawatan}`,
     body: L.join('\n\n'), effective_date: hr.join_date || null,
     reason: ai ? 'Dijana automatik dari profil HR & gaji, ayat oleh AI' : 'Dijana automatik dari profil HR & gaji (templat)',
-    missing, usedAi: !!ai,
+    missing, warnings, usedAi: !!ai,
   };
 }
 
