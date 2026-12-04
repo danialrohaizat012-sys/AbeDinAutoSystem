@@ -5,7 +5,7 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
 import { CSS, HUB_CSS } from "./staff.js?v=35";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=22";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=23";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -46,7 +46,7 @@ async function shrink(file) {
 
 import { mountKpi } from "./hr-kpi.mjs?v=1";
 
-import { mountLetters } from "./hr-letters.mjs?v=4";
+import { mountLetters } from "./hr-letters.mjs?v=5";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 import { mountAssets } from "./hr-assets.mjs?v=1";
