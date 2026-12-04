@@ -2795,3 +2795,6 @@ html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl s
 .ada-ll-btn.edit{background:#2563eb!important;color:#fff!important}.ada-ll-btn.del{background:#dc2626!important;color:#fff!important}.ada-ll-btn.save{background:#16a34a!important;color:#fff!important}.ada-ll-btn.ghost{background:transparent!important;color:inherit!important;border:1px solid var(--ada-line,#ffffff40)!important}
 .ada-ll-btn:disabled{opacity:.5}
 @media(max-width:640px){.ada-ll-add,.ada-ll-row.is-edit{grid-template-columns:1fr}.ada-ll-row{flex-wrap:wrap}.ada-ll-act{width:100%}.ada-ll-act .ada-ll-btn{flex:1}}
+
+/* V163: buang kepala "Selamat datang" sepenuhnya (termasuk Katalog Umum) */
+#ada-cloud-gate #ada-cloud-panel .cloud-hero,html[data-ada-page] #ada-cloud-panel .cloud-hero{display:none!important}
