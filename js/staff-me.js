@@ -4,8 +4,8 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=32";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=20";
+import { CSS } from "./staff.js?v=33";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=21";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -57,6 +57,7 @@ export function mountStaffMe(host, ctx) {
       client.from("staff_leaves").select("*").eq("staff_id", uid).order("date_from", { ascending: false }),
       client.from("staff_claims").select("*").eq("staff_id", uid).order("claim_date", { ascending: false }),
       client.from("staff_advances").select("*").eq("staff_id", uid).order("created_at", { ascending: false })]);
+    S.attendance = await loadAttendanceAssignment(client,uid,me);
     const e = r.find(x => x.error)?.error;
     S.err = e ? (/does not exist|schema cache/i.test(e.message) ? "Pangkalan data Profil belum lengkap (V73/V74)." : e.message) : "";
     S.hr = r[0].data || {}; S.pay = r[1].data; S.settings = r[2].data || { work_days: [0, 1, 2, 3, 4, 6] };
@@ -193,7 +194,7 @@ export function mountStaffMe(host, ctx) {
           <div class="full row"><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-act="noinfo">Batal</button></div></form>`
         : kv([["Telefon", h.phone], ["Emel peribadi", h.email_alt], ["Alamat", h.address], ["Alamat surat", h.mailing_address], ["Status perkahwinan", { single: "Bujang", married: "Berkahwin", divorced: "Bercerai", widowed: "Balu / Duda" }[h.marital]], ["Anak / tanggungan", `${h.children || 0} / ${h.dependents || 0}`], ["Waris kecemasan", h.emergency_name ? `${h.emergency_name}${h.emergency_relation ? " (" + h.emergency_relation + ")" : ""}` : ""], ["Telefon waris", [h.emergency_phone, h.emergency_phone2].filter(Boolean).join(" / ")]])}</div>
       <div class="sec"><h4>Peribadi</h4>${kv([["Nama", me.full_name], ["No. IC", h.ic_no], ["Tarikh lahir", dmy(h.dob)], ["Jantina", { male: "Lelaki", female: "Perempuan" }[h.gender]], ["Agama", h.religion], ["Bangsa", h.race], ["Warganegara", h.citizenship]])}</div>
-      <div class="sec"><h4>Pekerjaan</h4>${kv([["Jawatan", h.position], ["Jabatan", h.department], ["Kategori", CATEGORY[h.category]], ["Jenis", EMP_TYPE[h.employment_type]], ["Tarikh mula", dmy(h.join_date)], ["Tarikh pengesahan", dmy(h.confirm_date)], ["Syif", h.shift], ["Lokasi", h.work_location]])}</div>
+      <div class="sec"><h4>Pekerjaan</h4>${kv([["Jawatan", h.position], ["Jabatan", h.department], ["Kategori", CATEGORY[h.category]], ["Jenis", EMP_TYPE[h.employment_type]], ["Tarikh mula", dmy(h.join_date)], ["Tarikh pengesahan", dmy(h.confirm_date)], ["Syif", S.attendance?.shift], ["Lokasi", S.attendance?.work_location]])}</div>
       <div class="sec"><h4>Bank & statutori</h4>${kv([["Bank", h.bank_name], ["No. akaun", mask(h.bank_account)], ["No. KWSP", h.epf_no], ["No. PERKESO", h.socso_no], ["No. SIP", h.sip_no], ["No. cukai", h.tax_no]])}
         <p class="note" style="margin-top:6px">${canEdit ? "Anda boleh mengemas kini hubungan, waris dan butiran peribadi." : "Hubungi Owner untuk membuka akses kemas kini."} Nama akaun, pekerjaan dan bank hanya boleh diubah oleh Owner.</p></div>`;
   }
