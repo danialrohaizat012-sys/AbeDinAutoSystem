@@ -1,11 +1,11 @@
 import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=5";
 import { mountPayrollQueue } from "./payroll-handoff.mjs?v=2";
-import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSignatures, mountHrPendingSignatures } from "./hr-signature.mjs?v=1";
+import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSignatures, mountHrPendingSignatures } from "./hr-signature.mjs?v=2";
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=31";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=19";
+import { CSS } from "./staff.js?v=32";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=20";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
