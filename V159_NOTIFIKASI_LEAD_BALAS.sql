@@ -1,0 +1,4 @@
+-- V159: notifikasi (loceng + push telefon) bila lead TikTok membalas WhatsApp.
+-- tiktok_record_reply kini masukkan app_notifications (kind 'tiktok_reply', page 'tiktok')
+-- kepada staff yang memegang lead + semua Owner aktif, paling kerap sekali setiap 30 minit bagi setiap lead.
+-- Fungsi penuh dipasang melalui migration v159_notifikasi_lead_balas.
