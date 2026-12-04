@@ -134,7 +134,7 @@ async function shrink(file) {
   return await new Promise(r => c.toBlob(b => r(b ? new File([b], "img.jpg", { type: "image/jpeg" }) : file), "image/jpeg", .85));
 }
 
-import { mountLetters } from "./hr-letters.mjs?v=2";
+import { mountLetters } from "./hr-letters.mjs?v=3";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 
