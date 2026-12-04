@@ -2782,3 +2782,16 @@ html.pl-printing .pl .ada-r-filters,html.pl-printing .pl .pl-tg,html.pl-printing
 html.pl-printing .pl-table tr[hidden]{display:table-row!important}html.pl-printing .pl-chart i,html.pl-printing .pl-legend i,html.pl-printing .pl-stack i,html.pl-printing .pl-stack-l i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html.pl-printing .pl-chart i.r{background:#e0b400!important}html.pl-printing .pl-chart i.o{background:#3b82f6!important}html.pl-printing .pl-chart i.n{background:#16a34a!important}html.pl-printing .pl-chart i.n.neg{background:#dc2626!important}
 html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl section{break-inside:avoid}}
+
+/* V170: Urus senarai bank & syarikat kredit */
+.ada-ll-add{display:grid;grid-template-columns:1fr 160px auto;gap:8px;margin:4px 0}
+.ada-ll-add input,.ada-ll-add select,.ada-ll-row input,.ada-ll-row select{min-height:40px!important;margin:0!important}
+.ada-ll-list{display:grid;gap:6px;margin-bottom:10px}
+.ada-ll-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 14px;border:1px solid var(--ada-line,#ffffff2a);border-radius:12px;background:rgba(255,255,255,.025)}
+.ada-ll-row.is-edit{display:grid;grid-template-columns:1fr 150px auto;border-color:#e2b52c;background:rgba(245,208,97,.06)}
+.ada-ll-nm{font-weight:600;font-size:14px;overflow-wrap:anywhere}.ada-ll-tag{font-size:10.5px;font-weight:800;color:#60a5fa;border:1px solid #60a5fa66;border-radius:99px;padding:1px 7px;margin-left:4px}
+.ada-ll-act{display:flex;gap:6px;flex:none}
+.ada-ll-btn{width:auto!important;min-height:34px!important;margin:0!important;padding:0 12px!important;border-radius:9px!important;font-size:12.5px!important;font-weight:800!important;border:0!important;box-shadow:none!important;cursor:pointer;white-space:nowrap}
+.ada-ll-btn.edit{background:#2563eb!important;color:#fff!important}.ada-ll-btn.del{background:#dc2626!important;color:#fff!important}.ada-ll-btn.save{background:#16a34a!important;color:#fff!important}.ada-ll-btn.ghost{background:transparent!important;color:inherit!important;border:1px solid var(--ada-line,#ffffff40)!important}
+.ada-ll-btn:disabled{opacity:.5}
+@media(max-width:640px){.ada-ll-add,.ada-ll-row.is-edit{grid-template-columns:1fr}.ada-ll-row{flex-wrap:wrap}.ada-ll-act{width:100%}.ada-ll-act .ada-ll-btn{flex:1}}
