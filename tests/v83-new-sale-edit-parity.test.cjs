@@ -22,11 +22,11 @@ test('Jual Kereta has sale and customer fields already found in Edit Jualan',()=
  assert.ok(newSale.includes('Pilih sedia ada'));
 });
 test('first payment has matching fields and is optional',()=>{
- for(const field of ['pdate','pkind','pamount','pref','pnote']){
+ for(const field of ['pdate','pkind','pmethod','pamount','pref','pnote']){
   assert.ok(includesField(editSale,field),'Edit Jualan payment: '+field);
   assert.ok(includesField(newSale,field),'Jual Kereta payment: '+field);
  }
- for(const field of ['pmethod','ploanbank'])assert.ok(!includesField(newSale,field)&&!includesField(editSale,field),'Kaedah bayaran dibuang: '+field);
+ for(const field of ['ploanbank'])assert.ok(!includesField(newSale,field)&&!includesField(editSale,field),'Bank loan hanya di Maklumat Loan: '+field);
  assert.ok(newSale.includes('Rekod Bayaran (Pilihan)'));
  assert.ok(newSale.includes('name="record_payment"'));
  assert.ok(newSale.includes('data-new-sale-pay hidden disabled'));
