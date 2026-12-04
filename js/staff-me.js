@@ -4,7 +4,7 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS } from "./staff.js?v=32";
+import { CSS, HUB_CSS } from "./staff.js?v=33";
 import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle } from "./staff-profile.js?v=20";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
@@ -20,7 +20,16 @@ const mIdx = (a, b) => { const [y1, m1] = a.split("-").map(Number), [y2, m2] = b
 const ST = { pending: ["Menunggu", "c-role"], approved: ["Lulus", "c-on"], rejected: ["Ditolak", "c-warn"], paid: ["Dibayar", "c-blue"], requested: ["Menunggu", "c-role"], active: ["Aktif", "c-blue"], done: ["Selesai", "c-on"], cancelled: ["Batal", "c-off"] };
 const chip = s => `<span class="chip ${(ST[s] || ["", "c-off"])[1]}">${(ST[s] || [s])[0]}</span>`;
 const TABS = [["home", "Ringkasan"], ["cuti", "Cuti"], ["gaji", "Slip Gaji"], ["claim", "Tuntutan"], ["advance", "Advance"], ["info", "Maklumat Saya"], ["sign", "✍️ Tandatangan"], ["kpi", "KPI"], ["letters", "Surat HR"], ["discipline", "Kes HR"], ["assets", "Aset Saya"], ["payroll-review", "Semakan payroll"]];
-const ME_CSS = `.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.tabs button{white-space:nowrap;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;color:var(--fg)}
+const TAB_UI = { home: ["🏠", "c-sl"], cuti: ["🌴", "c-gr"], gaji: ["💰", "c-go"], claim: ["🧾", "c-or"], advance: ["💸", "c-pi"], info: ["👤", "c-bl"], sign: ["✍️", "c-am"], kpi: ["🎯", "c-pu"], letters: ["📬", "c-te"], discipline: ["⚖️", "c-re"], assets: ["🎒", "c-in"], "payroll-review": ["✅", "c-cy"] };
+const ME_CSS = `.mt-grid{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px!important;overflow:visible!important;margin-bottom:6px}
+.tabs button.mt{position:relative;display:grid;justify-items:center;align-content:center;gap:6px;min-height:84px;padding:10px 6px!important;border-radius:16px!important;border:1px solid color-mix(in srgb,var(--c,#64748b) 38%,var(--line))!important;background:linear-gradient(160deg,color-mix(in srgb,var(--c,#64748b) 14%,var(--card,#1a1a1a)),var(--card,#1a1a1a))!important;color:inherit!important;white-space:normal!important;text-align:center;cursor:pointer;transition:transform .12s,box-shadow .12s}
+.tabs button.mt:hover{transform:translateY(-2px);box-shadow:0 6px 18px color-mix(in srgb,var(--c,#64748b) 25%,transparent)}
+.tabs button.mt .mi{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:color-mix(in srgb,var(--c,#64748b) 22%,transparent)}
+.tabs button.mt .ml{font-size:12.5px;font-weight:800;line-height:1.2}
+.tabs button.mt.on{background:var(--c,#64748b)!important;border-color:var(--c,#64748b)!important;color:#fff!important;box-shadow:0 8px 22px color-mix(in srgb,var(--c,#64748b) 40%,transparent)}.tabs button.mt.on .mi{background:rgba(255,255,255,.22)}.tabs button.mt.c-go.on,.tabs button.mt.c-am.on{color:#1b1406!important}
+.tabs button.mt .badge{position:absolute;top:6px;right:6px;margin:0}
+@media(max-width:640px){.mt-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important}.tabs button.mt{min-height:70px;padding:8px 3px!important;border-radius:13px!important;gap:4px}.tabs button.mt .mi{width:32px;height:32px;font-size:17px;border-radius:10px}.tabs button.mt .ml{font-size:10.5px}}
+`+`.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.tabs button{white-space:nowrap;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;cursor:pointer;color:var(--fg)}
 .tabs button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}.badge{background:#e0473f;color:#fff;border-radius:99px;font-size:11px;padding:1px 6px;margin-left:4px}
 .field{font-size:16px}textarea.field{resize:vertical}.list2{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .it{border:1px solid var(--line);border-radius:12px;padding:11px;background:var(--soft)}.it .row{gap:6px}
@@ -45,7 +54,7 @@ import { mountAssets } from "./hr-assets.mjs?v=1";
 export function mountStaffMe(host, ctx) {
   const client = ctx.client, me = ctx.profile || {}, uid = me.id;
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${CSS}${PROFILE_CSS}${ME_CSS}</style><section class="shell" id="app"></section>`;
+  root.innerHTML = `<style>${CSS}${PROFILE_CSS}${HUB_CSS}${ME_CSS}</style><section class="shell" id="app"></section>`;
   const app = root.getElementById("app");
   const S = { tab: new URLSearchParams(location.search).get("tab") || "home", hr: null, pay: null, settings: null, leaves: [], claims: [], adv: [], urls: {}, msg: "", cls: "", err: "", month: ymNow(), slip: null, slipErr: "", slipBusy: false, editInfo: false };
   if (!TABS.some(t => t[0] === S.tab)) S.tab = "home";
@@ -106,7 +115,7 @@ export function mountStaffMe(host, ctx) {
   }
   function tabs() {
     const pend = { cuti: S.leaves.filter(l => l.status === "pending").length, claim: S.claims.filter(c => c.status === "pending").length, advance: S.adv.filter(a => a.status === "requested").length };
-    return `<div class="tabs">${TABS.map(([k, t]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}">${t}${pend[k] ? `<span class="badge">${pend[k]}</span>` : ""}</button>`).join("")}</div>`;
+    return `<nav class="tabs mt-grid" aria-label="Menu staff">${TABS.map(([k, t]) => { const [ic, col] = TAB_UI[k] || ["•", "c-sl"]; const lab = t.replace(/^\S+\s(?=\S)/u, m => /\p{Extended_Pictographic}/u.test(m) ? "" : m); return `<button class="mt ${col}${S.tab === k ? " on" : ""}" data-tab="${k}" aria-label="${lab}" aria-current="${S.tab === k ? "page" : "false"}"><span class="mi">${ic}</span><span class="ml">${lab}</span>${pend[k] ? `<span class="badge">${pend[k]}</span>` : ""}</button>`; }).join("")}</nav>`;
   }
 
   function vHome() {
