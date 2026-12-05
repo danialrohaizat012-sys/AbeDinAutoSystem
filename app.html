@@ -1387,12 +1387,17 @@ function wireDiscount(fm){const l=fm.querySelector('[name=list_price]'),p=fm.que
 function showEditSaleForm(saleId){
   if(profile?.role!=='owner'){msg('Edit jualan hanya untuk Owner.');return}
   const x=sales.find(s=>s.id===saleId);if(!x)return;
-  const v=vehicles.find(y=>y.id===x.vehicle_id)||{};
+  let v=vehicles.find(y=>y.id===x.vehicle_id)||{};
+  /* V166: tukar kereta — kereta Available tanpa jualan aktif */
+  const busyV=new Set(sales.filter(s=>s.id!==x.id&&!/^(cancelled|canceled|void)$/i.test(s.status||'')).map(s=>s.vehicle_id));
+  const vOpts=[v.id?v:null,...vehicles.filter(y=>y.id!==x.vehicle_id&&String(y.status||'').toLowerCase()==='available'&&!y.withdrawn_at&&!busyV.has(y.id)).sort((a,b)=>String(a.plate||'').localeCompare(String(b.plate||'')))].filter(Boolean);
+  const vText=y=>[y.plate,[y.model_year,y.make,y.model].filter(Boolean).join(' '),y.asking_price?money(y.asking_price):''].filter(Boolean).join(' · ');
   const pays=payments.filter(p=>p.sale_id===x.id).sort((a,b)=>String(a.confirmed_at||'').localeCompare(String(b.confirmed_at||'')));
   const methods=PAY_METHODS;
   const payBlock=(p,i)=>{return `<fieldset class="ada-edit-pay" data-pay-id="${safe(p.id)}"><legend>Bayaran ${i+1} · ${money(p.amount)} <button type="button" class="ada-pay-del" data-del-pay="${safe(p.id)}" title="Padam bayaran ini">🗑 Padam</button></legend><div class="ada-edit-grid"><label>Tarikh<input type="date" name="pdate" value="${isoDate(p.confirmed_at)}"></label><label>Jenis<select name="pkind"><option value="deposit"${p.kind==='deposit'?' selected':''}>Deposit</option><option value="full_payment"${p.kind==='full_payment'?' selected':''}>Bayaran Penuh</option></select></label><label>Kaedah<select name="pmethod" data-paymethod data-orig="${safe(payMethodOf(p))}">${payMethodOpts(payMethodOf(p),x.price_type==='loan',x.loan_lender)}</select></label><label>Jumlah (RM)<input type="number" name="pamount" min="0.01" step="0.01" value="${Number(p.amount||0)}" required></label><label class="ada-edit-wide">No. rujukan${refInput('pref',p.reference_no||genPayRef(v.plate))}</label><label class="ada-edit-wide">Nota<input name="pnote" value="${safe(payNoteOf(p))}"></label></div></fieldset>`};
   const o=cloudModal('Edit Jualan · '+(v.plate||''),`<div class="cloud-notice">${safe([v.model_year,v.make,v.model].filter(Boolean).join(' '))} · ${safe(v.plate||'')}</div>
     <h3 class="ada-edit-h">Maklumat Jualan</h3>
+    <label>Kereta <small class="muted">tukar ke kereta lain · kereta asal kembali Available</small><select name="vehicle_id">${vOpts.map(y=>`<option value="${safe(y.id)}"${y.id===x.vehicle_id?' selected':''}>${safe(vText(y))}${y.id===x.vehicle_id?' (semasa)':''}</option>`).join('')}</select></label><div class="cloud-notice" data-vchange hidden></div>
     <label>Pelanggan<select name="customer_id">${customers.map(c=>`<option value="${safe(c.id)}"${c.id===x.customer_id?' selected':''}>${safe(c.full_name)} · ${safe(c.phone||'')}</option>`).join('')}</select></label>
     ${priceTypeField(x.price_type)}<div class="ada-edit-grid"><label><span data-list-label>${x.price_type==='loan'?'Harga loan (RM)':'Harga cash (RM)'}</span> <small class="muted">🔒 dari inventori</small><input name="list_price" type="number" value="${listPriceFor(v,x.price_type)||Number(x.agreed_price||0)}" readonly class="ada-locked" title="Harga asal dari inventori tidak boleh diubah"></label><label>Harga selepas diskaun (RM) <small class="muted" data-disc></small><input name="agreed_price" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Number(x.agreed_price||0)}" required></label><label>Tarikh jualan<input type="date" name="sale_date" value="${isoDate(x.created_at)}"></label></div>${loanBoxField(x)}
     <h3 class="ada-edit-h">Maklumat Pelanggan</h3>
@@ -1400,7 +1405,7 @@ function showEditSaleForm(saleId){
     <h3 class="ada-edit-h">Rekod Bayaran</h3>
     ${pays.length?pays.map(payBlock).join(''):'<p class="muted">Belum ada bayaran direkodkan.</p>'}
     <div class="ada-pay-sum" data-pay-sum></div>
-    <p class="muted ada-edit-note">Status jualan dan kenderaan tidak berubah melalui borang ini. Baki dikira ikut harga selepas diskaun.</p>
+    <p class="muted ada-edit-note">Status jualan tidak berubah melalui borang ini. Jika kereta ditukar, kereta asal kembali Available dan kereta baru ikut status jualan. Baki dikira ikut harga selepas diskaun.</p>
     <button>Simpan Perubahan</button>`);
   const fm=o.querySelector('form'),err=o.querySelector('.ada-form-error'),csel=fm.querySelector('[name=customer_id]');
   wireRefGen(o,v.plate);wireLoan(o);
@@ -1422,9 +1427,18 @@ function showEditSaleForm(saleId){
   const fillCust=()=>{const c=customers.find(y=>y.id===csel.value)||{};fm.c_name.value=c.full_name||'';fm.c_phone.value=c.phone||'';fm.c_email.value=c.email||''};
   csel.addEventListener('change',fillCust);fillCust();
   attachPickerSearch(fm,'customer_id','🔍 Cari nama atau telefon pelanggan...');
+  const vsel=fm.querySelector('[name=vehicle_id]'),vOrig=v;
+  vsel.addEventListener('change',()=>{v=vehicles.find(y=>y.id===vsel.value)||vOrig;const ch=v.id!==x.vehicle_id,box=o.querySelector('[data-vchange]');
+    box.hidden=!ch;box.innerHTML=ch?`🔁 <b>${safe(vOrig.plate||'')}</b> → <b>${safe(v.plate||'')}</b>. Selepas simpan, ${safe(vOrig.plate||'kereta asal')} kembali <b>Available</b>.`:'';
+    const t=fm.querySelector('[name=price_type]:checked')?.value||x.price_type,lp=listPriceFor(v,t);
+    if(lp){fm.list_price.value=lp;fm.agreed_price.value=lp;fm.agreed_price.dispatchEvent(new Event('input',{bubbles:true}))}
+    const t0=o.querySelector('h2,.cloud-modal-title,header h3');if(t0&&/Edit Jualan/.test(t0.textContent))t0.textContent='Edit Jualan · '+(v.plate||'');});
+  attachPickerSearch(fm,'vehicle_id','🔍 Cari plat atau model kereta...');
   fm.onsubmit=async e=>{e.preventDefault();err.textContent='';const btn=fm.querySelector('button:not([data-close])');btn.disabled=true;const done=[];
     const call=async(fn,args)=>{const {error}=await client.rpc(fn,args);if(error){if(/function|schema cache/i.test(error.message||'')&&/find|exist|schema/i.test(error.message||''))throw new Error('Fungsi edit belum dipasang. Jalankan V64_EDIT_JUALAN.sql dalam Supabase SQL Editor dahulu.');throw error}};
     try{
+      if(vsel.value&&vsel.value!==x.vehicle_id){const nv=vehicles.find(y=>y.id===vsel.value)||{};if(!confirm(`Tukar kereta jualan ini?\n\n${vOrig.plate||'-'} → ${nv.plate||'-'}\n\n${vOrig.plate||'Kereta asal'} akan kembali Available.`)){btn.disabled=false;return}
+        await call('change_sale_vehicle',{p_sale_id:x.id,p_vehicle_id:vsel.value});done.push('kereta '+(vOrig.plate||'')+' → '+(nv.plate||''))}
       const c=customers.find(y=>y.id===csel.value)||{},cn=fm.c_name.value.trim(),cp=fm.c_phone.value.trim(),ce=fm.c_email.value.trim();
       if(c.id&&(cn!==(c.full_name||'')||cp!==(c.phone||'')||ce!==(c.email||''))){await call('update_customer_details',{p_customer_id:c.id,p_full_name:cn,p_phone:cp,p_email:ce});done.push('pelanggan')}
       const price=Number(fm.agreed_price.value),sd=fm.sale_date.value||null;
