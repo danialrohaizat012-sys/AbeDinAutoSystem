@@ -13,13 +13,13 @@ test('native and desktop menus start hidden and have same page id',()=>{
  assert.match(menu,/'customers','reports','smartcrm','marketingads'/);
  assert.match(app,/if\(!profile\|\|!canPage\(profile,page\)\)return false/);
 });
-test('sandboxed iframe uses fixed URL without main token, and logout removes it',()=>{
+test('native CRM loader guards owner and destroys CRM when navigating or logging out',()=>{
  const f=app.slice(app.indexOf('function renderSmartCrmPilot('),app.indexOf('function renderCloud('));
- assert.match(f,/frame\.src='\/crm\/'/);
- assert.match(f,/sandbox','allow-scripts allow-forms'/);
- assert.doesNotMatch(f,/access_token|localStorage|postMessage|allow-same-origin|client\.auth/);
- assert.match(app,/staffPanel\.hidden=true;document\.getElementById\('ada-smartcrm-host'\)\?\.remove\(\)/);
- assert.match(app,/if\(current==='smartcrm'\)\{renderSmartCrmPilot\(\);return\}/);
+ assert.match(f,/import\('\/crm\/dashboard-owner-v1\.mjs\?v=1'\)/);
+ assert.match(f,/stillOwner/);
+ assert.doesNotMatch(f,/iframe|access_token|localStorage|postMessage/);
+ assert.match(app,/staffPanel\.hidden=true;clearSmartCrmPilot\(\)/);
+ assert.match(app,/if\(current==='smartcrm'\)\{renderSmartCrmPilot\(\);return\}clearSmartCrmPilot\(\)/);
  assert.match(f,/old&&old\.dataset\.owner===profile\.id/);
 });
 test('embedded module uses existing independent CRM config',()=>{
