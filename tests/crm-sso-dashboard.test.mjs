@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readOwnerPilot} from '../crm/dashboard-owner-v1.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {readOwnerPilot} from '../crm/dashboard-owner-v2.mjs';
 const uid='11111111-1111-4111-8111-111111111111', snapshot={owner:'Fixture',total:0,stages:{},leads:[]};
 const jwt=(extra={})=>'e30.'+Buffer.from(JSON.stringify({iss:'https://buzpdyvvoiqgbeventwm.supabase.co/auth/v1',sub:uid,role:'authenticated',iat:Math.floor(Date.now()/1000)-10,exp:Math.floor(Date.now()/1000)+3000,...extra})).toString('base64url')+'.synthetic';
 const session=async()=>({data:{session:{user:{id:uid},access_token:jwt()}}});
