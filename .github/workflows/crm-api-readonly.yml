@@ -1,0 +1,57 @@
+name: CRM Data API read-only check
+on:
+  push:
+    branches: [crm-rls-test]
+    paths:
+      - '.github/workflows/crm-api-readonly.yml'
+permissions: {}
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify live schema routing and anonymous denial using GET only
+        env:
+          CRM_PUBLIC_API_KEY: 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B'
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          base = 'https://abqrgiebeoyzowvxeggj.supabase.co/rest/v1/'
+          key = os.environ['CRM_PUBLIC_API_KEY']
+          assert key.startswith('sb_publishable_')
+          # Fail closed: no redirects, credentials, writes, or response data in logs.
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          def probe(schema, table):
+              req = urllib.request.Request(base + table + '?select=*&limit=0',
+                  headers={'apikey':key,'Accept-Profile':schema,'Accept':'application/json'}, method='GET')
+              try:
+                  with opener.open(req, timeout=15) as response:
+                      return response.status, 'NONE'
+              except urllib.error.HTTPError as e:
+                  try:
+                      code=json.loads(e.read(16384)).get('code','UNKNOWN')
+                  except Exception:
+                      code='UNKNOWN'
+                  # Only bounded error identifiers, never response contents.
+                  if not isinstance(code,str) or not code.isascii() or not code.isalnum() or len(code)>16:
+                      code='UNKNOWN'
+                  return e.code,code
+              except urllib.error.URLError:
+                  return 0,'NETWORK_ERROR'
+          ok = True
+          for table in ('crm_members','crm_leads','crm_audit','crm_owner_decisions'):
+              status,code=probe('abedin_crm',table)
+              passed=status in (401,403) and code=='42501'
+              print(f"{'PASS' if passed else 'FAIL'} CRM {table}: HTTP {status}; code={code}")
+              ok=ok and passed
+          status,code=probe('abedin_crm_private','crm_members')
+          passed=status==406 and code=='PGRST106'
+          print(f"{'PASS' if passed else 'FAIL'} private schema not exposed: HTTP {status}; code={code}")
+          ok=ok and passed
+          if not ok:
+              sys.exit('API checks incomplete or failed; no writes performed')
+          print('PASS CRM schema routed and all anonymous reads denied; private schema not exposed. Authenticated login not tested.')
+          PY
