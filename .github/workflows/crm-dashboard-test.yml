@@ -29,3 +29,5 @@ jobs:
         run: node --test tests/crm-sso-dashboard.test.mjs
       - name: Verify standalone SSO page in browser (synthetic session only)
         run: node --test tests/crm-sso-page.test.cjs
+      - name: Test expanded owner workspace bridge (synthetic identity and data)
+        run: node --test tests/crm-sso-workspace-v3.test.mjs
