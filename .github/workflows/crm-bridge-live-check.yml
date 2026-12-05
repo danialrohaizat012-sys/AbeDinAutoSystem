@@ -1,3 +1,4 @@
+# Recheck after activation of the single approved owner mapping. Synthetic tokens only.
 name: CRM deployed bridge denial checks
 on:
   push:
