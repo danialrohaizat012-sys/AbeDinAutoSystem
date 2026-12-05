@@ -37,3 +37,5 @@ jobs:
         run: node --test tests/crm-sync-planner.test.mjs
       - name: Test V4 preview, recheck and import API (synthetic only)
         run: node --test tests/crm-sync-api.test.mjs
+      - name: Test V4 sync center in mobile browser (synthetic only)
+        run: node --test tests/crm-sync-center-browser.test.cjs
