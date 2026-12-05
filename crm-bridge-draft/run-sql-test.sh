@@ -10,7 +10,7 @@ for i in {1..90}; do
  sleep 1
 done
 test "$ready" = 1
-for f in fixture-bootstrap.sql fixture-bridge.sql install-crm-v11.sql fixture-members.sql owner-pilot-snapshot.sql test-bridge.sql owner-workspace-v3.sql test-workspace-v3.sql ../crm-sync-draft/transaction.sql ../crm-sync-draft/test-transaction.sql ../crm-sync-draft/test-paging.sql;do
+for f in fixture-bootstrap.sql fixture-bridge.sql install-crm-v11.sql fixture-members.sql owner-pilot-snapshot.sql test-bridge.sql owner-workspace-v3.sql test-workspace-v3.sql ../crm-sync-draft/transaction.sql ../crm-sync-draft/test-transaction.sql ../crm-sync-draft/test-paging.sql ../crm-sync-draft/test-load.sql;do
  echo "Running $f"
  docker exec -i "$c" psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$f"
 done

@@ -1,0 +1,22 @@
+name: CRM V4 transaction and capacity checks
+on:
+  push:
+    branches: [crm-dashboard-test]
+    paths:
+      - 'crm-sync-draft/**'
+      - 'crm-bridge-draft/run-sql-test.sh'
+      - '.github/workflows/crm-v4-sql-check.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Disposable PostgreSQL rollback, paging and 2000-lead load
+        run: bash crm-bridge-draft/run-sql-test.sh
+      - name: V4 planner and server guards
+        run: node --test tests/crm-sync-planner.test.mjs tests/crm-sync-api.test.mjs tests/crm-sync-runtime.test.mjs
