@@ -5,12 +5,20 @@ cd "$(dirname "$0")"
 command -v docker >/dev/null || { echo 'Docker required. No live database contacted.' >&2; exit 2; }
 container="abedin-crm-rls-$(date +%s)-$$"
 tmp="$(mktemp -d)"
-trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+cleanup() { local rc=$?; if [ "$rc" -ne 0 ]; then echo "Test failed (exit $rc)"; docker logs "$container" 2>&1 || true; fi; docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$tmp"; }
+trap cleanup EXIT
+trap 'echo "Error at script line $LINENO"' ERR
 docker run -d --name "$container" --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17 >/dev/null
-for i in {1..40}; do if docker exec "$container" pg_isready -U postgres >/dev/null 2>&1; then break; fi; sleep 1; done
-docker exec "$container" pg_isready -U postgres >/dev/null
-run_sql() { docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$1"; }
-snapshot() { docker exec "$container" pg_dump -U postgres -d postgres --schema=public --schema=auth | sed -E '/^\\(un)?restrict /d'; }
+echo 'Waiting for final PostgreSQL server (TCP loopback inside isolated container)'
+ready=0
+for i in {1..90}; do
+  if docker exec "$container" psql -h 127.0.0.1 -X -U postgres -d postgres -Atqc 'select 1' >/dev/null 2>&1; then ready=1; break; fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then echo 'Database did not become ready'; exit 2; fi
+echo 'PostgreSQL ready'
+run_sql() { echo "Running $1"; docker exec -i "$container" psql -h 127.0.0.1 -X -v ON_ERROR_STOP=1 -U postgres -d postgres < "$1"; }
+snapshot() { docker exec "$container" pg_dump -h 127.0.0.1 -U postgres -d postgres --schema=public --schema=auth | sed -E '/^\\(un)?restrict /d'; }
 run_sql fixture-bootstrap.sql
 run_sql fixture-cross-module-v12.sql
 snapshot > "$tmp/before.sql"
