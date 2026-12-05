@@ -16,7 +16,7 @@ end $$;
 reset role;
 set local role service_role;
 do $$ declare s jsonb;begin
- if has_table_privilege(current_user,'abedin_crm.crm_leads','SELECT') or has_table_privilege(current_user,'abedin_crm.crm_leads','INSERT') or has_table_privilege(current_user,'abedin_crm.crm_members','SELECT') or has_table_privilege(current_user,'abedin_crm_private.crm_dashboard_owner_links','SELECT') then raise exception 'Bridge role received broad table access';end if;
+ if has_table_privilege(current_user,'abedin_crm.crm_leads','SELECT') or has_table_privilege(current_user,'abedin_crm.crm_leads','INSERT') or has_table_privilege(current_user,'abedin_crm.crm_members','SELECT') or has_table_privilege(current_user,(select c.oid from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='abedin_crm_private' and c.relname='crm_dashboard_owner_links'),'SELECT') then raise exception 'Bridge role received broad table access';end if;
  s:=abedin_crm.owner_pilot_snapshot('11111111-1111-4111-8111-111111111111');
  if s is null or s->>'owner'<>'CRM Test Owner' or (s->>'total')::integer<>101 or jsonb_array_length(s->'leads')<>100 or (s->'stages'->>'Lead baharu')::integer<>101 then raise exception 'Wrong snapshot, aggregate or bound';end if;
  if exists(select 1 from jsonb_array_elements(s->'leads') a where a ?| array['phone','note','budget','assigned_to']) then raise exception 'Unexpected sensitive fields';end if;
