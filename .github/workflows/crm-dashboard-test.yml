@@ -25,3 +25,5 @@ jobs:
         run: node --test tests/crm-sso-bridge.test.mjs
       - name: Execute bridge SQL in disposable PostgreSQL (no live credentials)
         run: bash crm-bridge-draft/run-sql-test.sh
+      - name: Test native SSO dashboard adapter (synthetic session only)
+        run: node --test tests/crm-sso-dashboard.test.mjs
