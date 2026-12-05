@@ -87,7 +87,7 @@ h2{margin:0;font-size:20px;font-weight:800}
 
 .note{font-size:13px;color:var(--mute);margin-top:7px;white-space:pre-wrap}
 .docs,.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
-.resit{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:8px 10px;border-radius:10px;border:1px dashed var(--line);font-size:12.5px}.resit.has{border-style:solid;border-color:#2fa86a66;background:#2fa86a12}.resit .rl{font-weight:800;margin-right:auto}.resit small{display:block;font-weight:600;opacity:.7}.resit button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;min-height:34px}.resit button.up{border-color:#d9a400;color:#b58700}
+.resit{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:8px 10px;border-radius:10px;border:1px dashed var(--line);font-size:12.5px}.resit.has{border-style:solid;border-color:#2fa86a66;background:#2fa86a12}.resit .rl{font-weight:800;margin-right:auto}.resit small{display:block;font-weight:600;opacity:.7}.resit button,.resit label.up{display:inline-flex;align-items:center;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;min-height:34px}.resit .up{border-color:#d9a400;color:#b58700}
 .doc{border:1px dashed var(--line);background:transparent;color:var(--mute);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700;cursor:pointer}
 .doc.ok{border:1px solid var(--y);background:var(--y-soft);color:var(--fg)}
 .chip{border:1px solid var(--line);background:transparent;border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:700;cursor:pointer}
@@ -215,12 +215,17 @@ let S = null;
 
 export function mountPuspakom(host, ctx) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${CSS}</style><div class="shell" id="app"></div><div class="ov" id="ov"></div><div class="toast" id="toast"></div>`;
+  root.innerHTML = `<style>${CSS}</style><div class="shell" id="app"></div><div class="ov" id="ov"></div><div class="toast" id="toast"></div><input type="file" id="resit-file" accept="image/*,application/pdf" style="position:fixed;left:-9999px;width:1px;height:1px;opacity:0">`;
   S = { root, client: ctx.client, profile: ctx.profile || {}, vehicles: Array.isArray(ctx.vehicles) ? ctx.vehicles : [],
     rows: [], loaded: false, err: "", filter: "semua", loc: "semua", q: "", expanded: {}, busy: false };
   S.isOwner = S.profile.role === "owner";
   S.canEdit = S.isOwner || S.profile.role === "sales_advisor" || S.profile.role === "operations";
   root.getElementById("app").addEventListener("click", onClick);
+  root.getElementById("resit-file").addEventListener("change", e => {
+    const inp = e.target, f = inp.files?.[0], c = carByPlate(S.resitPlate || "");
+    if (f && c) uploadResit(c, f); else if (f) toast("Kereta tidak dijumpai — cuba lagi");
+    inp.value = "";
+  });
   root.getElementById("app").addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; renderList(); } });
   render();
   load();
@@ -408,7 +413,7 @@ function card(c) {
     <div class="todo${n.alert ? " alert" : ""}"><span class="ti">${n.alert ? "!" : "→"}</span><span>${esc(n.txt)}</span></div>
     ${c.note ? `<div class="note">${esc(c.note)}</div>` : ""}
     ${c.status === "tempah" || c.status === "belum" ? `<div class="docs"><span class="dl ${docOk === DOCS.length ? "all" : ""}">Dokumen ${docOk}/${DOCS.length}</span>${DOCS.map(x => { const ok = !!c.docs[x.k]; return `<button class="doc${ok ? " ok" : ""}" data-doc="${x.k}" data-plate="${esc(c.plate)}" type="button">${ok ? "✓" : "○"} ${x.l}</button>`; }).join("")}</div>` : ""}
-    ${c.status === "tempah" || c.resit ? `<div class="resit${c.resit ? " has" : ""}"><span class="rl">🧾 Resit booking${c.resit ? `<small>${esc(c.resitName || "Resit")}${c.resitAt ? " · " + fmtDate(String(c.resitAt).slice(0, 10)) : ""}</small>` : `<small>Belum dimuat naik</small>`}</span>${c.resit ? `<button type="button" data-resit-view="${esc(c.plate)}">Lihat</button>` : ""}${S.canEdit ? `<button type="button" class="up" data-resit-up="${esc(c.plate)}">${c.resit ? "Tukar" : "＋ Muat naik resit"}</button>` : ""}</div>` : ""}
+    ${c.status === "tempah" || c.resit ? `<div class="resit${c.resit ? " has" : ""}"><span class="rl">🧾 Resit booking${c.resit ? `<small>${esc(c.resitName || "Resit")}${c.resitAt ? " · " + fmtDate(String(c.resitAt).slice(0, 10)) : ""}</small>` : `<small>Belum dimuat naik</small>`}</span>${c.resit ? `<button type="button" data-resit-view="${esc(c.plate)}">Lihat</button>` : ""}${S.canEdit ? `<label for="resit-file" role="button" tabindex="0" class="up" data-resit-up="${esc(c.plate)}">${c.resit ? "Tukar" : "＋ Muat naik resit"}</label>` : ""}</div>` : ""}
     ${`<div class="foot"><div class="acts">${myStatuses().map(s => `<button class="chip${s.v === c.status ? " cur" : ""}" data-st="${s.v}" data-plate="${esc(c.plate)}" type="button">${s.l}</button>`).join("")}</div>
       <button class="edit" data-edit="${esc(c.plate)}" type="button">${S.isOwner ? "✎ Edit" : c.status === "belum" ? "＋ Booking" : "✎ Edit booking"}</button></div>`}
   </div>`;
@@ -466,24 +471,20 @@ async function viewResit(c) {
   if (error || !data?.signedUrl) { if (w) w.close(); alert("Gagal buka resit: " + (error?.message || "tiada pautan")); return; }
   if (w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
 }
-function pickResit(c) {
-  if (!c) return;
-  const inp = document.createElement("input");
-  inp.type = "file"; inp.accept = "image/*,application/pdf";
-  inp.onchange = () => { const f = inp.files?.[0]; if (f) uploadResit(c, f); };
-  inp.click();
-}
 async function uploadResit(c, f) {
   if (f.size > 10 * 1024 * 1024) { alert("Fail terlalu besar. Maksimum 10MB."); return; }
-  if (!/^(image\/|application\/pdf)/.test(f.type || "")) { alert("Hanya gambar atau PDF dibenarkan."); return; }
+  const isPdf = /pdf$/i.test(f.type || "") || /\.pdf$/i.test(f.name || "");
+  if (!/^image\//.test(f.type || "") && !isPdf && !/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || "")) { alert("Hanya gambar atau PDF dibenarkan."); return; }
+  const ctype = f.type || (isPdf ? "application/pdf" : "image/jpeg");
   const ext = (f.name.split(".").pop() || (f.type === "application/pdf" ? "pdf" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "jpg";
   const path = `${c.plate.replace(/[^A-Z0-9]/gi, "")}/${Date.now()}.${ext}`;
-  const btn = S.root.querySelector(`[data-resit-up="${CSS.escape(c.plate)}"]`); if (btn) { btn.disabled = true; btn.textContent = "Memuat naik..."; }
-  const { error } = await S.client.storage.from("puspakom-resit").upload(path, f, { contentType: f.type, upsert: false });
-  if (error) { alert("Gagal muat naik resit: " + error.message); if (btn) { btn.disabled = false; btn.textContent = c.resit ? "Tukar" : "＋ Muat naik resit"; } return; }
+  const btn = S.root.querySelector(`[data-resit-up="${c.plate.replace(/["\\]/g, "")}"]`); if (btn) { btn.style.pointerEvents = "none"; btn.textContent = "Memuat naik..."; }
+  toast("Memuat naik resit...");
+  const { error } = await S.client.storage.from("puspakom-resit").upload(path, f, { contentType: ctype, upsert: false });
+  if (error) { alert("Gagal muat naik resit: " + error.message); if (btn) { btn.style.pointerEvents = ""; btn.textContent = c.resit ? "Tukar" : "＋ Muat naik resit"; } return; }
   const old = c.resit;
   const ok = await save(c, { resit_path: path, resit_name: String(f.name || "resit").slice(0, 120), resit_at: new Date().toISOString() });
-  if (ok === false) { await S.client.storage.from("puspakom-resit").remove([path]); if (btn) { btn.disabled = false; btn.textContent = "＋ Muat naik resit"; } return; }
+  if (ok === false) { await S.client.storage.from("puspakom-resit").remove([path]); if (btn) { btn.style.pointerEvents = ""; btn.textContent = "＋ Muat naik resit"; } return; }
   if (old && old !== path) S.client.storage.from("puspakom-resit").remove([old]).catch(() => {});
 }
 
@@ -502,7 +503,7 @@ function onClick(e) {
   }
   const rv = e.target.closest("[data-resit-view]"); if (rv) { viewResit(carByPlate(rv.dataset.resitView)); return; }
   if (!S.canEdit) return;
-  const ru = e.target.closest("[data-resit-up]"); if (ru) { pickResit(carByPlate(ru.dataset.resitUp)); return; }
+  const ru = e.target.closest("[data-resit-up]"); if (ru) { S.resitPlate = ru.dataset.resitUp; return; }
   const ed = e.target.closest("[data-edit]"); if (ed) { const c0 = carByPlate(ed.dataset.edit); openForm(c0, !S.isOwner && c0 && c0.status === "belum" ? "tempah" : undefined); return; }
   const d = e.target.closest("[data-doc]"); if (d) {
     const c = carByPlate(d.dataset.plate); if (!c) return;
