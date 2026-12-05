@@ -21,3 +21,5 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run native mobile and CRM sandbox browser tests
         run: node --test tests/v83-mobile-menu-browser.test.cjs tests/crm-dashboard-browser.test.cjs
+      - name: Test cross-project CRM bridge with synthetic responses
+        run: node --test tests/crm-sso-bridge.test.mjs
