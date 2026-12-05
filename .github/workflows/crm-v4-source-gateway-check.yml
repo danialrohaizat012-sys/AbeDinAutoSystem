@@ -1,0 +1,19 @@
+name: CRM V4 source gateway checks
+on:
+  push:
+    branches: [crm-dashboard-test]
+    paths:
+      - 'crm-sync-draft/**'
+      - 'tests/crm-v4-source-gateway.test.mjs'
+      - '.github/workflows/crm-v4-source-gateway-check.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/crm-v4-source-gateway.test.mjs tests/crm-sync-api.test.mjs tests/crm-sync-planner.test.mjs tests/crm-sync-runtime.test.mjs

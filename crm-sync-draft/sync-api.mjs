@@ -56,7 +56,7 @@ export function makeSyncHandler({mainKey,readSource,rpc,fetcher=fetch,clock=()=>
    if(body.action==='confirm'){
     const result=await rpc('owner_sync_status_v4',{p_main_user_id:id,p_run_id:body.run_id});if(result)return out(200,{result},origin);
    }
-   const snapshot=await readSource();if(snapshot?.complete!==true)return out(409,{code:'SOURCE_INCOMPLETE'},origin);
+   const snapshot=await readSource({authorization:auth});if(snapshot?.complete!==true)return out(409,{code:'SOURCE_INCOMPLETE'},origin);
    const plan=buildSyncPlan({...snapshot,crmLeads:state.crmLeads,sourceRefs:state.sourceRefs,staffLinks:state.staffLinks});
    // Not-interested / won evidence retained but excluded from new actionable lead import pending review.
    const held=plan.create.filter(g=>g.source_refs.some(x=>['not_interested','won'].includes(x.source_status)));
