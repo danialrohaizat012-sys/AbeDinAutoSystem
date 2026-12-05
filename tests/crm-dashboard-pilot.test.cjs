@@ -15,7 +15,7 @@ test('native and desktop menus start hidden and have same page id',()=>{
 });
 test('native CRM loader guards owner and destroys CRM when navigating or logging out',()=>{
  const f=app.slice(app.indexOf('function renderSmartCrmPilot('),app.indexOf('function renderCloud('));
- assert.match(f,/import\('\/crm\/dashboard-owner-v2\.mjs\?v=2'\)/);
+ assert.match(f,/import\('\/crm\/dashboard-owner-v3\.mjs\?v=3'\)/);
  assert.match(f,/stillOwner/);
  assert.doesNotMatch(f,/iframe|access_token|localStorage|postMessage/);
  assert.match(app,/staffPanel\.hidden=true;clearSmartCrmPilot\(\)/);
