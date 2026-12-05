@@ -33,3 +33,5 @@ jobs:
         run: node --test tests/crm-sso-workspace-v3.test.mjs
       - name: Test V3 owner workspace UI (synthetic data only)
         run: node --test tests/crm-workspace-v3-browser.test.cjs
+      - name: Test source integration planner (synthetic records only)
+        run: node --test tests/crm-sync-planner.test.mjs
