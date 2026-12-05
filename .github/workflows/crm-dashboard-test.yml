@@ -1,0 +1,17 @@
+name: CRM dashboard integration test only
+on:
+  push:
+    branches: [crm-dashboard-test]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate role guard, iframe isolation and navigation
+        run: node --test tests/crm-dashboard-pilot.test.cjs tests/v83-admin-menu.test.cjs tests/v83-mobile-all-menu.test.cjs
