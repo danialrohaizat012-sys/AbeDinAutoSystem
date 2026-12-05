@@ -190,6 +190,27 @@ html.ada-staff-embed #ada-public-catalogue.abx-home .abx-meta{gap:6px!important;
 html.ada-staff-embed #ada-public-catalogue.abx-home .abx-pages{margin-top:15px!important}
 @media(max-width:900px){html.ada-staff-embed #ada-public-catalogue.abx-home .abx-search{grid-template-columns:repeat(2,minmax(0,1fr))!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-search-btn{grid-column:1/-1!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:520px){html.ada-staff-embed #ada-public-catalogue.abx-home .abx-wrap{width:calc(100% - 20px)!important}html.ada-staff-embed .ada-staff-embedded-intro{padding:17px 14px!important}html.ada-staff-embed .ada-staff-embedded-intro h2{font-size:18px!important}html.ada-staff-embed .ada-staff-embedded-intro .ada-mini-dot{display:none!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-search-zone{margin-top:10px!important;padding:10px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-search{gap:8px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-field select{font-size:11px!important;padding:0 5px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-head h2{font-size:15px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-grid{gap:8px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-card-body{padding:9px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-card-body h3{font-size:12px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-price strong{font-size:15px!important}html.ada-staff-embed #ada-public-catalogue.abx-home .abx-head-tools{width:100%!important;justify-content:space-between!important}}
+/* V164: Katalog Umum staff — E. Papan ikut status (staff sahaja, katalog pelanggan tidak berubah) */
+html.ada-staff-embed .ada-staff-embedded-intro{display:none!important}
+html.ada-staff-embed #ada-public-catalogue.abx-home .abx-section:has(.abx-hot){display:none!important}
+html.ada-staff-embed #ada-public-catalogue.abx-home .abx-search-zone{margin-top:12px!important;padding:12px!important;border-radius:14px!important;box-shadow:none!important}
+html.ada-staff-embed #ada-public-catalogue.abx-home #ada-cat-grid.abx-kb{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important;align-items:start!important}
+.abx-kb-col{background:#fff;border:1px solid #e1e7ec;border-radius:14px;padding:10px;min-width:0}
+.abx-kb-col>h3{display:flex!important;justify-content:space-between;align-items:center;margin:2px 4px 10px!important;font-size:14px!important;font-weight:800!important;color:#1a2730!important}
+.abx-kb-col>h3 b{font-size:12px;padding:3px 10px;border-radius:999px}
+.abx-kb-ok>h3 b{background:#e3f6ea;color:#17703f}.abx-kb-res>h3 b{background:#fff1d6;color:#8a5a00}.abx-kb-sold>h3 b{background:#eceff2;color:#4b5a66}
+.abx-kb-list{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 230px);overflow:auto;padding-right:2px}
+.abx-kb-it{display:grid!important;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:center;padding:7px;border:1px solid #e8edf1;border-radius:10px;background:#f9fbfc;text-decoration:none!important;color:#16212a!important}
+.abx-kb-it:hover{border-color:#c9d3da;background:#fff}
+.abx-kb-it .im{width:76px;height:57px;border-radius:7px;overflow:hidden;background:#e7ecef;display:grid;place-items:center;color:#8a97a0;font-size:10px}
+.abx-kb-it .im img{width:100%;height:100%;object-fit:cover}
+.abx-kb-it b{display:block;font-size:13px;line-height:1.3;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abx-kb-it small{display:block;font-size:11.5px;color:#66747e;margin-top:2px}
+.abx-kb-it strong{display:block;font-size:14.5px;font-weight:800;margin-top:3px}
+.abx-kb-sold .abx-kb-it{opacity:.72}
+.abx-kb-empty{font-size:12px;color:#7a8892;text-align:center;padding:16px 6px}
+.abx-kb-more{font-size:12px;color:#66747e;text-align:center;padding:6px}
+@media(max-width:760px){html.ada-staff-embed #ada-public-catalogue.abx-home #ada-cat-grid.abx-kb{grid-template-columns:1fr!important}.abx-kb-list{max-height:none}}
 </style>
 <style id="ada-agent-referral-cta">
 .ada-agent-enquiry-card{display:block;text-align:center;background:#126d4c;color:#fff!important;font-size:13px;font-weight:800;text-decoration:none;border-radius:10px;padding:12px;margin-top:12px;position:relative;z-index:3}
@@ -2088,6 +2109,13 @@ async function openPublicCatalogue(vehicleId=null){
       const totalPages=Math.max(1,Math.ceil(list.length/PAGE_SIZE));if(currentPage>totalPages)currentPage=totalPages;
       const availN=list.filter(v=>publicStatus(v)!=='sold').length;
       count.textContent=`${availN} kereta tersedia`;
+      if(document.documentElement.classList.contains('ada-staff-embed')){/* V164: papan ikut status (staff) */
+        const it=v=>{const im=imgOf(v),t=safe(titleOf(v)),pr=publicOfferPrice(v);return `<a class="abx-kb-it abx-link" href="${carLink(v)}" aria-label="${t}"><span class="im">${im.url?`<img src="${safe(im.url)}" alt="" loading="lazy" decoding="async">`:'Tiada foto'}</span><span><b>${t}</b><small>${safe(v.model_year||'—')} · ${Number(v.mileage_km||0).toLocaleString('en-MY')} km${v.plate?' · '+safe(v.plate):''}</small><strong>${pr?'RM '+Math.round(pr).toLocaleString('en-MY'):'—'}</strong></span></a>`};
+        const col=(cls,title,arr,max)=>`<section class="abx-kb-col ${cls}"><h3>${title}<b>${arr.length}</b></h3><div class="abx-kb-list">${arr.slice(0,max).map(it).join('')||'<div class="abx-kb-empty">Tiada kereta</div>'}${arr.length>max?`<div class="abx-kb-more">+${arr.length-max} lagi</div>`:''}</div></section>`;
+        grid.classList.add('abx-kb');pagination.innerHTML='';
+        grid.innerHTML=col('abx-kb-ok','Sedia jual',list.filter(v=>!['reserved','sold'].includes(publicStatus(v))),200)+col('abx-kb-res','Ditempah',list.filter(v=>publicStatus(v)==='reserved'),200)+col('abx-kb-sold','Terjual',list.filter(v=>publicStatus(v)==='sold'),30);
+        return;
+      }
       grid.innerHTML=list.slice((currentPage-1)*PAGE_SIZE,currentPage*PAGE_SIZE).map(v=>card(v)).join('')||'<div class="abx-empty">Tiada kereta sepadan dengan carian ini.<br><small>Cuba ubah pilihan atau tekan Reset.</small></div>';
       if(list.length<=PAGE_SIZE){pagination.innerHTML=''}else{pagination.innerHTML=`<button data-page="${currentPage-1}" ${currentPage===1?'disabled':''}>← Sebelum</button>${Array.from({length:totalPages},(_,i)=>i+1).map(n=>`<button class="${n===currentPage?'is-active':''}" data-page="${n}">${n}</button>`).join('')}<button data-page="${currentPage+1}" ${currentPage===totalPages?'disabled':''}>Seterusnya →</button>`;pagination.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{const n=Number(b.dataset.page);if(n<1||n>totalPages||n===currentPage)return;currentPage=n;renderCards();box.querySelector('#abx-stok').scrollIntoView({behavior:'smooth',block:'start'})})}
     };
