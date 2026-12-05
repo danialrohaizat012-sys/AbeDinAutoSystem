@@ -104,7 +104,7 @@ grant execute on function abedin_crm.owner_sync_state_v4(uuid),abedin_crm.owner_
 
 -- Bounded browse: search all CRM rows, not just 100 newest. Stable UUID cursor, literal text search.
 create function abedin_crm.owner_sync_browse_v4(p_main_user_id uuid,p_query text,p_after uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare q text; result jsonb;
 begin
  if abedin_crm_private.sso_v3_owner(p_main_user_id) is null then return null;end if;
@@ -121,13 +121,13 @@ begin
  'next_cursor',case when (select count(*) from next_rows)>50 then (select id from shown order by id desc limit 1) else null end)
  into result;
  return result;
-end $;
+end $$;
 create function abedin_crm.owner_sync_stock_v4(p_main_user_id uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if abedin_crm_private.sso_v3_owner(p_main_user_id) is null then return null;end if;
  return jsonb_build_object('stock',coalesce((select jsonb_agg(jsonb_build_object('vehicle_id',vehicle_id,'model',model,'price',price,'published',published,'available',true) order by model,vehicle_id) from abedin_crm_private.sync_stock),'[]'::jsonb),'synced_at',(select max(created_at) from abedin_crm_private.sync_runs));
-end $;
+end $$;
 revoke all on function abedin_crm.owner_sync_browse_v4(uuid,text,uuid),abedin_crm.owner_sync_stock_v4(uuid) from public,anon,authenticated,service_role;
 grant execute on function abedin_crm.owner_sync_browse_v4(uuid,text,uuid),abedin_crm.owner_sync_stock_v4(uuid) to service_role;
 
