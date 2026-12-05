@@ -23,3 +23,5 @@ jobs:
         run: node --test tests/v83-mobile-menu-browser.test.cjs tests/crm-dashboard-browser.test.cjs
       - name: Test cross-project CRM bridge with synthetic responses
         run: node --test tests/crm-sso-bridge.test.mjs
+      - name: Execute bridge SQL in disposable PostgreSQL (no live credentials)
+        run: bash crm-bridge-draft/run-sql-test.sh
