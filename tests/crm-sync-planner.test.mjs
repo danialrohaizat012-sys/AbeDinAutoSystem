@@ -53,3 +53,7 @@ test('incomplete, duplicate source IDs and ambiguous existing CRM phones fail cl
  assert.throws(()=>run({tiktok:[row(1),row(1)]}),/duplicate/);
  assert.throws(()=>run({crmLeads:[{id:id(2),phone:'0119999001'},{id:id(3),phone:'+60119999001'}]}),/ambiguity/);
 });
+
+test('latest followup without due date never resurrects older followup',()=>{
+ const p=run({tiktok:[row(1)],followups:[{id:id(2),lead_id:id(1),created_at:t,next_followup_at:'2026-12-07T20:00:00Z'},{id:id(3),lead_id:id(1),created_at:'2026-12-02T00:00:00Z',next_followup_at:null}]});assert.equal(p.create[0].payload.due,null);
+});

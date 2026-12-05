@@ -55,7 +55,7 @@ export function buildSyncPlan(input){
   staff.set(m.main_user_id,m.crm_user_id);
  }
  for(const f of followups.values()){
-  if(!tik.has(f.lead_id)||!f.next_followup_at||time(f.created_at)===null)continue;
+  if(!tik.has(f.lead_id)||time(f.created_at)===null)continue;
   const old=lastFollow.get(f.lead_id);
   if(!old||time(f.created_at)>time(old.created_at)||(time(f.created_at)===time(old.created_at)&&f.id>old.id))lastFollow.set(f.lead_id,f);
  }
