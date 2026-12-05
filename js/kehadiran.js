@@ -210,6 +210,40 @@ td.who{white-space:normal;min-width:120px;font-weight:600}td.act{white-space:now
 .ps-chev{font-size:22px;color:var(--mute,#888);transition:transform .2s}.ps-item[open] .ps-chev{transform:rotate(90deg)}
 .ps-sec{font-weight:700;font-size:13px;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}.ps-sec:first-child{border-top:0;padding-top:0;margin-top:0}
 .ap>*{min-width:0}
+.gj{display:flex;flex-direction:column;gap:14px;min-width:0}
+.gj .green{--c:#22c55e}.gj .red{--c:#f43f5e}.gj .blue{--c:#3b82f6}.gj .orange{--c:#f97316}.gj .purple{--c:#a855f7}.gj .pink{--c:#ec4899}.gj .gold{--c:#eab308}
+.gj-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.gj-top>div:first-child{flex:1 1 180px}.gj-top .field{width:auto}.gj-tools{display:flex;gap:8px;flex-wrap:wrap}
+.gj-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.gj-kpi{position:relative;border-radius:18px;padding:14px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:linear-gradient(145deg,color-mix(in srgb,var(--c) 30%,var(--card)),color-mix(in srgb,var(--c) 7%,var(--card)));min-width:0}
+.gj-kpi>span{position:absolute;right:12px;top:10px;font-size:20px}.gj-kpi small,.gj-kpi em{display:block;font-size:12px;font-style:normal;color:var(--mute)}.gj-kpi small{padding-right:28px}
+.gj-kpi b{display:block;font-size:22px;font-weight:800;margin:6px 0 2px;color:color-mix(in srgb,var(--c) 62%,var(--fg));font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.gj-bar{display:flex;flex-direction:column;gap:8px}
+.gj-filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.gj-filters button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:7px 13px;font-weight:650;font-size:13px;cursor:pointer}
+.gj-filters button[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:var(--pri-fg)}
+.gj-filters i{font-style:normal;opacity:.7;margin-left:3px}
+.gj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;align-items:start}
+.gj-card{display:flex;flex-direction:column;gap:12px;min-width:0;background:var(--card);border:1px solid var(--line);border-top:4px solid hsl(var(--h) 75% 55%);border-radius:18px;padding:14px}
+.gj-card[hidden]{display:none}.gj-card.wide{grid-column:1/-1}
+.gj-card header{display:flex;align-items:center;gap:10px}
+.gj-av{flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,hsl(var(--h) 70% 52%),hsl(calc(var(--h) + 45) 70% 38%));text-shadow:0 1px 3px #0008}
+.gj-who{flex:1;min-width:0}.gj-who h3{overflow-wrap:anywhere;line-height:1.25}
+.gj-net{text-align:right}.gj-net small{display:block;font-size:11px;color:var(--mute)}.gj-net b{font-size:21px;font-weight:800;white-space:nowrap;color:color-mix(in srgb,#eab308 70%,var(--fg));font-variant-numeric:tabular-nums}
+.gj-card.minus .gj-net b{color:color-mix(in srgb,#f43f5e 75%,var(--fg))}
+.gj-flags{display:flex;flex-wrap:wrap;gap:5px}
+.gj-flag{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:color-mix(in srgb,var(--c) 18%,transparent);color:color-mix(in srgb,var(--c) 55%,var(--fg))}
+.gj-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.gj-s{border-radius:12px;padding:8px 10px;background:color-mix(in srgb,var(--c) 13%,transparent);min-width:0}
+.gj-s small{display:block;font-size:11px;font-weight:700;color:color-mix(in srgb,var(--c) 65%,var(--fg))}.gj-s b{display:block;font-size:14.5px;font-variant-numeric:tabular-nums}.gj-s em{display:block;font-style:normal;font-size:11px;color:var(--mute)}
+.gj-flow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.gj-flow>div{border-radius:12px;padding:8px 12px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}.gj-in{--c:#22c55e}.gj-out{--c:#f43f5e}
+.gj-flow small{display:block;font-size:11px;color:var(--mute)}.gj-flow b{font-size:16px;color:color-mix(in srgb,var(--c) 65%,var(--fg));font-variant-numeric:tabular-nums}
+.gj-detail{background:var(--soft);border-radius:12px;padding:12px}
+.gj-actions{display:flex;gap:6px;flex-wrap:wrap}.gj-actions .gj-btn{flex:1 1 auto}
+.gj-btn{border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 16%,transparent);color:color-mix(in srgb,var(--c) 50%,var(--fg));border-radius:11px;padding:9px 12px;font-weight:700;font-size:13px;cursor:pointer}
+.gj-btn.solid{background:var(--pri);border-color:var(--pri);color:var(--pri-fg)}
+@container (max-width:720px){.gj-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gj-kpi b{font-size:18px}.gj-tools{width:100%}.gj-tools .gj-btn{flex:1}}
 `;
 
 const DAYS = ["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"];
@@ -504,6 +538,7 @@ function render() {
   else { const v = ({ papan:viewPapan, grafik:viewGrafik, today:viewToday, gaji:viewGaji, tetapan:viewTetapan, rekod:viewRekod, lulus:viewLulus, kalendar:viewKalendar }[S.tab] || viewPunch)();
     h += v; }
   app.innerHTML = h;
+  if (S.tab === "gaji") gjSearch();
   signPhotos(S.punches);
   tickClock();
 }
@@ -789,18 +824,73 @@ function viewKalendar() {
 }
 
 /* --- Gaji & laporan (Owner) --- */
+function gjTotals(c) {
+  const earn = c.base + c.leavePay + c.holidayPay + c.otPay + c.allowance + c.claimPay;
+  const ded = c.lateDeduct + c.absentDeduct + c.unpaidDeduct + c.advDeduct;
+  return { earn, ded };
+}
+// Sebab staff perlu disemak sebelum gaji dibayar
+function gjFlags(c) {
+  if (!c.hasPay) return [["red", "Gaji belum ditetapkan"]];
+  const f = [];
+  if (c.net < 0) f.push(["red", "Gaji bersih negatif"]);
+  if (c.openCount) f.push(["orange", `${c.openCount} hari tiada punch balik`]);
+  if (c.otPendingMin && S.settings.ot_require_approval) f.push(["purple", `OT ${fmtMin(c.otPendingMin)} menunggu`]);
+  return f;
+}
+const gjMoney = n => (n < -0.004 ? "−" : "") + rm(Math.abs(n));
+const GJ_FILTERS = [["all","Semua"],["check","Perlu semak"],["ok","Sedia"],["daily","Harian"],["monthly","Bulanan"],["hourly","Sejam"]];
+const gjMatch = (r, f) => f === "check" ? r.flags.length > 0 : f === "ok" ? !r.flags.length : f === "all" ? true : r.c.hasPay && r.c.pay.pay_type === f;
+function gjCard({ s, days, c, flags }) {
+  const open = S.payOpen[s.id], more = S.payOpen["g" + s.id], id = esc(s.id), nm = tcase(s.full_name || "Staff");
+  const ini = nm.split(/\s+/).filter(w => !/^(bin|binti|b|bt)$/i.test(w)).slice(0, 2).map(w => w[0]).join("");
+  const { earn, ded } = gjTotals(c);
+  const stat = (cls, label, val, sub) => `<div class="gj-s ${cls}"><small>${label}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
+  const hue = ([...String(s.id)].reduce((t, ch) => (t * 31 + ch.charCodeAt(0)) % 997, 7) * 137) % 360;
+  return `<article class="gj-card${open ? " wide" : ""}${c.hasPay && c.net < 0 ? " minus" : ""}" style="--h:${hue}" data-gjname="${esc(nm.toLowerCase())}">
+    <header><span class="gj-av">${esc(ini || "?")}</span><div class="gj-who"><h3>${esc(nm)}</h3><span class="mute">${c.hasPay ? `${PAY_LABEL[c.pay.pay_type]} · ${rm(c.pay.rate)}` : "Tetapan gaji belum dibuat"}</span></div>
+      <div class="gj-net"><small>Gaji bersih</small><b>${c.hasPay ? gjMoney(c.net) : "–"}</b></div></header>
+    <div class="gj-flags">${flags.length ? flags.map(([k, t]) => `<span class="gj-flag ${k}">⚠ ${t}</span>`).join("") : `<span class="gj-flag green">✓ Tiada isu</span>`}</div>
+    <div class="gj-stats">
+      ${stat("green", "Hadir", `${c.presentDays} hari`, c.paidLeave || c.unpaidLeave ? `Cuti ${c.paidLeave + c.unpaidLeave}` : "")}
+      ${stat("blue", "Jam kerja", fmtMin(c.workedMin), c.phDays ? `Cuti umum ${c.phDays}` : "")}
+      ${stat("red", "Tidak hadir", `${c.absent} hari`)}
+      ${stat("orange", "Lewat", `${c.lateCount} kali`, fmtMin(c.lateMin))}
+      ${stat("purple", "OT dibayar", fmtMin(c.otMin))}
+      ${stat("pink", "Lupa punch", String(c.openCount))}
+    </div>
+    ${c.hasPay ? `<div class="gj-flow"><div class="gj-in"><small>Pendapatan</small><b>+${rm(earn)}</b></div><div class="gj-out"><small>Potongan</small><b>−${rm(ded)}</b></div></div>` : ""}
+    ${more && c.hasPay ? `<div class="gj-detail">${payBox(c)}</div>` : ""}
+    <div class="gj-actions">${c.hasPay ? `<button class="gj-btn gold" data-act="gjmore" data-staff="${id}" aria-expanded="${!!more}">${more ? "Tutup pecahan" : "Pecahan gaji"}</button>` : `<button class="gj-btn gold" data-act="gjset">Tetapkan gaji</button>`}
+      <button class="gj-btn blue" data-act="togglepay" data-staff="${id}" aria-expanded="${!!open}">${open ? "Tutup harian" : "Butiran harian"}</button>
+      <button class="gj-btn purple" data-act="report" data-staff="${id}">⎙ PDF</button></div>
+    ${open ? dayTable(days, s.id) : ""}</article>`;
+}
 function viewGaji() {
-  const list = activeStaff();
-  let total = 0;
-  const cards = list.map(s => {
-    const { days, c } = staffMonth(s.id); if (c.hasPay) total += c.net;
-    const open = S.payOpen[s.id];
-    return `<div class="card"><div class="r"><div><h3>${esc(s.full_name || "Staff")}</h3><span class="mute">${c.hasPay ? `${PAY_LABEL[c.pay.pay_type]} · ${rm(c.pay.rate)}` : "Tetapan gaji belum dibuat"}</span></div><div class="big">${c.hasPay ? rm(c.net) : "–"}</div></div>
-      ${statsRow(c)}${payBox(c)}
-      <div class="r" style="justify-content:flex-start"><button class="sm" data-act="togglepay" data-staff="${esc(s.id)}">${open ? "Tutup butiran harian" : "Lihat butiran harian"}</button><button class="sm" data-act="report" data-staff="${esc(s.id)}">⎙ Laporan PDF</button></div>${open ? dayTable(days, s.id) : ""}</div>`;
-  }).join("");
-  return `<div class="card"><div class="r"><h3>Gaji bulan</h3>${monthInput()}</div><div class="r"><span class="mute">Jumlah gaji bersih semua staff</span><span class="big">${rm(total)}</span></div>
-    <div class="r" style="justify-content:flex-start"><button class="sm" data-act="csv">⬇ CSV gaji</button><button class="sm go" data-act="report">⎙ Laporan kehadiran PDF (semua staff)</button></div></div><div class="ap">${cards || `<div class="card full"><p class="mute">Belum ada staff.</p></div>`}</div>`;
+  const rows = activeStaff().map(s => { const { days, c } = staffMonth(s.id); return { s, days, c, flags:gjFlags(c) }; });
+  let net = 0, earn = 0, ded = 0;
+  rows.forEach(({ c }) => { if (!c.hasPay) return; const t = gjTotals(c); net += c.net; earn += t.earn; ded += t.ded; });
+  const check = rows.filter(r => r.flags.length).length, f = S.gjFilter || "all";
+  // Yang perlu disemak naik atas
+  const list = rows.filter(r => gjMatch(r, f)).sort((a, b) => (!!b.flags.length - !!a.flags.length) || String(a.s.full_name || "").localeCompare(String(b.s.full_name || "")));
+  const cards = list.map(gjCard).join("");
+  const kpi = (cls, ic, label, val, sub) => `<div class="gj-kpi ${cls}"><span aria-hidden="true">${ic}</span><small>${label}</small><b>${val}</b><em>${sub}</em></div>`;
+  return `<div class="gj">
+    <div class="gj-top"><div><h2>Gaji ${esc(monthNameMs(S.month))}</h2><span class="mute">${rows.length} staff</span></div>${monthInput()}
+      <div class="gj-tools"><button class="gj-btn green" data-act="csv">⬇ CSV gaji</button><button class="gj-btn solid" data-act="report">⎙ Laporan PDF semua</button></div></div>
+    <div class="gj-kpis">
+      ${kpi("gold", "💰", "Jumlah gaji bersih", gjMoney(net), "Semua staff")}
+      ${kpi("green", "📈", "Pendapatan", rm(earn), "Asas, OT, elaun, claim")}
+      ${kpi("red", "📉", "Potongan", rm(ded), "Lewat, tidak hadir, advance")}
+      ${kpi("purple", "🔎", "Perlu semak", `${check} staff`, check ? "Semak sebelum bayar" : "Semua sedia")}
+    </div>
+    <div class="gj-bar"><input class="field" type="search" data-gjq placeholder="🔍 Cari nama staff…" aria-label="Cari nama staff" value="${esc(S.gjQ || "")}">
+      <div class="gj-filters">${GJ_FILTERS.map(([k, l]) => `<button data-act="gjfilter" data-f="${k}" aria-pressed="${f === k}">${l} <i>${rows.filter(r => gjMatch(r, k)).length}</i></button>`).join("")}</div></div>
+    <div class="gj-grid">${cards || `<div class="card"><p class="mute">${rows.length ? "Tiada staff dalam tapisan ini." : "Belum ada staff."}</p></div>`}</div></div>`;
+}
+function gjSearch() {
+  const q = (S.gjQ || "").trim().toLowerCase();
+  app.querySelectorAll("[data-gjname]").forEach(el => { el.hidden = !!q && !el.dataset.gjname.includes(q); });
 }
 function printReport(ids) {
   const st = S.settings, [a] = monthRange(S.month);
@@ -1418,6 +1508,9 @@ function onClick(e) {
     run(async () => { for (const inp of root.querySelectorAll("[data-otmin]")) { const [sid, k] = inp.dataset.otmin.split("|"); await saveFlag(sid, k, { ot_status:"approved", ot_min:+inp.value }); } }, "Semua OT diluluskan"); }
   else if (a === "excuse") run(() => saveFlag(t.dataset.staff, t.dataset.day, { late_excused:true }), "Lewat dimaafkan");
   else if (a === "togglepay") { S.payOpen[t.dataset.staff] = !S.payOpen[t.dataset.staff]; render(); }
+  else if (a === "gjmore") { S.payOpen["g" + t.dataset.staff] = !S.payOpen["g" + t.dataset.staff]; render(); }
+  else if (a === "gjfilter") { S.gjFilter = t.dataset.f; render(); }
+  else if (a === "gjset") { app.querySelector('[data-tab="tetapan"]')?.click(); }
   else if (a === "csv") csv();
   else if (a === "report") printReport(t.dataset.staff ? [t.dataset.staff] : activeStaff().map(s => s.id));
   else if (a === "dayshift") { S.day = addDays(S.day, +t.dataset.n); S.loaded = false; render(); loadTab(); }
@@ -1464,7 +1557,8 @@ async function onChange(e) {
     toast("Jadual disimpan"); render();
   }
 }
-function onInput(e) { if (e.target.name === "coord") locPreview(); }
+function onInput(e) {
+  if (e.target.matches?.("[data-gjq]")) { S.gjQ = e.target.value; gjSearch(); return; } if (e.target.name === "coord") locPreview(); }
 function onToggle(e) { const d = e.target.closest?.("details[data-pd]"); if (d) S.payOpen["f" + d.dataset.pd] = d.open; }
 async function onSubmit(e) {
   const f = e.target; if (f.id === "f-day" || f.id === "f-req") return;
