@@ -39,3 +39,5 @@ jobs:
         run: node --test tests/crm-sync-api.test.mjs
       - name: Test V4 sync center in mobile browser (synthetic only)
         run: node --test tests/crm-sync-center-browser.test.cjs
+      - name: Test server-only V4 runtime guards (synthetic only)
+        run: node --test tests/crm-sync-runtime.test.mjs

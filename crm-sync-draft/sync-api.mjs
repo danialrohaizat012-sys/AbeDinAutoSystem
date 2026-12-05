@@ -10,7 +10,7 @@ export async function readOnlySource(db){
  // db must implement a server-only read-only transaction, fixed SQL, no interpolated user parameters.
  return db.readOnly(async tx=>{
   const rows=await tx.query(SOURCE_SQL);
-  if(!Array.isArray(rows)||rows.length!==1||rows[0].snapshot?.complete!==true)throw Error('SOURCE_INCOMPLETE');
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].snapshot?.complete!==true)throw Object.assign(Error('SOURCE_INCOMPLETE'),{code:'SOURCE_INCOMPLETE'});
   return rows[0].snapshot;
  });
 }
@@ -69,6 +69,6 @@ export function makeSyncHandler({mainKey,readSource,rpc,fetcher=fetch,clock=()=>
    const result=await rpc('owner_sync_import_v4',{p_main_user_id:id,p_run_id:body.run_id,p_digest:digest,p_revision:revision,p_plan:{create:plan.create,attach:plan.attach,stock:plan.stock}});
    if(!result)throw Error('No result');
    return out(200,{result},origin);
-  }catch(e){return out(e?.code==='40001'||e?.code==='23505'?409:502,{code:e?.code==='40001'||e?.code==='23505'?'PREVIEW_CHANGED':'SYNC_UNAVAILABLE'},origin)}
+  }catch(e){const code=['40001','23505'].includes(e?.code)?'PREVIEW_CHANGED':e?.code==='SOURCE_INCOMPLETE'?'SOURCE_INCOMPLETE':'SYNC_UNAVAILABLE';return out(code==='SYNC_UNAVAILABLE'?502:409,{code},origin)}
  };
 }
