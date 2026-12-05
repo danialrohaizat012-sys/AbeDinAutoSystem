@@ -31,7 +31,9 @@ returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object(
  'crmLeads',coalesce((select jsonb_agg(jsonb_build_object('id',id,'phone',phone,'version',version) order by id) from abedin_crm.crm_leads),'[]'::jsonb),
  'sourceRefs',coalesce((select jsonb_agg(jsonb_build_object('source',source,'source_id',source_id,'crm_lead_id',crm_lead_id) order by source,source_id) from abedin_crm_private.sync_source_refs),'[]'::jsonb),
- 'staffLinks','[]'::jsonb
+ 'staffLinks','[]'::jsonb,
+ 'stockRevision',(select md5(coalesce(jsonb_agg(jsonb_build_array(vehicle_id,model,price,published) order by vehicle_id)::text,'[]')) from abedin_crm_private.sync_stock),
+ 'runs',(select count(*) from abedin_crm_private.sync_runs)
  )
 $$;
 revoke all on function abedin_crm_private.sync_v4_state() from public,anon,authenticated,service_role;
@@ -62,7 +64,7 @@ begin
  if md5(abedin_crm_private.sync_v4_state()::text)<>p_revision then raise exception 'Preview changed' using errcode='40001';end if;
  if not (p_plan ?& array['create','attach','stock']) or jsonb_typeof(p_plan->'create')<>'array' or jsonb_typeof(p_plan->'attach')<>'array' or jsonb_typeof(p_plan->'stock')<>'array' then raise exception 'Bad plan' using errcode='22023';end if;
  if jsonb_array_length(p_plan->'create')+jsonb_array_length(p_plan->'attach')>5000 or jsonb_array_length(p_plan->'stock')>1000 then raise exception 'Batch limit' using errcode='22023';end if;
- for g in select value from jsonb_array_elements(p_plan->'create'||p_plan->'attach') loop
+ for g in select value from jsonb_array_elements((p_plan->'create')||(p_plan->'attach')) loop
   if jsonb_typeof(g->'source_refs') is distinct from 'array' or jsonb_array_length(g->'source_refs')=0 then raise exception 'No provenance' using errcode='22023';end if;
   if g ? 'payload' then
    if g->'payload'->>'stage' not in ('Lead baharu','Dihubungi') or g->'payload'->>'source' not in ('TikTok','Katalog','Agen') or g->'payload'->>'phone' !~ '^\+[1-9][0-9]{7,14}$' or g->'payload'->>'assigned_to' is not null then raise exception 'Unsafe import fields' using errcode='22023';end if;
