@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -15,3 +15,9 @@ jobs:
           persist-credentials: false
       - name: Validate role guard, iframe isolation and navigation
         run: node --test tests/crm-dashboard-pilot.test.cjs tests/v83-admin-menu.test.cjs tests/v83-mobile-all-menu.test.cjs
+      - name: Install Chromium for synthetic browser tests
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run native mobile and CRM sandbox browser tests
+        run: node --test tests/v83-mobile-menu-browser.test.cjs tests/crm-dashboard-browser.test.cjs
