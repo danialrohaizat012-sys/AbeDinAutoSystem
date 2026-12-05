@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {chromium}=require('playwright');
 const app=fs.readFileSync('app.html','utf8'),code=fs.readFileSync('crm/dashboard-owner-v2.mjs','utf8');
 const guard=app.slice(app.indexOf('function canPage('),app.indexOf('\n\nlet reportYear='));
-const render=app.slice(app.indexOf('var smartCrmDispose=null;'),app.indexOf('function renderCloud('));
+const render=app.slice(app.indexOf('var smartCrmDispose=null;'),app.indexOf('function renderCloud(')).replace('/crm/dashboard-owner-v3.mjs?v=3','/crm/dashboard-owner-v2.mjs?v=2');
 const route=app.slice(app.indexOf('const setRouteMode=mode=>{'),app.indexOf("window.visualViewport?.addEventListener('resize',syncAuthViewport);"));
 const origin='https://abedinauto.my',api='https://abqrgiebeoyzowvxeggj.supabase.co/functions/v1/crm-owner-pilot',uid='11111111-1111-4111-8111-111111111111';
 test('native owner CRM: stale session renewal, real loader, GET only, cleanup and staff denial',async()=>{
