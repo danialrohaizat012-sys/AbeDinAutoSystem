@@ -35,7 +35,7 @@ export function makeSyncHandler({mainKey,readSource,rpc,fetcher=fetch,clock=()=>
    body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b));
   }catch{return out(400,{code:'BAD_REQUEST'},origin)}
   const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
-  if(!(exact(body,['action'])&&body.action==='preview')&&!(exact(body,['action','run_id','digest'])&&body.action==='confirm'&&uuid(body.run_id)&&digestOk(body.digest))&&!(exact(body,['action','run_id'])&&body.action==='status'&&uuid(body.run_id)))return out(400,{code:'BAD_REQUEST'},origin);
+  if(!(exact(body,['action'])&&['preview','stock'].includes(body.action))&&!(exact(body,['action','query','after'])&&body.action==='browse'&&typeof body.query==='string'&&body.query.length<=100&&(body.after===null||uuid(body.after)))&&!(exact(body,['action','run_id','digest'])&&body.action==='confirm'&&uuid(body.run_id)&&digestOk(body.digest))&&!(exact(body,['action','run_id'])&&body.action==='status'&&uuid(body.run_id)))return out(400,{code:'BAD_REQUEST'},origin);
   try{
    const headers={apikey:mainKey,Authorization:auth,Accept:'application/json'};
    const read=path=>fetcher(MAIN+path,{method:'GET',headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -45,6 +45,11 @@ export function makeSyncHandler({mainKey,readSource,rpc,fetcher=fetch,clock=()=>
    if(!pr.ok)return out(403,{code:'OWNER_REQUIRED'},origin);
    const profiles=await pr.json();if(!Array.isArray(profiles)||profiles.length!==1||profiles[0].id!==user.id||profiles[0].role!=='owner'||profiles[0].enabled!==true)return out(403,{code:'OWNER_REQUIRED'},origin);
    const id=user.id;
+   if(body.action==='browse'||body.action==='stock'){
+    const result=body.action==='browse'?await rpc('owner_sync_browse_v4',{p_main_user_id:id,p_query:body.query,p_after:body.after}):await rpc('owner_sync_stock_v4',{p_main_user_id:id});
+    if(!result)return out(403,{code:'OWNER_NOT_LINKED'},origin);
+    return out(200,{result},origin);
+   }
    const state=await rpc('owner_sync_state_v4',{p_main_user_id:id});if(!state)return out(403,{code:'OWNER_NOT_LINKED'},origin);
    if(body.action==='status'){const result=await rpc('owner_sync_status_v4',{p_main_user_id:id,p_run_id:body.run_id});return out(200,{result:result||null},origin)}
    // Confirmation replay is checked before reading source again; DB enforces owner/run/digest.

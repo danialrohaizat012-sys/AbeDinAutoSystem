@@ -22,7 +22,10 @@ begin
  r:=abedin_crm.owner_sync_import_v4(u,'77777777-7777-4777-8777-777777777777',d,rev,p);
  if (r->>'created')::int<>0 or (r->>'existing')::int<>1 or jsonb_array_length(abedin_crm.owner_sync_state_v4(u)->'crmLeads')<>1 or jsonb_array_length(abedin_crm.owner_lead_history_v3(u,l))<>1 then raise exception 'Repeat modified lead';end if;
  if has_table_privilege(current_user,(select c.oid from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='abedin_crm_private' and c.relname='sync_source_refs'),'SELECT') then raise exception 'Broad access';end if;
- raise notice 'PASS V4 atomic rollback, dedup, retry, stale revision, audit, owner-only';
+ if (abedin_crm.owner_sync_browse_v4(u,'Fixture',null)->>'total')::int<>1 or jsonb_array_length(abedin_crm.owner_sync_browse_v4(u,'60119999001',null)->'leads')<>1 then raise exception 'Full database browse failed';end if;
+ if jsonb_array_length(abedin_crm.owner_sync_stock_v4(u)->'stock')<>1 then raise exception 'Stock projection missing';end if;
+ if abedin_crm.owner_sync_browse_v4('99999999-9999-4999-8999-999999999999','',null) is not null then raise exception 'Unmapped browse';end if;
+ raise notice 'PASS V4 atomic rollback, dedup, retry, stale revision, audit, owner-only and browse/stock';
 end $$;
 reset role;
 set local role authenticated;

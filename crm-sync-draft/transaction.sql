@@ -101,4 +101,34 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function abedin_crm.owner_sync_state_v4(uuid),abedin_crm.owner_sync_import_v4(uuid,uuid,text,text,jsonb),abedin_crm.owner_sync_status_v4(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function abedin_crm.owner_sync_state_v4(uuid),abedin_crm.owner_sync_import_v4(uuid,uuid,text,text,jsonb),abedin_crm.owner_sync_status_v4(uuid,uuid) to service_role;
+
+-- Bounded browse: search all CRM rows, not just 100 newest. Stable UUID cursor, literal text search.
+create function abedin_crm.owner_sync_browse_v4(p_main_user_id uuid,p_query text,p_after uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare q text; result jsonb;
+begin
+ if abedin_crm_private.sso_v3_owner(p_main_user_id) is null then return null;end if;
+ if p_query is null or length(p_query)>100 then raise exception 'Invalid search' using errcode='22023';end if;
+ q:=lower(trim(p_query));
+ with hits as (
+ select l.id,l.name,l.phone,l.car,l.source,l.stage,l.priority,l.due,l.updated_at,l.budget,l.note,l.assigned_to,l.version,
+ coalesce(m.display_name,'Belum ditugaskan') as assigned
+ from abedin_crm.crm_leads l left join abedin_crm.crm_members m on m.user_id=l.assigned_to
+ where q='' or position(q in lower(l.name))>0 or position(q in lower(l.phone))>0 or position(q in lower(l.car))>0
+ ), next_rows as (select * from hits where p_after is null or id>p_after order by id limit 51),
+ shown as (select * from next_rows order by id limit 50)
+ select jsonb_build_object('total',(select count(*) from hits),'leads',coalesce((select jsonb_agg(to_jsonb(s) order by id) from shown s),'[]'::jsonb),
+ 'next_cursor',case when (select count(*) from next_rows)>50 then (select id from shown order by id desc limit 1) else null end)
+ into result;
+ return result;
+end $;
+create function abedin_crm.owner_sync_stock_v4(p_main_user_id uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+begin
+ if abedin_crm_private.sso_v3_owner(p_main_user_id) is null then return null;end if;
+ return jsonb_build_object('stock',coalesce((select jsonb_agg(jsonb_build_object('vehicle_id',vehicle_id,'model',model,'price',price,'published',published,'available',true) order by model,vehicle_id) from abedin_crm_private.sync_stock),'[]'::jsonb),'synced_at',(select max(created_at) from abedin_crm_private.sync_runs));
+end $;
+revoke all on function abedin_crm.owner_sync_browse_v4(uuid,text,uuid),abedin_crm.owner_sync_stock_v4(uuid) from public,anon,authenticated,service_role;
+grant execute on function abedin_crm.owner_sync_browse_v4(uuid,text,uuid),abedin_crm.owner_sync_stock_v4(uuid) to service_role;
+
 commit;

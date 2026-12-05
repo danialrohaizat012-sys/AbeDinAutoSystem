@@ -1,6 +1,6 @@
 // Server-only adapters; never use a source service key or send customer rows to the browser.
 const CRM='https://abqrgiebeoyzowvxeggj.supabase.co';
-const permitted=new Set(['owner_sync_state_v4','owner_sync_import_v4','owner_sync_status_v4']);
+const permitted=new Set(['owner_sync_state_v4','owner_sync_import_v4','owner_sync_status_v4','owner_sync_browse_v4','owner_sync_stock_v4']);
 const sourceTables=['tiktok_leads','catalogue_direct_inquiries','agent_leads','vehicles','sales','customers','tiktok_lead_followups','tiktok_sale_links'];
 const roleSQL="select current_user as role,current_setting('transaction_read_only') as read_only, r.rolsuper,r.rolcreaterole,r.rolcreatedb, (select bool_or(has_table_privilege(current_user,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER') or has_any_column_privilege(current_user,c.oid,'INSERT,UPDATE')) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ("+sourceTables.map(x=>"'"+x+"'").join(',')+")) as writable from pg_roles r where r.rolname=current_user";
 export function makeReadOnlyDatabase({pool,expectedRole='crm_sync_reader'}){

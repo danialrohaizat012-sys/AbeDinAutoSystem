@@ -1,3 +1,4 @@
+import {mountSyncBrowse} from './sync-browse-v4.mjs';
 import {mountSyncCenter} from './sync-center-v4.mjs';
 // CRM owner pilot: fixed read-only endpoint, existing dashboard session, no persistent CRM token.
 const ENDPOINT='https://abqrgiebeoyzowvxeggj.supabase.co/functions/v1/crm-owner-workspace-v3';
@@ -94,7 +95,7 @@ const CSS=":host{display:block;min-width:0;font:inherit;color:#e9edf2;--card:#17
 
 const STAGES=['Lead baharu','Dihubungi','Berminat','Temujanji','Permohonan loan','Loan lulus / tunai','Booking','Jualan selesai','Tidak berjaya'];
 const SOURCES=['TikTok','Facebook','Katalog','Agen','Walk-in','Lain-lain'];
-const TABS=[['pipeline','Pipeline'],['followup','Follow-up'],['report','Prestasi'],['intelligence','Peluang jualan'],['whatsapp','WhatsApp CRM'],['marketing','Marketing ROI'],['owner','Owner Assistant'],['sync','Penyelarasan Data']];
+const TABS=[['pipeline','Pipeline'],['followup','Follow-up'],['report','Prestasi'],['intelligence','Peluang jualan'],['whatsapp','WhatsApp CRM'],['marketing','Marketing ROI'],['owner','Owner Assistant'],['sync','Penyelarasan Data'],['all','Semua Lead']];
 const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const button=(label,fn,cls)=>{const b=make('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const panel=title=>{const n=make('section',undefined,'panel');if(title)n.append(make('h3',title));return n};
@@ -189,6 +190,8 @@ export function mountOwnerPilot(host,{client,stillOwner,ownerId}){
    const fill=()=>{list.replaceChildren();if(!campaigns.length){list.append(empty('Tiada kempen dimasukkan.'));return}const t=marketing.totals(campaigns);list.append(stats([['Kos iklan',money(t.spend)],['CPL',money(t.cpl)],['ROAS',t.roas===null?'—':t.roas.toFixed(2)+'x'],['ROI',pct(t.roi)]]));campaigns.forEach((c,i)=>{const m=marketing.metrics(c),r=panel(c.source+' · '+c.campaign);r.append(make('p','CPL '+money(m.cpl)+' · Kos lead berkualiti '+money(m.cpql)+' · ROI '+pct(m.roi)),make('p','Untung selepas iklan '+money(m.contribution)),empty(marketing.advise(c,mature.checked)),button('Edit',()=>{edit=i;src.value=c.source;name.value=c.campaign;for(const k of Object.keys(inputs))inputs[k].value=c[k];save.textContent='Simpan input sesi'}),button('Buang',()=>{campaigns.splice(i,1);reset();fill()}));list.append(r)})};
    const save=button('Tambah kempen',()=>{try{if(Object.values(inputs).some(x=>x.value.trim()===''))throw Error('Isi semua nilai kempen.');const row={source:src.value,campaign:name.value};for(const k of Object.keys(inputs))row[k]=Number(inputs[k].value);campaigns=marketing.upsert(campaigns,row,edit);reset();fill()}catch(e){error.textContent=e.message}},'primary');
    mature.addEventListener('change',fill);p.append(notice('Kalkulator manual asal. Gunakan kohort yang sama; input tidak disimpan dan tidak menyambung akaun iklan sebenar.'),fields,label,save,button('Batal edit',reset),error,list);fill();body.append(p);
+  }else if(view==='all'){
+   syncDispose=mountSyncBrowse(body,{client,ownerId,stillOwner:active,onProfile:openProfile});
   }else if(view==='sync'){
    syncDispose=mountSyncCenter(body,{client,ownerId,stillOwner:active,onImported:()=>load(false)});
   }else if(view==='owner'){
