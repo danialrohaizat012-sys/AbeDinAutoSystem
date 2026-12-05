@@ -1,0 +1,20 @@
+name: CRM isolated PostgreSQL tests
+on:
+  push:
+    branches: [crm-rls-test]
+    paths:
+      - 'crm/**'
+      - '.github/workflows/crm-isolated-rls.yml'
+permissions: {}
+jobs:
+  rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test disposable PostgreSQL 17 (no production credentials)
+        run: bash crm/run-staging-rls.sh
