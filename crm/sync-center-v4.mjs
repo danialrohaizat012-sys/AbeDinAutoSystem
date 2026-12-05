@@ -6,7 +6,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 const btn=(label,fn,cls)=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const int=v=>Number.isSafeInteger(v)&&v>=0;
-const messages={PREVIEW_CHANGED:'Data berubah sejak preview. Buat preview baharu sebelum import.',SOURCE_INCOMPLETE:'Sumber tidak lengkap. Import disekat.',OWNER_NOT_LINKED:'Akaun owner belum dipautkan ke CRM.',OWNER_REQUIRED:'Akses owner diperlukan.',INVALID_SESSION:'Sesi perlu diperbaharui dalam dashboard.',AUTH_REQUIRED:'Log masuk dashboard dahulu.',NOT_CONFIGURED:'Sambungan sumber belum dikonfigurasi.',SYNC_UNAVAILABLE:'Sambungan belum tersedia atau transaksi gagal. Semak status sebelum cuba lagi.'};
+const messages={IMPORT_LOCKED:'Import dikunci sehingga owner meluluskan pengaktifan.',PREVIEW_CHANGED:'Data berubah sejak preview. Buat preview baharu sebelum import.',SOURCE_INCOMPLETE:'Sumber tidak lengkap. Import disekat.',OWNER_NOT_LINKED:'Akaun owner belum dipautkan ke CRM.',OWNER_REQUIRED:'Akses owner diperlukan.',INVALID_SESSION:'Sesi perlu diperbaharui dalam dashboard.',AUTH_REQUIRED:'Log masuk dashboard dahulu.',NOT_CONFIGURED:'Sambungan sumber belum dikonfigurasi.',SYNC_UNAVAILABLE:'Sambungan belum tersedia atau transaksi gagal. Semak status sebelum cuba lagi.'};
 const reasons={INVALID_CONTACT:'Telefon atau nama tidak sah',CONSENT_UNVERIFIED:'Persetujuan sumber belum disahkan',SOURCE_PHONE_CHANGED:'Telefon pada rekod sumber berubah',VEHICLE_MISSING:'Kereta asal tidak ditemui',STATUS_REVIEW:'Status sumber perlu disemak',STAFF_UNMAPPED:'Pemetaan staf belum diluluskan',SALE_LINK_CONFLICT:'Pautan jualan bercanggah',WON_NOT_VERIFIED:'Jualan belum disahkan',NOT_INTERESTED_REVIEW:'Pelanggan tidak berminat',MULTIPLE_MODELS:'Lebih daripada satu model diminati',MULTIPLE_ASSIGNEES:'Lebih daripada satu staf',STOCK_PRICE_OR_MODEL_MISSING:'Maklumat stok tidak lengkap',INVALID_SALE_LINK:'Pautan jualan tidak sah'};
 export async function requestSync({getSession,ownerId,operation,signal,stillOwner=()=>true,fetcher=fetch}){
  if(signal?.aborted||!stillOwner())throw Error(messages.AUTH_REQUIRED);
@@ -30,7 +30,7 @@ export function mountSyncCenter(host,{client,ownerId,stillOwner,onImported=()=>{
  const check=el('input');check.type='checkbox';const label=el('label',undefined,'inline');label.append(check,el('span','Saya telah menyemak jumlah dan bersetuju import ke CRM sahaja.'));
  const controls=el('div',undefined,'toolbar');controls.append(previewBtn,confirmBtn,statusBtn);
  h.append(status,body,label,controls);host.replaceChildren(h);
- function buttons(){previewBtn.disabled=busy;confirmBtn.hidden=!preview;confirmBtn.disabled=busy||!preview||!check.checked;label.hidden=!preview;statusBtn.hidden=!run;statusBtn.disabled=busy;check.disabled=busy}
+ function buttons(){previewBtn.disabled=busy;confirmBtn.hidden=!preview||preview.import_enabled===false;confirmBtn.disabled=busy||!preview||preview.import_enabled===false||!check.checked;label.hidden=!preview||preview.import_enabled===false;statusBtn.hidden=!run;statusBtn.disabled=busy;check.disabled=busy}
  check.addEventListener('change',buttons);buttons();
  function showPreview(p){
   if(!p||!uuid(p.run_id)||!/^[0-9a-f]{64}$/.test(p.digest||'')||p.read_only!==true||!p.counts||!p.source_counts)throw Error('Preview tidak sah.');
@@ -41,11 +41,11 @@ export function mountSyncCenter(host,{client,ownerId,stillOwner,onImported=()=>{
   const entries=Object.entries(p.reasons||{});if(!entries.length)review.append(el('p','Tiada isu format atau padanan.','muted'));
   for(const [k,v] of entries)if(int(v))review.append(el('p',(reasons[k]||'Isu lain')+': '+v));
   review.append(el('p','Satu telefon, satu profil. Maklumat manual tidak ditindih. Jualan perlu kelulusan berasingan. Pemetaan staf belum diaktifkan.','notice'));body.append(review);
-  preview=p;run=p.run_id;check.checked=false;
+  if(p.import_enabled===false)body.append(el('p','Mod preview sahaja. Import masih dikunci pada server dan database.','notice'));preview=p;run=p.run_id;check.checked=false;
  }
  function showResult(result){if(!result||!uuid(result.run_id)||!['created','existing','references','stock'].every(k=>int(result[k])))throw Error('Keputusan import tidak sah.');body.replaceChildren();const n=el('section',undefined,'panel');n.append(el('h3','Import selesai'),el('p','Lead baharu: '+result.created),el('p','Profil sedia ada: '+result.existing),el('p','Pautan sumber: '+result.references),el('p','Salinan stok: '+result.stock));body.append(n,btn('Muat semula CRM',onImported));preview=null;check.checked=false;status.textContent='Transaksi berjaya. Tiada rekod asal diubah.'}
  async function execute(action){
-  if(!active()||busy||action==='confirm'&&(!preview||!check.checked)||action==='status'&&!run)return;
+  if(!active()||busy||action==='confirm'&&(!preview||preview.import_enabled===false||!check.checked)||action==='status'&&!run)return;
   const operation=action==='confirm'?{action,run_id:preview.run_id,digest:preview.digest}:action==='status'?{action,run_id:run}:{action};
   if(action==='preview'){preview=null;run=null;body.replaceChildren();check.checked=false}
   busy=true;buttons();const id=++seq;controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),45000);status.textContent=action==='preview'?'Menyemak sumber...':action==='confirm'?'Mengimport secara transaksi...':'Menyemak keputusan...';
