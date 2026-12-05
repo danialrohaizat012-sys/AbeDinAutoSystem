@@ -27,3 +27,5 @@ jobs:
         run: bash crm-bridge-draft/run-sql-test.sh
       - name: Test native SSO dashboard adapter (synthetic session only)
         run: node --test tests/crm-sso-dashboard.test.mjs
+      - name: Verify standalone SSO page in browser (synthetic session only)
+        run: node --test tests/crm-sso-page.test.cjs
