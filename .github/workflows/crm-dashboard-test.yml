@@ -41,3 +41,5 @@ jobs:
         run: node --test tests/crm-sync-center-browser.test.cjs
       - name: Test server-only V4 runtime guards (synthetic only)
         run: node --test tests/crm-sync-runtime.test.mjs
+      - name: Test V4 full workspace tabs, paging and stock (synthetic only)
+        run: node --test tests/crm-v4-workspace-browser.test.cjs
