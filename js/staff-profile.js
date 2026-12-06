@@ -194,7 +194,7 @@ export async function loadAttendanceAssignment(client, staffId, viewer) {
 
 export function mountProfile(app, ctx, staff, onBack) {
   const client = ctx.client, me = ctx.profile || {}, id = staff.id;
-  const P = { hr: null, pay: null, hist: [], chrono: [], adv: [], leaves: [], claims: [], slip: null, slipMonth: ym(), slipBusy: false, edit: null, msg: "", cls: "", urls: {}, err: "" };
+  const P = { hr: null, pay: null, hist: [], chrono: [], adv: [], advPay: [], leaves: [], claims: [], slip: null, slipMonth: ym(), slipBusy: false, edit: null, msg: "", cls: "", urls: {}, err: "" };
   const say = (t, c) => { P.msg = t; P.cls = c || ""; const m = app.querySelector("#pmsg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } };
 
   async function load() {
@@ -203,9 +203,10 @@ export function mountProfile(app, ctx, staff, onBack) {
       client.from("staff_chronology").select("*").eq("staff_id", id).order("event_date", { ascending: false }),
       client.from("staff_advances").select("*").eq("staff_id", id).order("created_at", { ascending: false }),
       client.from("staff_leaves").select("*").eq("staff_id", id).order("date_from", { ascending: false }),
-      client.from("staff_claims").select("*").eq("staff_id", id).order("claim_date", { ascending: false })];
-    const [hr, pay, hist, chrono, adv, lv, cl, attendance] = await Promise.all([...q, loadAttendanceAssignment(client,id,me)]);
-    P.attendance = attendance;
+      client.from("staff_claims").select("*").eq("staff_id", id).order("claim_date", { ascending: false }),
+      client.from("staff_advance_payments").select("*").eq("staff_id", id).order("paid_date", { ascending: false })];
+    const [hr, pay, hist, chrono, adv, lv, cl, ap, attendance] = await Promise.all([...q, loadAttendanceAssignment(client,id,me)]);
+    P.attendance = attendance; P.advPay = ap.data || [];
     P.claims = cl.data || [];
     const err = [hr, pay, hist, chrono, adv, lv].find(r => r.error)?.error;
     if (err) P.err = /does not exist|schema cache/i.test(err.message) ? "Jadual profil staff belum dipasang. Jalankan V73_STAFF_HR.sql." : "Gagal memuatkan profil: " + err.message;
@@ -333,8 +334,20 @@ export function mountProfile(app, ctx, staff, onBack) {
           return `<div class="box" style="margin-top:8px"><div class="row"><b class="grow">${rm(a.amount)} · ${a.months} bulan × ${rm(a.monthly)}</b><span class="chip ${ASTAT[a.status][1]}">${ASTAT[a.status][0]}</span></div>
             <div class="note">${esc(monthName(a.start_month))} – ${esc(monthName(end))} · ${a.status === "active" ? `${done}/${a.months} bulan dipotong` : ""} ${a.note ? "· " + esc(a.note) : ""}</div>
             <div class="bar"><i style="width:${a.status === "done" ? 100 : Math.round(done / a.months * 100)}%"></i></div>
+            ${a.status === "active" || a.status === "done" ? advSchedule(a, cur) : ""}
             <div class="row" style="margin-top:8px">${a.review_note ? `<div class="note">Nota: ${esc(a.review_note)}</div>` : ""}${a.status === "requested" ? `<button class="btn sm pri" data-adv="active:${a.id}">Lulus</button><button class="btn sm" data-adv="rejected:${a.id}">Tolak</button>` : ""}${a.status === "active" ? `<button class="btn sm" data-adv="done:${a.id}">Tanda selesai</button><button class="btn sm" data-adv="cancelled:${a.id}">Batal</button>` : ""}<button class="btn sm bad" data-del="staff_advances:${a.id}">Padam</button></div></div>`; }).join("")
           : `<div class="box" style="margin-top:8px">Belum ada plan advance ansuran untuk staff ini.</div>`}</div></div></div>`;
+  }
+  const advAmt = (a, i) => i === a.months - 1 ? +(+a.amount - (+a.monthly) * (a.months - 1)).toFixed(2) : +a.monthly;
+  function advSchedule(a, cur) {
+    const pays = P.advPay.filter(x => x.advance_id === a.id), by = Object.fromEntries(pays.map(x => [x.month, x]));
+    const paidSum = pays.reduce((t, x) => t + +x.amount, 0);
+    const rows = Array.from({ length: a.months }, (_, i) => { const m = addMonths(a.start_month, i), p = by[m], amt = advAmt(a, i);
+      const st = p ? `<span class="chip c-on">✓ Disahkan ${esc(dmy(p.paid_date))}</span>` : m > cur ? `<span class="chip c-gry">Akan datang</span>` : `<span class="chip c-warn">Belum disahkan</span>`;
+      const act = p ? `<button class="btn sm" data-advpay="undo:${p.id}">Batal</button>` : m <= cur && a.status === "active" ? `<button class="btn sm pri" data-advpay="ok:${a.id}:${m}:${amt}">Sahkan bayaran</button>` : "";
+      return `<tr><td>${i + 1}/${a.months}</td><td>${esc(monthName(m))}</td><td>${rm(p ? p.amount : amt)}</td><td>${st}${p ? `<div class="note">${esc(p.confirmed_by_name || "")}${p.note ? " · " + esc(p.note) : ""}</div>` : ""}</td><td style="white-space:nowrap">${act}</td></tr>`; }).join("");
+    return `<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Jadual &amp; sejarah bayaran · disahkan ${pays.length}/${a.months} (${rm(paidSum)})</summary>
+      <div class="tw" style="margin-top:6px"><table><tr><th>#</th><th>Bulan</th><th>Jumlah</th><th>Status</th><th></th></tr>${rows}</table></div></details>`;
   }
   const monthsBetween = (a, b) => { const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1) + 1; };
 
@@ -514,6 +527,17 @@ export function mountProfile(app, ctx, staff, onBack) {
     app.querySelectorAll("[data-adv]").forEach(b => b.onclick = () => { const [s, rid] = b.dataset.adv.split(":");
       const note = s === "rejected" ? prompt("Sebab tolak (pilihan):", "") : null; if (note === null && s === "rejected") return;
       run(async () => { const { error } = await client.from("staff_advances").update(s === "rejected" ? { status: s, review_note: note || null } : { status: s }).eq("id", rid); if (error) throw error; await reloadLists(); }, "Plan dikemas kini."); });
+    app.querySelectorAll("[data-advpay]").forEach(b => b.onclick = () => { const [k, x, m, amt] = b.dataset.advpay.split(":");
+      if (k === "undo") { if (!confirm("Batalkan pengesahan bayaran ini?")) return;
+        run(async () => { const row = P.advPay.find(p => p.id === x); const { error } = await client.from("staff_advance_payments").delete().eq("id", x); if (error) throw error;
+          const a = P.adv.find(v => v.id === row?.advance_id); if (a && a.status === "done") { const { error: e2 } = await client.from("staff_advances").update({ status: "active" }).eq("id", a.id); if (e2) throw e2; }
+          await reloadLists(); }, "Pengesahan dibatalkan."); return; }
+      const dt = prompt("Tarikh bayaran (YYYY-MM-DD):", today()); if (dt === null) return; if (!/^\d{4}-\d{2}-\d{2}$/.test(dt.trim())) return say("Format tarikh tidak sah.", "err");
+      const note = prompt("Catatan (pilihan):", "");
+      run(async () => { const a = P.adv.find(v => v.id === x);
+        const { error } = await client.from("staff_advance_payments").insert({ advance_id: x, staff_id: id, month: m, amount: +amt, paid_date: dt.trim(), note: note || null, confirmed_by: me.id || null, confirmed_by_name: me.full_name || me.email || null }); if (error) throw error;
+        if (a && P.advPay.filter(p => p.advance_id === x).length + 1 >= a.months) { const { error: e2 } = await client.from("staff_advances").update({ status: "done" }).eq("id", x); if (e2) throw e2; }
+        await reloadLists(); }, "Bayaran bulan " + monthName(m) + " disahkan."); });
     const af = app.querySelector('[data-add="adv"]');
     if (af) { const calc = () => { const a = +af.amount.value, m = +af.months.value; af.monthly.value = a > 0 && m > 0 ? (a / m).toFixed(2) : ""; }; af.amount.oninput = af.months.oninput = calc; }
     app.querySelectorAll("[data-add]").forEach(f => f.onsubmit = ev => {
@@ -533,12 +557,13 @@ export function mountProfile(app, ctx, staff, onBack) {
     });
   }
   async function reloadLists() {
-    const [h, c, a, l, cl] = await Promise.all([client.from("staff_work_history").select("*").eq("staff_id", id).order("start_date", { ascending: false }),
+    const [h, c, a, l, cl, ap] = await Promise.all([client.from("staff_work_history").select("*").eq("staff_id", id).order("start_date", { ascending: false }),
       client.from("staff_chronology").select("*").eq("staff_id", id).order("event_date", { ascending: false }),
       client.from("staff_advances").select("*").eq("staff_id", id).order("created_at", { ascending: false }),
       client.from("staff_leaves").select("*").eq("staff_id", id).order("date_from", { ascending: false }),
-      client.from("staff_claims").select("*").eq("staff_id", id).order("claim_date", { ascending: false })]);
-    P.claims = cl.data || [];
+      client.from("staff_claims").select("*").eq("staff_id", id).order("claim_date", { ascending: false }),
+      client.from("staff_advance_payments").select("*").eq("staff_id", id).order("paid_date", { ascending: false })]);
+    P.claims = cl.data || []; P.advPay = ap.data || [];
     P.hist = h.data || []; P.chrono = c.data || []; P.adv = a.data || []; P.leaves = l.data || [];
   }
 
