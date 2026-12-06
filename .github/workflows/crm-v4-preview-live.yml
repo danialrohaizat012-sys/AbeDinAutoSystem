@@ -53,3 +53,5 @@ jobs:
           check('CRM preflight',dest,'OPTIONS',204,headers={'Origin':origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,apikey,content-type'})
           print('PASS 10 live checks; both secrets present in expected format, matching secret requires real owner preview')
           PY
+
+# Recheck after tested function-local path fix.
