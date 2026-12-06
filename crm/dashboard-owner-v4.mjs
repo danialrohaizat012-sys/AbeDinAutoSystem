@@ -1,5 +1,5 @@
-import {mountSyncBrowse} from './sync-browse-v4.mjs';
-import {mountSyncCenter} from './sync-center-v4.mjs';
+import {mountSyncBrowse} from './sync-browse-v4.mjs?v=41';
+import {mountSyncCenter} from './sync-center-v4.mjs?v=41';
 // CRM owner pilot: fixed read-only endpoint, existing dashboard session, no persistent CRM token.
 const ENDPOINT='https://abqrgiebeoyzowvxeggj.supabase.co/functions/v1/crm-owner-workspace-v3';
 const APIKEY='sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B';
