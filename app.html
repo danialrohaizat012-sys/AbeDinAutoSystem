@@ -987,7 +987,7 @@ function renderSmartCrmPilot(){
  host.textContent='Memuatkan ABEDIN SMART CRM…';view.replaceChildren(host);
  const ownerId=profile.id;
  const stillOwner=()=>host.isConnected&&current==='smartcrm'&&profile?.id===ownerId&&canPage(profile,'smartcrm')&&!el('ada-cloud-panel').hidden;
- import('/crm/dashboard-owner-v3.mjs?v=3').then(m=>{
+ import('/crm/dashboard-owner-v4.mjs?v=4').then(m=>{
   if(stillOwner())smartCrmDispose=m.mountOwnerPilot(host,{client,stillOwner,ownerId});
  }).catch(()=>{if(stillOwner()){host.textContent='CRM gagal dimuatkan. Pilih menu lain, kemudian buka CRM semula.';}});
 }
