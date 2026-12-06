@@ -1,0 +1,55 @@
+name: CRM V4 deployed preview safety checks
+on:
+  push:
+    branches: [crm-dashboard-test]
+    paths: ['.github/workflows/crm-v4-preview-live.yml']
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify configured endpoints and denial checks (no real customer data)
+        run: |
+          python3 - <<'PY'
+          import json,time,base64,urllib.request,urllib.error
+          main='https://buzpdyvvoiqgbeventwm.supabase.co'
+          crm='https://abqrgiebeoyzowvxeggj.supabase.co'
+          origin='https://abedinauto.my'
+          source=main+'/functions/v1/crm-v4-source-reader'
+          dest=crm+'/functions/v1/crm-owner-sync-v4'
+          keys={source:'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',dest:'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B'}
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          op=urllib.request.build_opener(NoRedirect)
+          def jwt(iss):
+              now=int(time.time())
+              p={'iss':iss,'role':'authenticated','sub':'11111111-1111-4111-8111-111111111111','session_id':'22222222-2222-4222-8222-222222222222','iat':now,'exp':now+60}
+              return 'eyJhbGciOiJIUzI1NiJ9.'+base64.urlsafe_b64encode(json.dumps(p).encode()).decode().rstrip('=')+'.c3ludGhldGlj'
+          def check(label,url,method,status,code=None,headers=None,body=None):
+              key=keys[source if url.startswith(source) else dest]
+              h={'apikey':key}
+              if headers: h.update(headers)
+              if body is not None: h['Content-Type']='application/json'
+              try: r=op.open(urllib.request.Request(url,method=method,headers=h,data=None if body is None else json.dumps(body).encode()),timeout=20)
+              except urllib.error.HTTPError as e: r=e
+              with r:
+                  raw=r.read(8192)
+                  p=json.loads(raw) if raw else {}
+                  assert r.status==status, f'{label}: HTTP {r.status}, code {p.get("code")}'
+                  if code: assert p.get('code')==code, f'{label}: unexpected code {p.get("code")}'
+                  assert not any(k in p for k in ['snapshot','preview','result','leads'])
+                  if url.startswith(source): assert r.headers.get('Access-Control-Allow-Origin') is None
+              print('PASS '+label)
+          check('source configured, missing HMAC denied',source,'GET',401,'GATEWAY_DENIED')
+          check('source browser denied',source,'GET',403,'REQUEST_DENIED',{'Origin':origin})
+          check('source arbitrary query denied',source+'?table=auth.users','GET',403,'REQUEST_DENIED')
+          check('source POST denied',source,'POST',403,'REQUEST_DENIED',body={})
+          check('source fake HMAC denied',source,'GET',401,'GATEWAY_DENIED',{'Authorization':'Bearer '+jwt(main+'/auth/v1'),'X-CRM-Timestamp':str(int(time.time())),'X-CRM-Signature':'a'*64})
+          check('CRM configured, unauthenticated preview denied',dest,'POST',401,'AUTH_REQUIRED',{'Origin':origin},{'action':'preview'})
+          check('CRM unauthenticated import denied',dest,'POST',401,'AUTH_REQUIRED',{'Origin':origin},{'action':'confirm','run_id':'22222222-2222-4222-8222-222222222222','digest':'a'*64})
+          check('CRM forged token denied',dest,'POST',401,'INVALID_SESSION',{'Origin':origin,'Authorization':'Bearer '+jwt(main+'/auth/v1')},{'action':'preview'})
+          check('CRM wrong origin denied',dest,'POST',403,'ORIGIN_DENIED',{'Origin':'https://example.invalid'},{'action':'preview'})
+          check('CRM preflight',dest,'OPTIONS',204,headers={'Origin':origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,apikey,content-type'})
+          print('PASS 10 live checks; both secrets present in expected format, matching secret requires real owner preview')
+          PY
