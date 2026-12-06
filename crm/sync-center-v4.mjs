@@ -35,12 +35,13 @@ export function mountSyncCenter(host,{client,ownerId,stillOwner,onImported=()=>{
  function showPreview(p){
   if(!p||!uuid(p.run_id)||!/^[0-9a-f]{64}$/.test(p.digest||'')||p.read_only!==true||!p.counts||!p.source_counts)throw Error('Preview tidak sah.');
   const items=[['TikTok',p.source_counts.TikTok],['Katalog',p.source_counts.Katalog],['Agen',p.source_counts.Agen],['Telefon unik',p.counts.unique_contacts],['Lead baharu',p.counts.new_leads],['Profil CRM sedia ada',p.counts.existing_leads],['Ditahan untuk semakan',p.counts.held_contacts],['Stok tersedia',p.counts.stock],['Cadangan pautan jualan',p.counts.sale_candidates],['Isu semakan',p.counts.review_items]];
+  if(p.counts.crm_assigned!==undefined)items.push(['Ditugaskan ke akaun CRM',p.counts.crm_assigned],['Staf asal sahaja (tanpa akses CRM)',p.counts.source_staff_only]);
   if(items.some(x=>!int(x[1])))throw Error('Jumlah preview tidak sah.');
   body.replaceChildren();const grid=el('div',undefined,'stats');for(const [k,v] of items){const n=el('div',undefined,'stat');n.append(el('small',k),el('strong',v));grid.append(n)}body.append(grid);
   const review=el('section',undefined,'panel');review.append(el('h3','Perkara untuk semakan'));
   const entries=Object.entries(p.reasons||{});if(!entries.length)review.append(el('p','Tiada isu format atau padanan.','muted'));
   for(const [k,v] of entries)if(int(v))review.append(el('p',(reasons[k]||'Isu lain')+': '+v));
-  review.append(el('p','Satu telefon, satu profil. Maklumat manual tidak ditindih. Jualan perlu kelulusan berasingan. Pemetaan staf belum diaktifkan.','notice'));body.append(review);
+  review.append(el('p','Satu telefon, satu profil. Maklumat manual tidak ditindih. Jualan perlu kelulusan berasingan. ID staf asal dikekalkan. Hanya akaun CRM yang telah dipautkan dengan sah menerima tugasan; staf lain tidak mendapat akses.','notice'));body.append(review);
   if(p.import_enabled===false)body.append(el('p','Mod preview sahaja. Import masih dikunci pada server dan database.','notice'));preview=p;run=p.run_id;check.checked=false;
  }
  function showResult(result){if(!result||!uuid(result.run_id)||!['created','existing','references','stock'].every(k=>int(result[k])))throw Error('Keputusan import tidak sah.');body.replaceChildren();const n=el('section',undefined,'panel');n.append(el('h3','Import selesai'),el('p','Lead baharu: '+result.created),el('p','Profil sedia ada: '+result.existing),el('p','Pautan sumber: '+result.references),el('p','Salinan stok: '+result.stock));body.append(n,btn('Muat semula CRM',onImported));preview=null;check.checked=false;status.textContent='Transaksi berjaya. Tiada rekod asal diubah.'}

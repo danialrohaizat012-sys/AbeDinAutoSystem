@@ -50,6 +50,8 @@ export function buildSyncPlan(input){
   if(refs.has(key))throw Error('Duplicate CRM source reference');
   refs.set(key,crm.get(r.crm_lead_id));
  }
+ const directory=new Map();
+ for(const d of input.staffDirectory||[]){if(!uuid(d.main_user_id)||directory.has(d.main_user_id)||typeof d.display_name!=='string'||!d.display_name.trim())throw Error('Invalid staff directory');directory.set(d.main_user_id,d);}
  for(const m of input.staffLinks){
   if(!uuid(m.main_user_id)||!uuid(m.crm_user_id)||m.active!==true||staff.has(m.main_user_id))throw Error('Invalid staff mapping');
   staff.set(m.main_user_id,m.crm_user_id);
@@ -79,7 +81,8 @@ export function buildSyncPlan(input){
   if(!allowed.includes(sourceStatus))flag('STATUS_REVIEW',source,row.id);
   const due=t?malaysiaDay(lastFollow.get(row.id)?.next_followup_at):null;
   const staffId=t&&uuid(row.assigned_to)?staff.get(row.assigned_to)||null:null;
-  if(t&&row.assigned_to&&!staffId)flag('STAFF_UNMAPPED',source,row.id);
+  const sourceStaffId=t&&uuid(row.assigned_to)?row.assigned_to:null;
+  if(t&&row.assigned_to&&!staffId&&!directory.has(sourceStaffId))flag('STAFF_UNMAPPED',source,row.id);
   const saleIds=t?(confirmed.get(row.id)||[]):source==='Agen'&&uuid(row.linked_sale_id)?[row.linked_sale_id]:[];
   const evidence=[];
   for(const saleId of saleIds){
@@ -89,7 +92,7 @@ export function buildSyncPlan(input){
   }
   if(sourceStatus==='won'&&!evidence.some(x=>x.status==='sold'))flag('WON_NOT_VERIFIED',source,row.id);
   if(sourceStatus==='not_interested')flag('NOT_INTERESTED_REVIEW',source,row.id);
-  const rec={source,source_id:row.id,source_status:sourceStatus,source_created_at:row.created_at||null,vehicle_id:vehicleId,model:carName(vehicles.get(vehicleId)),agent_id:source==='Agen'&&uuid(row.agent_id)?row.agent_id:null,staff_id:staffId,due,sale_evidence:evidence,consent:t?'not_provided_by_source':'confirmed',name,phone};
+  const rec={source,source_id:row.id,source_status:sourceStatus,source_created_at:row.created_at||null,vehicle_id:vehicleId,model:carName(vehicles.get(vehicleId)),agent_id:source==='Agen'&&uuid(row.agent_id)?row.agent_id:null,staff_id:staffId,source_staff_id:sourceStaffId,due,sale_evidence:evidence,consent:t?'not_provided_by_source':'confirmed',name,phone};
   const g=groups.get(phone)||[];g.push(rec);groups.set(phone,g);
  };
  for(const [source,rows] of [['TikTok',tik],['Katalog',cat],['Agen',ag]])for(const r of rows.values())record(source,r);
@@ -99,12 +102,13 @@ export function buildSyncPlan(input){
   const first=items[0],existing=crmPhones.get(phone),models=[...new Set(items.map(x=>x.model).filter(Boolean))],staffIds=[...new Set(items.map(x=>x.staff_id).filter(Boolean))],dates=items.map(x=>x.due).filter(Boolean).sort();
   const evidence=[...new Map(items.flatMap(x=>x.sale_evidence).map(x=>[x.sale_id,x])).values()];
   if(models.length>1)flag('MULTIPLE_MODELS',first.source,first.source_id);
-  if(staffIds.length>1)flag('MULTIPLE_ASSIGNEES',first.source,first.source_id);
+  const originalStaffIds=[...new Set(items.map(x=>x.source_staff_id).filter(Boolean))];
+  if(staffIds.length>1||originalStaffIds.length>1)flag('MULTIPLE_ASSIGNEES',first.source,first.source_id);
   const sourceRefs=items.map(({name,phone,...r})=>r);
   // Existing CRM fields are never automatically overwritten. Sales are review suggestions, not status writes.
   if(existing){attach.push({crm_lead_id:existing.id,expected_version:existing.version,source_refs:sourceRefs})}
   else{
-   const payload={name:first.name,phone,car:models.length===1?models[0]:'',source:first.source,assigned_to:staffIds.length===1?staffIds[0]:null,stage:items.some(x=>x.source_status==='contacted')?'Dihubungi':'Lead baharu',budget:null,due:dates[0]||null,priority:'Normal',note:''};
+   const payload={name:first.name,phone,car:models.length===1?models[0]:'',source:first.source,assigned_to:staffIds.length===1&&originalStaffIds.length===1?staffIds[0]:null,stage:items.some(x=>x.source_status==='contacted')?'Dihubungi':'Lead baharu',budget:null,due:dates[0]||null,priority:'Normal',note:''};
    create.push({payload,source_refs:sourceRefs});
   }
   if(evidence.length)saleReview.push({crm_lead_id:existing?.id||null,phone,proposed_stage:evidence.some(x=>x.status==='sold')?'Jualan selesai':'Booking',evidence});

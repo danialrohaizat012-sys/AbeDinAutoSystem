@@ -57,17 +57,19 @@ export function makeSyncHandler({mainKey,readSource,rpc,fetcher=fetch,clock=()=>
     const result=await rpc('owner_sync_status_v4',{p_main_user_id:id,p_run_id:body.run_id});if(result)return out(200,{result},origin);
    }
    const snapshot=await readSource({authorization:auth});if(snapshot?.complete!==true)return out(409,{code:'SOURCE_INCOMPLETE'},origin);
-   const plan=buildSyncPlan({...snapshot,crmLeads:state.crmLeads,sourceRefs:state.sourceRefs,staffLinks:state.staffLinks});
+   const plan=buildSyncPlan({...snapshot,crmLeads:state.crmLeads,sourceRefs:state.sourceRefs,staffLinks:state.staffLinks,staffDirectory:state.staffDirectory||[]});
    // Not-interested / won evidence retained but excluded from new actionable lead import pending review.
    const held=plan.create.filter(g=>g.source_refs.some(x=>['not_interested','won'].includes(x.source_status)));
    plan.create=plan.create.filter(g=>!held.includes(g));
    plan.counts.new_leads=plan.create.length;plan.counts.held_contacts=held.length;
+   plan.counts.crm_assigned=plan.create.filter(g=>g.payload.assigned_to).length;
+   plan.counts.source_staff_only=plan.create.filter(g=>!g.payload.assigned_to&&g.source_refs.some(r=>(state.staffDirectory||[]).some(d=>d.main_user_id===r.source_staff_id))).length;
    const revision=state.revision;
    if(typeof revision!=='string'||!/^[0-9a-f]{32}$/.test(revision))throw Error('Invalid revision');
    const digest=await hash({id,revision,snapshot,plan});
    if(body.action==='preview'){
     const reasons={};for(const r of plan.review)reasons[r.code]=(reasons[r.code]||0)+1;
-    return out(200,{preview:{run_id:newId(),digest,counts:plan.counts,reasons,source_counts:{TikTok:snapshot.tiktok.length,Katalog:snapshot.catalogue.length,Agen:snapshot.agents.length},read_only:true}},origin);
+    return out(200,{preview:{run_id:newId(),digest,counts:plan.counts,reasons,source_counts:{TikTok:snapshot.tiktok.length,Katalog:snapshot.catalogue.length,Agen:snapshot.agents.length},read_only:true,import_enabled:true}},origin);
    }
    if(body.digest!==digest)return out(409,{code:'PREVIEW_CHANGED'},origin);
    // All data recomputed server-side; client can supply no plan, phone, SQL or table.

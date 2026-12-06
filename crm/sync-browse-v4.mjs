@@ -23,7 +23,7 @@ export function mountSyncBrowse(host,{client,ownerId,stillOwner,onProfile}){
    if(!active()||id!==seq)return;
    if(!r||!Number.isSafeInteger(r.total)||r.total<0||!Array.isArray(r.leads)||r.leads.length>50||r.next_cursor!==null&&!uuid(r.next_cursor))throw Error('Respons tidak sah.');
    rows.replaceChildren();
-   for(const l of r.leads){if(!uuid(l.id))continue;const line=el('div',undefined,'task'),label=el('div');label.append(el('b',l.name||'Tanpa nama'),el('p',[l.phone,l.car,l.stage,l.assigned].filter(Boolean).join(' · '),'muted'));line.append(label,btn('Profil',()=>{if(active())onProfile({...l,src:l.source})}));rows.append(line)}
+   for(const l of r.leads){if(!uuid(l.id))continue;const line=el('div',undefined,'task'),label=el('div');label.append(el('b',l.name||'Tanpa nama'),el('p',[l.phone,l.car,l.stage,l.assigned,l.source_staff?'Staf asal: '+l.source_staff:null].filter(Boolean).join(' · '),'muted'));line.append(label,btn('Profil',()=>{if(active())onProfile({...l,src:l.source})}));rows.append(line)}
    if(!r.leads.length)rows.append(el('p','Tiada lead dalam halaman ini.','muted'));cursor=r.next_cursor;status.textContent=r.total+' lead sepadan · '+r.leads.length+' dalam halaman ini';
   }catch(e){if(active()&&id===seq)status.textContent=e.message||'Carian gagal.'}
   finally{if(active()&&id===seq){busy=false;controls()}}
