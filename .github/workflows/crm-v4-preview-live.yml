@@ -51,7 +51,9 @@ jobs:
           check('CRM forged token denied',dest,'POST',401,'INVALID_SESSION',{'Origin':origin,'Authorization':'Bearer '+jwt(main+'/auth/v1')},{'action':'preview'})
           check('CRM wrong origin denied',dest,'POST',403,'ORIGIN_DENIED',{'Origin':'https://example.invalid'},{'action':'preview'})
           check('CRM preflight',dest,'OPTIONS',204,headers={'Origin':origin,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,apikey,content-type'})
-          print('PASS 10 live checks; both secrets present in expected format, matching secret requires real owner preview')
+          print('PASS 10 live checks on import-capable API; actual owner confirmation still required')
           PY
 
 # Recheck after tested function-local path fix.
+
+# Repeat live denial checks for staff attribution and import-capable API, before unlocking database.
