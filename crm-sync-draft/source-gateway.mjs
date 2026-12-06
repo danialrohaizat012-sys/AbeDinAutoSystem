@@ -25,7 +25,7 @@ export function makeSourceClient({secret,mainKey,fetcher=fetch,clock=()=>Math.fl
 export function makeSourceGateway({secret,mainKey,sourceServerKey,fetcher=fetch,clock=()=>Math.floor(Date.now()/1000)}){
  return async req=>{
   if(!secretOk(secret)||!mainKey?.startsWith('sb_publishable_')||!sourceServerKey)return response(503,{code:'NOT_CONFIGURED'});
-  if(req.headers.has('Origin')||req.method!=='GET'||new URL(req.url).pathname!==PATH||new URL(req.url).search)return response(403,{code:'REQUEST_DENIED'});
+  if(req.headers.has('Origin')||req.method!=='GET'||![PATH,'/crm-v4-source-reader'].includes(new URL(req.url).pathname)||new URL(req.url).search)return response(403,{code:'REQUEST_DENIED'});
   const auth=req.headers.get('Authorization'),ts=req.headers.get('X-CRM-Timestamp')||'',sig=req.headers.get('X-CRM-Signature')||'',now=clock();
   if(!authOk(auth)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts))>60||!/^[0-9a-f]{64}$/.test(sig))return response(401,{code:'GATEWAY_DENIED'});
   try{
