@@ -1321,7 +1321,7 @@ html #ada-public-catalogue.abx-home .abx-wa-btn{display:inline-flex!important;al
 html #ada-public-catalogue.abx-home .abx-wa-btn svg{fill:currentColor!important;stroke:none!important}
 /* Hero */
 html #ada-public-catalogue.abx-home .abx-hero{position:relative!important;background:var(--ink)!important;color:#fff!important;overflow:hidden!important;min-height:430px!important}
-html #ada-public-catalogue.abx-home .abx-hero-img{position:absolute!important;right:0!important;top:0!important;height:100%!important;width:62%!important;object-fit:cover!important;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)!important}
+html #ada-public-catalogue.abx-home .abx-hero-img{position:absolute!important;right:0!important;top:0!important;height:100%!important;width:62%!important;object-fit:cover!important;object-position:50% 45%!important;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%)!important}
 html #ada-public-catalogue.abx-home .abx-hero::after{content:""!important;position:absolute!important;inset:0!important;background:linear-gradient(90deg,var(--ink) 40%,#12141700 62%)!important;pointer-events:none!important}
 html #ada-public-catalogue.abx-home .abx-hero-stripe{position:absolute!important;left:36%!important;top:0!important;height:100%!important;width:120px!important;background:linear-gradient(180deg,var(--y),#c99a10)!important;clip-path:polygon(70% 0,100% 0,30% 100%,0 100%)!important;z-index:1!important;opacity:.95!important}
 html #ada-public-catalogue.abx-home .abx-hero-in{position:relative!important;z-index:2!important;padding:46px 0 96px!important}
