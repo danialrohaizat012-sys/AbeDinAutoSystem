@@ -19,7 +19,7 @@ test('Sales Advisor and other authorized staff can read and edit, with RLS check
 test('application records preserve an archive trail and read tracking',()=>{
  for(const name of ['read_at','read_by','deleted_at','deleted_by'])assert.match(sql,new RegExp('add column if not exists '+name));
  assert.match(src,/\.is\('deleted_at',null\)/);
- assert.match(src,/deleted_at:stamp,deleted_by:ctx\.profile\?\.id/);
+ assert.match(src,/rpc\('archive_buyer_application',\{p_id:a\.id\}\)/);
  assert.match(src,/read_at:readAt,read_by:readAt/);
  assert.match(src,/confirm\('Padam permohonan/);
  assert.match(src,/confirm\('Sahkan sekali lagi/);

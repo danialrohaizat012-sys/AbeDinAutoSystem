@@ -98,7 +98,17 @@ input:focus,select:focus{border-color:var(--gold)}
 .pm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .pm-head-act{display:flex;gap:8px}
 .pm-head-act .btn{flex:0 0 auto;min-height:42px}
-.pm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pm-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.pm-flag{font-size:10px;padding:3px 8px;border-radius:99px;font-weight:800;white-space:nowrap}
+.pm-flag.dup{background:#4a2630;color:#ffb3c1}
+.pm-flag.inc{background:#2c3550;color:#b9c8ff}
+.pm-dupbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0;padding:10px 12px;border:1px solid #6b3a47;border-radius:12px;background:rgba(255,120,150,.07);font-size:13px}
+.pm-dupbar span{flex:1 1 220px}
+.pm-dupnote{margin:6px 0 0;font-size:12px;color:var(--mute)}
+.pm-flag.fu{background:#17382c;color:#a7efc6}
+.btn.docwa{background:transparent;color:#25d366;border-color:#25d36688;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.pm-tab[data-app-filter=dup] b{color:#ffb3c1}
+.pm-tab[data-app-filter=incomplete] b{color:#b9c8ff}
 .pm-tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:10px 12px;cursor:pointer;color:var(--mute);font-size:12.5px;font-weight:700;text-align:left}
 .pm-tab b{font-size:22px;color:var(--fg);line-height:1.1}
 .pm-tab.on{border-color:var(--gold);background:rgba(216,173,87,.12);color:var(--gold)}
@@ -208,10 +218,13 @@ function render() {
       <button type="button" class="pm-tab on" data-app-filter="all"><span>Semua</span><b data-n="all">–</b></button>
       <button type="button" class="pm-tab" data-app-filter="unread"><span>Belum baca</span><b data-n="unread">–</b></button>
       <button type="button" class="pm-tab" data-app-filter="read"><span>Sudah baca</span><b data-n="read">–</b></button>
+      <button type="button" class="pm-tab" data-app-filter="dup"><span>Pendua</span><b data-n="dup">–</b></button>
+      <button type="button" class="pm-tab" data-app-filter="incomplete"><span>Tidak lengkap</span><b data-n="incomplete">–</b></button>
     </div>
     <div class="pm-search"><input id="app-q" type="search" placeholder="Cari nama, telefon atau kereta…" value="${esc(S.q || '')}" autocomplete="off"></div>
     <p class="hint" id="applications-count">Memuatkan rekod…</p>
     <p id="app-feedback" role="status" aria-live="polite" class="hint"></p>
+    <div id="pm-dupbar"></div>
     <div id="applications" role="status">Memuatkan rekod…</div>
   </section>
   <section class="card pm-share" id="pm-share">
@@ -558,27 +571,88 @@ function detailView(a){
  return '<div class="pm-detail">'+groups.map(g=>sec(g[0],g[1])).join('')+(extra.length?sec('Lain-lain',extra):'')+'<div class="pm-detail-actions"><div class="app-actions"><button type="button" class="btn pm-copy-detail" data-op="copysharetext" data-id="'+esc(a.id)+'">▣ Salin teks penuh pemohon</button><button type="button" class="btn wa" data-op="sharetextonly" data-id="'+esc(a.id)+'">WhatsApp teks sahaja</button></div><p class="hint">Salin atau kongsi teks dengan tajuk dan label tebal. Untuk lampiran, gunakan butang kongsi di bahagian dokumen sokongan.</p><p class="pm-docshare-status" role="status" aria-live="polite"></p></div>'+docsSection(a)+'<p class="hint">Rujukan: '+esc(a.id)+'</p></div>';
 }
 function ago(t){const s=(Date.now()-new Date(t))/1000;if(s<3600)return Math.max(1,Math.round(s/60))+' min lalu';if(s<86400)return Math.round(s/3600)+' jam lalu';if(s<172800)return 'Semalam';return new Date(t).toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})}
+// V169: kesan permohonan pendua (telefon / No. IC sama) dan tidak lengkap (tiada dokumen).
+const digits=v=>String(v||'').replace(/\D/g,'');
+const normPhone=v=>{let d=digits(v);if(d.startsWith('60'))d=d.slice(2);return d.replace(/^0+/,'')};
+function completeness(a){const d=a.details&&typeof a.details==='object'?a.details:{};return docsOf(a).length*1000+Object.values(d).filter(x=>x!==''&&x!=null).length}
+const DOC_LABEL={ic_depan:'IC (depan)',ic_belakang:'IC (belakang)',lesen_depan:'Lesen memandu (depan)',slip:'Slip gaji (3 bulan terkini)',bank:'Penyata bank (3 bulan terkini)',ssm:'Dokumen SSM / pendaftaran perniagaan',kad_pencen:'Kad pencen',slip_pencen:'Slip pencen'};
+function requiredSlots(a){
+ const d=a.details&&typeof a.details==='object'?a.details:{};
+ const job=String(d.jenisKerja||'').toLowerCase();
+ const base=['ic_depan','ic_belakang','lesen_depan'];
+ if(job.includes('pencen')||(d.pencenKasar&&!d.majikan))return base.concat(['kad_pencen','slip_pencen']);
+ if(job.includes('niaga')||job.includes('sendiri'))return base.concat(['ssm','bank']);
+ return base.concat(['slip','bank']);
+}
+function missingDocs(a){const have=new Set(docsOf(a).map(x=>x.slot));return requiredSlots(a).filter(k=>!have.has(k))}
+function docFollowText(a,miss){
+ const car=a.car_interest?' untuk kereta '+a.car_interest:'';
+ const name=String(a.applicant_name||'').trim();
+ return 'Salam '+(name?name+', ':'')+'saya dari Abe Din Auto. Terima kasih kerana memohon'+car+'.\n\nUntuk kami teruskan proses permohonan, mohon hantarkan dokumen yang masih belum lengkap:\n'+miss.map(k=>'• '+(DOC_LABEL[k]||k)).join('\n')+'\n\nBoleh terus hantar gambar yang jelas di WhatsApp ini. Tak perlu isi borang semula. Terima kasih 🙏';
+}
+async function recordDocFollowup(id){
+ const a=getRecord(id);if(!a)return;
+ const at=new Date().toISOString(),cnt=(a.doc_followup_count||0)+1;
+ const {error}=await ctx.client.from('buyer_applications').update({doc_followup_at:at,doc_followup_count:cnt}).eq('id',id).is('deleted_at',null);
+ if(error){notify('Gagal rekod follow-up: '+error.message,true);return}
+ a.doc_followup_at=at;a.doc_followup_count=cnt;renderApplications();
+}
+function computeFlags(list){
+ const flags=new Map(list.map(a=>{const m=missingDocs(a);return [a.id,{dup:false,keep:null,incomplete:m.length>0,missing:m}]}));
+ const parent=new Map(list.map(a=>[a.id,a.id]));
+ const find=x=>{while(parent.get(x)!==x){parent.set(x,parent.get(parent.get(x)));x=parent.get(x)}return x};
+ const seen=new Map();
+ for(const a of list){
+  const d=a.details&&typeof a.details==='object'?a.details:{};
+  const keys=[];const ph=normPhone(a.applicant_phone||d.tel);if(ph.length>=8)keys.push('p'+ph);
+  const ic=digits(d.ic);if(ic.length>=10)keys.push('i'+ic);
+  for(const k of keys){if(seen.has(k))parent.set(find(a.id),find(seen.get(k)));else seen.set(k,a.id)}
+ }
+ const groups=new Map();
+ for(const a of list){const r=find(a.id);if(!groups.has(r))groups.set(r,[]);groups.get(r).push(a)}
+ for(const g of groups.values()){
+  if(g.length<2)continue;
+  const best=g.slice().sort((x,y)=>completeness(y)-completeness(x)||new Date(y.created_at)-new Date(x.created_at))[0];
+  for(const a of g){if(a.id!==best.id){const f=flags.get(a.id);f.dup=true;f.keep=best}}
+ }
+ return flags;
+}
+async function archiveDuplicates(btn){
+ const flags=computeFlags(applications);const ids=applications.filter(a=>flags.get(a.id)?.dup).map(a=>a.id);
+ if(!ids.length||busy)return;
+ if(!confirm('Arkibkan '+ids.length+' permohonan pendua?\n\nYang paling lengkap bagi setiap pelanggan dikekalkan. Rekod diarkib (disembunyikan daripada senarai), bukan dipadam dari pangkalan data.'))return;
+ busy=true;btn.disabled=true;let ok=0,fail='';
+ try{for(const id of ids){const {error}=await ctx.client.rpc('archive_buyer_application',{p_id:id});if(error){fail=error.message;break}ok++}}
+ finally{busy=false;btn.disabled=false}
+ notify(fail?ok+' diarkibkan, kemudian berhenti: '+fail:ok+' permohonan pendua diarkibkan.',!!fail);
+ viewFilter='all';await loadApplications();
+}
 function renderApplications(){
  clearPreparedDocs();
  const target=app?.querySelector('#applications');if(!target)return;
  const q=String(S.q||'').trim().toLowerCase();
  const base=q?applications.filter(a=>[a.applicant_name,a.applicant_phone,a.car_interest,a.applicant_email].some(x=>String(x||'').toLowerCase().includes(q))):applications;
- const rows=base.filter(a=>viewFilter==='all'||(viewFilter==='unread'?!a.read_at:!!a.read_at));
+ const flags=computeFlags(applications);
+ const rows=base.filter(a=>{const f=flags.get(a.id)||{};return viewFilter==='all'||(viewFilter==='unread'?!a.read_at:viewFilter==='read'?!!a.read_at:viewFilter==='dup'?f.dup:viewFilter==='incomplete'?f.incomplete:true)});
  const unread=applications.filter(a=>!a.read_at).length;
- const n={all:applications.length,unread,read:applications.length-unread};
+ const n={all:applications.length,unread,read:applications.length-unread,dup:applications.filter(a=>flags.get(a.id)?.dup).length,incomplete:applications.filter(a=>flags.get(a.id)?.incomplete).length};
  app.querySelectorAll('[data-n]').forEach(b=>b.textContent=n[b.dataset.n]);
  const count=app.querySelector('#applications-count');if(count)count.textContent=q?rows.length+' padanan untuk "'+S.q+'"':'';
+ const dupbar=app.querySelector('#pm-dupbar');if(dupbar)dupbar.innerHTML=viewFilter==='dup'&&n.dup?'<div class="pm-dupbar"><span><b>'+n.dup+' pendua</b> (telefon atau No. IC sama). Yang paling lengkap dikekalkan.</span><button type="button" class="btn pri" data-act="archive-dups">Arkib semua pendua</button></div>':'';
  app.querySelectorAll('[data-app-filter]').forEach(b=>b.classList.toggle('on',b.dataset.appFilter===viewFilter));
  target.innerHTML=rows.length?(globalThis.adaPg?globalThis.adaPg.rows('apps',rows,renderApplications):rows).map(a=>{
   const isUnread=!a.read_at,open=expandedId===a.id;
   const phone=msisdn(a.applicant_phone);
   const text='Salam '+(a.applicant_name||'')+', saya dari Abe Din Auto berkenaan permohonan kereta '+(a.car_interest||'')+'.';
   const wa=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent(text):'';
+  const fl=flags.get(a.id)||{};
   const ini=String(a.applicant_name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
   return '<article class="pm-item'+(isUnread?' is-new':'')+(open?' is-open':'')+'">'+
-   '<div class="pm-top"><span class="pm-av">'+esc(ini)+'</span><div class="pm-main"><div class="pm-name"><b>'+esc(a.applicant_name||'-')+'</b>'+(isUnread?'<span class="app-read unread">Baru</span>':'')+'</div>'+
+   '<div class="pm-top"><span class="pm-av">'+esc(ini)+'</span><div class="pm-main"><div class="pm-name"><b>'+esc(a.applicant_name||'-')+'</b>'+(isUnread?'<span class="app-read unread">Baru</span>':'')+(fl.dup?'<span class="pm-flag dup">Pendua</span>':'')+(fl.incomplete?'<span class="pm-flag inc">'+(docsOf(a).length?'Dokumen kurang ('+fl.missing.length+')':'Tiada dokumen')+'</span>':'')+(fl.incomplete&&a.doc_followup_at?'<span class="pm-flag fu">Diminta '+esc(ago(a.doc_followup_at))+(a.doc_followup_count>1?' ×'+a.doc_followup_count:'')+'</span>':'')+'</div>'+
+   (fl.dup&&fl.keep?'<p class="pm-dupnote">Rekod lebih lengkap: '+esc(fl.keep.applicant_name||'-')+' · '+esc(ago(fl.keep.created_at))+(docsOf(fl.keep).length?' · '+docsOf(fl.keep).length+' dokumen':'')+'</p>':'')+
    '<div class="pm-meta">'+(a.car_interest?'<span class="pm-car">🚗 '+esc(a.car_interest)+'</span>':'')+(a.applicant_phone?'<span>📞 '+esc(a.applicant_phone)+'</span>':'')+(docsOf(a).length?'<span>📎 '+docsOf(a).length+' dokumen</span>':'')+'<span>🕒 '+esc(ago(a.created_at))+'</span></div></div></div>'+
    '<div class="pm-act">'+(wa?'<a class="btn wa" href="'+esc(wa)+'" target="_blank" rel="noopener noreferrer">WhatsApp</a>':'<button class="btn" disabled>Tiada telefon</button>')+
+   (fl.incomplete&&phone&&!fl.dup?'<a class="btn docwa" data-docwa="'+esc(a.id)+'" href="https://wa.me/'+phone+'?text='+encodeURIComponent(docFollowText(a,fl.missing))+'" target="_blank" rel="noopener noreferrer">📎 '+(a.doc_followup_at?'Ingatkan dokumen':'Minta dokumen')+'</a>':'')+
    '<button type="button" class="btn'+(open?' on':'')+'" data-op="view" data-id="'+esc(a.id)+'">'+(open?'Tutup':'Lihat butiran')+'</button>'+
    '<button type="button" class="btn '+(isUnread?'pri':'')+'" data-op="read" data-id="'+esc(a.id)+'">'+(isUnread?'✓ Sudah baca':'Belum baca')+'</button>'+
    '<details class="pm-more"><summary class="btn" aria-label="Lagi">⋯</summary><div class="pm-menu">'+
@@ -596,7 +670,7 @@ async function loadApplications(){
  if(!target||!ctx.client)return;
  target.textContent='Memuatkan rekod…';
  const {data,error}=await ctx.client.from('buyer_applications')
-   .select('id,created_at,applicant_name,applicant_phone,applicant_email,car_interest,details,status,read_at,read_by,documents')
+   .select('id,created_at,applicant_name,applicant_phone,applicant_email,car_interest,details,status,read_at,read_by,documents,doc_followup_at,doc_followup_count')
    .is('deleted_at',null).order('created_at',{ascending:false}).limit(300);
  if(!app?.contains(target))return;
  if(error){target.textContent='Rekod tidak dapat dimuatkan: '+(error.message||'Semak akses staff.');return;}
@@ -711,8 +785,12 @@ async function handleApplicationAction(button){
    paths.forEach(p=>signedCache.delete(p));
    await updateApplication(a,{documents:[]},'Dokumen sokongan dipadam.');
   }else{
-   const stamp=new Date().toISOString();
-   await updateApplication(a,{deleted_at:stamp,deleted_by:ctx.profile?.id||null},'Permohonan diarkibkan daripada senarai.');
+   // V168: arkib melalui RPC. UPDATE biasa + count gagal RLS kerana PostgREST
+   // guna RETURNING, dan baris yang sudah diarkib keluar daripada polisi SELECT.
+   const {error:ae}=await ctx.client.rpc('archive_buyer_application',{p_id:a.id});
+   if(ae)throw ae;
+   notify('Permohonan diarkibkan daripada senarai.');
+   await loadApplications();
   }
  }catch(e){notify(e.message||String(e),true)}
  finally{busy=false;button.disabled=false}
@@ -774,12 +852,15 @@ export function mountPermohonan(el, c) {
   app.addEventListener('click', e => {
     const filter=e.target.closest('button[data-app-filter]');
     if(filter){viewFilter=filter.dataset.appFilter;renderApplications();return;}
+    const dw=e.target.closest('a[data-docwa]');
+    if(dw){recordDocFollowup(dw.dataset.docwa);return;}
     const action=e.target.closest('button[data-op]');
     if(action){handleApplicationAction(action);return;}
     const b=e.target.closest('button[data-act]');if(!b)return;
     if(b.dataset.act==='copy')copy(formLink(),b);
     if(b.dataset.act==='copymsg')copy(inviteText(),b);
     if(b.dataset.act==='reload')loadApplications();
+    if(b.dataset.act==='archive-dups')archiveDuplicates(b);
     if(b.dataset.act==='jump-share'){const sh=app.querySelector('#pm-share');sh?.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>app.querySelector('#phone')?.focus({preventScroll:true}),450)}
   });
   render();
