@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ms"><head><meta charset="utf-8"/><script src="js/shadow-theme.js?v=4"></script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta content="#111214" name="theme-color"/><script>(function(){var a=false;try{var q=new URLSearchParams(location.search);a=q.has("admin")||/\/admin\/?$/.test(location.pathname)}catch(e){}document.write('<link rel="manifest" href="'+(a?"manifest-admin.webmanifest":"manifest.webmanifest")+'">');window.__adaAdminEntry=a})();</script>
 <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png?v=3"><link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png?v=3"><link rel="apple-touch-icon-precomposed" sizes="180x180" href="/icon-180.png?v=3">
-<script>(function(){if(!window.__adaAdminEntry)return;document.querySelectorAll('link[rel^=apple-touch-icon]').forEach(function(l){l.href='/icon-admin-180.png?v=3'});document.querySelectorAll('link[rel=icon]').forEach(function(l){l.href='/icon-admin-32.png?v=3'})})();</script>
+<script>(function(){if(!window.__adaAdminEntry)return;document.querySelectorAll('link[rel^=apple-touch-icon],link[rel=icon]').forEach(function(l){var n=document.createElement('link');n.rel=l.rel;if(l.sizes&&l.sizes.value)n.setAttribute('sizes',l.sizes.value);if(l.type)n.type=l.type;n.href=(l.rel==='icon'?'/icon-admin-32.png?v=3':'/icon-admin-180.png?v=3');l.parentNode.replaceChild(n,l)})})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>document.write('<meta name="apple-mobile-web-app-title" content="'+(window.__adaAdminEntry?"ADA Sistem":"Abe Din Auto")+'">');</script>
