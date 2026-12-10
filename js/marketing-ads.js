@@ -52,7 +52,9 @@ export function mountMarketingAds(host,client){
  const face=(icon,label,sub)=>'<span class="ma-ico" aria-hidden="true">'+icon+'</span><span class="ma-txt"><b>'+label+'</b>'+(sub===null?'':'<small>'+sub+'</small>')+'</span>';
  const chips=(group,list)=>'<div class="ma-chips" role="group">'+list.map(([v,l,c,icon,sub],i)=>'<button type="button" class="ma-btn ma-chip ma-'+c+'" data-ma-pick="'+group+'" data-value="'+esc(v)+'" aria-pressed="'+(i===0)+'">'+(icon?face(icon,esc(l),sub===undefined?null:esc(sub)):esc(l))+'</button>').join('')+'</div>';
  const hiddenSelect=(key,list)=>'<select data-ma="'+key+'" hidden>'+list.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('')+'</select>';
+ // Tanda ada-light: modul ini serasi mod cerah, jadi shadow-theme.js tidak membalikkan warnanya.
  const css=[
+  '/* ada-light */',
   '[data-ma-root]{max-width:960px;margin:auto;min-width:0;--line:rgba(128,128,128,.2);--soft:rgba(128,128,128,.09);--accent:#e9c349}',
   '[data-ma-root] *{box-sizing:border-box}',
   '[data-ma-root] [hidden]{display:none!important}',
@@ -139,15 +141,11 @@ export function mountMarketingAds(host,client){
   '[data-ma-root] .ma-txt small{font-size:10.5px;font-weight:500;opacity:.75;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '[data-ma-root] .ma-bar-top{gap:10px}',
   '[data-ma-root] .ma-seg .ma-chips,[data-ma-root] .ma-tabs{display:grid;gap:8px;padding:2px 0 6px;background:none;border:0;overflow:visible}',
-  '[data-ma-root] .ma-seg:nth-child(1) .ma-chips{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}',
-  '[data-ma-root] .ma-seg:nth-child(2) .ma-chips{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}',
   '[data-ma-root] .ma-seg button.ma-chip,[data-ma-root] .ma-tabs button.ma-btn{justify-content:flex-start;min-height:52px!important;padding:8px 10px!important;min-width:0}',
   '[data-ma-root] .ma-actions{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}',
   '[data-ma-root] .ma-actions button.ma-btn{min-height:52px!important;min-width:0;padding:8px 10px!important}',
   '[data-ma-root] .ma-tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px}',
   '[data-ma-root] .ma-tabs button.ma-btn{border-radius:14px!important;border-width:1.5px!important;border-color:color-mix(in srgb,var(--c) 45%,transparent)!important;opacity:1}',
-  '@media(max-width:620px){[data-ma-root] .ma-tabs button.ma-btn{flex-direction:column;justify-content:center;gap:4px;padding:8px 2px!important}[data-ma-root] .ma-tabs .ma-txt{text-align:center}[data-ma-root] .ma-tabs .ma-txt small{display:none}[data-ma-root] .ma-actions{grid-template-columns:1fr 1fr}[data-ma-root] .ma-actions .ma-main{grid-column:1/-1}}',
-  '[data-ma-root] .ma-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}',
   '[data-ma-root] .ma-card{border-radius:16px;padding:12px;background:color-mix(in srgb,var(--c) 12%,transparent);border:1.5px solid color-mix(in srgb,var(--c) 35%,transparent);border-top:5px solid var(--c)}',
   '[data-ma-root] .ma-card .ma-label{display:flex;align-items:center;gap:6px;font-weight:700;opacity:.85}',
   '[data-ma-root] .ma-badge-ico{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;font-size:14px;background:color-mix(in srgb,var(--c) 22%,transparent)}',
@@ -159,7 +157,15 @@ export function mountMarketingAds(host,client){
   '[data-ma-root] .ma-alerts details>.ma-alert{margin-top:7px}',
   '[data-ma-root] .ma-item{border:1.5px solid color-mix(in srgb,var(--c) 35%,transparent);border-left:5px solid var(--c);background:color-mix(in srgb,var(--c) 6%,transparent)}',
   '[data-ma-root] .ma-insight{border-left:5px solid var(--c,#3b82f6);background:color-mix(in srgb,var(--c,#3b82f6) 11%,transparent)}',
-  '[data-ma-root] details.ma-section>summary{display:inline-block;padding:9px 14px;border-radius:12px;background:rgba(139,92,246,.14);font-weight:700;opacity:1}'
+  '[data-ma-root] details.ma-section>summary{display:inline-block;padding:9px 14px;border-radius:12px;background:rgba(139,92,246,.14);font-weight:700;opacity:1}',
+  '[data-ma-root]{container-type:inline-size;width:100%}',
+  '[data-ma-root] .ma-seg .ma-chips{display:flex;flex-wrap:wrap}',
+  '[data-ma-root] .ma-seg:nth-child(1) button.ma-chip{flex:1 1 112px}',
+  '[data-ma-root] .ma-seg:nth-child(2) button.ma-chip{flex:1 1 170px}',
+  '[data-ma-root] .ma-txt b,[data-ma-root] .ma-txt small{overflow:hidden;text-overflow:ellipsis}',
+  '[data-ma-root] .ma-grid{grid-template-columns:repeat(auto-fit,minmax(max(140px,30%),1fr));gap:9px}',
+  '[data-ma-root] .ma-value{font-size:clamp(17px,3.4cqi,26px);white-space:nowrap}',
+  '@container (max-width:520px){[data-ma-root] .ma-tabs button.ma-btn{flex-direction:column;justify-content:center;gap:4px;padding:8px 2px!important}[data-ma-root] .ma-tabs .ma-txt{text-align:center}[data-ma-root] .ma-tabs .ma-txt small{display:none}[data-ma-root] .ma-actions{grid-template-columns:1fr 1fr}[data-ma-root] .ma-actions .ma-main{grid-column:1/-1}}'
  ].join('');
  host.innerHTML='<style>'+css+'</style><div data-ma-root>'
   +'<div class="ma-hero"><h2>Analisis Facebook Ads</h2><p>AbeDin Auto &amp; FixMobile · Owner sahaja</p></div>'
