@@ -236,7 +236,17 @@ html.ada-staff-embed #ada-public-catalogue.abx-home #ada-cat-grid.abx-kb{display
   }).catch(()=>{});
  }catch(_){}
 })();
-</script></head><body><script id="ada-boot-app">
+</script><style id="ada-marketing-ads-wide-layout">
+/* Facebook Ads only: use the available content width without changing other modules. */
+#ada-cloud-gate main:has(#ada-marketing-ads-host){max-width:none}
+#ada-cloud-view:has(> #ada-marketing-ads-host){max-width:none}
+#ada-marketing-ads-host{width:100%;min-width:0;max-width:none}
+#ada-marketing-ads-host [data-ma-root]{width:100%;max-width:none;margin:0}
+@media (min-width:768px){
+  #ada-cloud-gate main:has(#ada-marketing-ads-host){padding-inline:clamp(12px,1.5vw,24px)!important}
+}
+</style>
+</head><body><script id="ada-boot-app">
 (function(){
   const activate=(id,isModule)=>{
     const source=document.getElementById(id);
