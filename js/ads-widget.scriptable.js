@@ -40,13 +40,22 @@ async function load() {
 const sum = (rows, key) => (rows || []).some(r => r[key] != null)
   ? rows.reduce((t, r) => t + Number(r[key] || 0), 0) : null;
 const rm = v => v == null ? '—' : 'RM' + (v >= 1000 ? Math.round(v).toLocaleString('en-MY') : v.toFixed(2));
-function text(stack, value, size, color, bold) {
+const C = { bg: '#0f1012', card: '#1b1c20', gold: '#e9c349', goldBg: '#2a2410', white: '#ffffff', grey: '#8e8e93', dim: '#5f6066', red: '#ef8a83', redBg: '#2b1716', green: '#7fb08a' };
+function text(stack, value, size, color, weight, mono) {
   const t = stack.addText(String(value));
-  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.font = mono ? (weight ? Font.boldMonospacedSystemFont(size) : Font.regularMonospacedSystemFont(size))
+    : weight === 'heavy' ? Font.heavySystemFont(size) : weight ? Font.boldSystemFont(size) : Font.systemFont(size);
   t.textColor = new Color(color);
   t.minimumScaleFactor = 0.6;
   t.lineLimit = 1;
   return t;
+}
+function card(parent, bg, v, h) {
+  const s = parent.addStack();
+  s.backgroundColor = new Color(bg);
+  s.cornerRadius = 10;
+  s.setPadding(v, h, v, h);
+  return s;
 }
 
 const count = v => v == null ? '—' : Number(v).toLocaleString('en-MY');
@@ -55,31 +64,99 @@ const per = (spend, n) => spend != null && n > 0 ? spend / n : null;
 const dateMY = daysAgo => new Date(Date.now() + 8 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);
 const clock = iso => iso ? new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(11, 16) : null;
 
-function tableRow(parent, cells, color, bold) {
+function header(w, updated, extra, extraColor) {
+  const h = w.addStack();
+  h.centerAlignContent();
+  text(h, 'ABE DIN ADS', 12, C.gold, 'heavy');
+  h.addSpacer();
+  if (extra) { text(h, extra, 10, extraColor, true); h.addSpacer(8); }
+  if (updated) text(h, '⟳ ' + updated, 10, C.grey);
+}
+
+// Tiles and the 7-day strip share one column width so figures line up.
+const TILE = [82, 62, 60, 76], GAP = 6;
+function tiles(w, today, yesterday, compact) {
+  const row = w.addStack();
+  const items = [['KOS', rm(today.spend ?? null), rm(yesterday.spend ?? null), C.gold],
+    ['KLIK', count(today.clicks), count(yesterday.clicks), C.white],
+    ['CHAT', count(today.chats), count(yesterday.chats), C.white],
+    ['KOS/CHAT', rm(per(today.spend, today.chats)), rm(per(yesterday.spend, yesterday.chats)), C.white]];
+  items.forEach(([label, value, before, color], i) => {
+    if (i) row.addSpacer(GAP);
+    const t = card(row, C.card, compact ? 6 : 7, 8);
+    t.size = new Size(TILE[i], 0);
+    t.layoutVertically();
+    text(t, label, 8, C.grey, true);
+    t.addSpacer(compact ? 1 : 2);
+    text(t, value, compact ? 15 : 16, color, true);
+    t.addSpacer(1);
+    text(t, 'smlm ' + before, 8, C.dim);
+  });
+}
+
+function weekStrip(w, week) {
+  const s = card(w, C.goldBg, 5, 0);
+  s.layoutVertically();
+  const top = s.addStack();
+  top.setPadding(0, 8, 0, 8);
+  text(top, '7 HARI', 8, C.gold, 'heavy');
+  s.addSpacer(1);
+  const row = s.addStack();
+  [rm(week.spend), count(week.clicks), count(week.chats), rm(per(week.spend, week.chats))].forEach((v, i) => {
+    if (i) row.addSpacer(GAP);
+    const c = row.addStack();
+    c.size = new Size(TILE[i], 0);
+    c.setPadding(0, 8, 0, 4);
+    text(c, v, 13, C.gold, true);
+    c.addSpacer();
+  });
+}
+
+const COLS = [40, 66, 42, 36, 58, 50];
+function tableRow(parent, cells, color, bold, bg, mono = true) {
   const row = parent.addStack();
+  row.centerAlignContent();
+  row.setPadding(1.5, 6, 1.5, 6);
+  if (bg) { row.backgroundColor = new Color(bg); row.cornerRadius = 6; }
   cells.forEach((value, i) => {
     const cell = row.addStack();
-    cell.size = new Size(i ? 53 : 54, 0);
+    cell.size = new Size(COLS[i], 0);
     if (i) cell.addSpacer();
-    text(cell, value, i ? 12 : 11, i ? color : '#9a9a9a', i && bold);
+    text(cell, value, i ? 11 : 10, i ? color : C.grey, bold, mono && i > 0);
     if (!i) cell.addSpacer();
   });
-  parent.addSpacer(3);
+  return row;
 }
-const figures = (label, d) => [label, rm(d.spend ?? null), count(d.clicks), count(d.chats), rm(per(d.spend, d.chats))];
+
+function alertBox(w, alertText, body, alerts) {
+  const a = card(w, alerts ? C.redBg : '#14231a', 6, 10);
+  a.cornerRadius = 8;
+  a.layoutVertically();
+  text(a, alertText, 11, alerts ? C.red : C.green, true);
+  if (body) {
+    a.addSpacer(2);
+    const b = text(a, body, 9, C.grey);
+    b.lineLimit = 2;
+  }
+  const fill = a.addStack();
+  fill.addSpacer();
+}
 
 function build(data) {
   const w = new ListWidget();
-  w.backgroundColor = new Color('#111214');
+  const bg = new LinearGradient();
+  bg.colors = [new Color('#17181b'), new Color(C.bg)];
+  bg.locations = [0, 1];
+  w.backgroundGradient = bg;
   w.url = PAGE;
-  w.setPadding(12, 12, 12, 12);
-  w.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   const family = config.widgetFamily || 'medium';
+  w.setPadding(family === 'large' ? 14 : 12, 14, 12, 14);
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   const updated = clock(data.daily_fetched_at);
-  text(w, 'ABE DIN ADS' + (updated && family !== 'small' ? ' · kemas kini ' + updated : ''), 11, '#e9c349', true);
-  w.addSpacer(6);
   if (data.error) {
-    text(w, data.error, 12, '#ffffff').lineLimit = 3;
+    header(w, null);
+    w.addSpacer(6);
+    text(w, data.error, 12, C.white).lineLimit = 3;
     return w;
   }
   const days = data.daily || [];
@@ -88,47 +165,59 @@ function build(data) {
   const week = { spend: sum(data.accounts, 'spend'), clicks: sum(data.accounts, 'clicks'), chats: sum(data.accounts, 'chats') };
   const alerts = data.alert && (data.alert.title.match(/\d+/) || [])[0];
   const alertText = alerts ? '● ' + alerts + ' amaran hari ini' : 'Tiada amaran hari ini';
-  const alertColor = alerts ? '#e5837d' : '#7fb08a';
+  const alertColor = alerts ? C.red : C.green;
 
   if (family === 'small') {
-    text(w, 'HARI INI' + (updated ? ' · ' + updated : ''), 9, '#9a9a9a');
+    header(w, updated);
+    w.addSpacer(6);
+    text(w, 'KOS HARI INI', 9, C.grey, true);
+    text(w, rm(today.spend ?? null), 22, C.gold, 'heavy');
     w.addSpacer(4);
-    const items = [['Kos', rm(today.spend ?? null)], ['Klik', count(today.clicks)],
-      ['Chat', count(today.chats)], ['Kos/chat', rm(per(today.spend, today.chats))]];
-    for (const [label, value] of items) {
+    for (const [label, value] of [['Klik', count(today.clicks)], ['Chat', count(today.chats)], ['Kos/chat', rm(per(today.spend, today.chats))]]) {
       const row = w.addStack();
       row.centerAlignContent();
-      text(row, label, 11, '#9a9a9a');
+      text(row, label, 11, C.grey);
       row.addSpacer();
-      text(row, value, 14, '#ffffff', true);
-      w.addSpacer(2);
+      text(row, value, 13, C.white, true);
+      w.addSpacer(1);
     }
     w.addSpacer();
-    text(w, 'Semalam ' + rm(yesterday.spend ?? null), 10, '#9a9a9a');
+    text(w, 'Semalam ' + rm(yesterday.spend ?? null), 10, C.grey);
     text(w, alertText, 10, alertColor, true);
     return w;
   }
 
-  tableRow(w, ['', 'Kos', 'Klik', 'Chat', 'Kos/chat'], '#9a9a9a');
-  tableRow(w, figures('Hari ini', today), '#ffffff', true);
-  tableRow(w, figures('Semalam', yesterday), '#ffffff', true);
-  tableRow(w, figures('7 hari', week), '#e9c349', true);
-
-  if (family === 'large') {
+  const large = family === 'large';
+  if (large) {
+    header(w, updated);
     w.addSpacer(8);
-    text(w, 'IKUT TARIKH', 10, '#9a9a9a', true);
-    w.addSpacer(4);
-    tableRow(w, ['', 'Kos', 'Klik', 'Chat', 'Kos/klik'], '#9a9a9a');
-    for (const d of [...days].reverse()) {
-      tableRow(w, [d.date.slice(8) + '/' + d.date.slice(5, 7), rm(d.spend), count(d.clicks), count(d.chats), rm(per(d.spend, d.clicks))], '#ffffff');
-    }
-    w.addSpacer(4);
-    text(w, 'Tayangan hari ini: ' + count(today.impressions) + ' · semalam: ' + count(yesterday.impressions), 10, '#9a9a9a');
+    const sub = w.addStack();
+    text(sub, 'HARI INI', 8, C.grey, true);
+    sub.addSpacer();
+    text(sub, 'Tayangan ' + count(today.impressions) + ' · smlm ' + count(yesterday.impressions), 8, C.dim);
+    w.addSpacer(3);
+  } else {
+    header(w, updated, alertText, alertColor);
+    w.addSpacer(6);
   }
-  w.addSpacer();
-  text(w, alertText, 11, alertColor, true);
-  if (alerts && family === 'large') text(w, data.alert.body, 10, '#9a9a9a').lineLimit = 2;
-  if (data.offline) text(w, 'Luar talian · angka lama', 9, '#6f6f6f');
+  tiles(w, today, yesterday, !large);
+  w.addSpacer(6);
+  weekStrip(w, week);
+
+  if (large) {
+    w.addSpacer(8);
+    tableRow(w, ['Tarikh', 'Kos', 'Klik', 'Chat', 'Kos/chat', 'Kos/klik'], C.dim, true, null, false);
+    w.addSpacer(1);
+    const todayDate = dateMY(0);
+    [...days].reverse().forEach((d, i) => {
+      const isToday = d.date === todayDate;
+      tableRow(w, [d.date.slice(8) + '/' + d.date.slice(5, 7), rm(d.spend), count(d.clicks), count(d.chats), rm(per(d.spend, d.chats)), rm(per(d.spend, d.clicks))],
+        isToday ? C.gold : C.white, isToday, isToday ? C.goldBg : i % 2 ? null : C.card);
+    });
+    w.addSpacer();
+    alertBox(w, alertText, alerts ? data.alert.body : null, alerts);
+  } else w.addSpacer();
+  if (data.offline) text(w, 'Luar talian · angka lama', 9, C.dim);
   return w;
 }
 
