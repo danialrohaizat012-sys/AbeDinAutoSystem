@@ -40,9 +40,6 @@ async function load() {
 const sum = (rows, key) => (rows || []).some(r => r[key] != null)
   ? rows.reduce((t, r) => t + Number(r[key] || 0), 0) : null;
 const rm = v => v == null ? '—' : 'RM' + (v >= 1000 ? Math.round(v).toLocaleString('en-MY') : v.toFixed(2));
-const arrow = (now, before) => now == null || !(before > 0) ? ''
-  : (now > before ? '▲' : now < before ? '▼' : '') + Math.abs(Math.round((now / before - 1) * 100)) + '%';
-
 function text(stack, value, size, color, bold) {
   const t = stack.addText(String(value));
   t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
@@ -52,51 +49,86 @@ function text(stack, value, size, color, bold) {
   return t;
 }
 
+const count = v => v == null ? '—' : Number(v).toLocaleString('en-MY');
+const per = (spend, n) => spend != null && n > 0 ? spend / n : null;
+// Dates follow Malaysia time, so an old list is never labelled as today.
+const dateMY = daysAgo => new Date(Date.now() + 8 * 3600000 - daysAgo * 86400000).toISOString().slice(0, 10);
+const clock = iso => iso ? new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(11, 16) : null;
+
+function tableRow(parent, cells, color, bold) {
+  const row = parent.addStack();
+  cells.forEach((value, i) => {
+    const cell = row.addStack();
+    cell.size = new Size(i ? 53 : 54, 0);
+    if (i) cell.addSpacer();
+    text(cell, value, i ? 12 : 11, i ? color : '#9a9a9a', i && bold);
+    if (!i) cell.addSpacer();
+  });
+  parent.addSpacer(3);
+}
+const figures = (label, d) => [label, rm(d.spend ?? null), count(d.clicks), count(d.chats), rm(per(d.spend, d.chats))];
+
 function build(data) {
   const w = new ListWidget();
   w.backgroundColor = new Color('#111214');
   w.url = PAGE;
-  w.setPadding(14, 14, 14, 14);
-  text(w, 'ABE DIN ADS · 7 HARI', 11, '#e9c349', true);
-  w.addSpacer(8);
+  w.setPadding(12, 12, 12, 12);
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60000);
+  const family = config.widgetFamily || 'medium';
+  const updated = clock(data.daily_fetched_at);
+  text(w, 'ABE DIN ADS' + (updated && family !== 'small' ? ' · kemas kini ' + updated : ''), 11, '#e9c349', true);
+  w.addSpacer(6);
   if (data.error) {
     text(w, data.error, 12, '#ffffff').lineLimit = 3;
     return w;
   }
-  const spend = sum(data.accounts, 'spend'), chats = sum(data.accounts, 'chats');
-  const oldSpend = sum(data.previous, 'spend'), oldChats = sum(data.previous, 'chats');
-  const unit = spend != null && chats > 0 ? spend / chats : null;
-  const oldUnit = oldSpend != null && oldChats > 0 ? oldSpend / oldChats : null;
-  const items = [
-    ['Belanja', rm(spend), arrow(spend, oldSpend)],
-    ['Chat', chats == null ? '—' : chats, arrow(chats, oldChats)],
-    ['Kos/chat', rm(unit), arrow(unit, oldUnit)],
-  ];
-  if (config.widgetFamily === 'small') {
-    for (const [label, value, delta] of items) {
+  const days = data.daily || [];
+  const day = ago => days.find(d => d.date === dateMY(ago)) || {};
+  const today = day(0), yesterday = day(1);
+  const week = { spend: sum(data.accounts, 'spend'), clicks: sum(data.accounts, 'clicks'), chats: sum(data.accounts, 'chats') };
+  const alerts = data.alert && (data.alert.title.match(/\d+/) || [])[0];
+  const alertText = alerts ? '● ' + alerts + ' amaran hari ini' : 'Tiada amaran hari ini';
+  const alertColor = alerts ? '#e5837d' : '#7fb08a';
+
+  if (family === 'small') {
+    text(w, 'HARI INI' + (updated ? ' · ' + updated : ''), 9, '#9a9a9a');
+    w.addSpacer(4);
+    const items = [['Kos', rm(today.spend ?? null)], ['Klik', count(today.clicks)],
+      ['Chat', count(today.chats)], ['Kos/chat', rm(per(today.spend, today.chats))]];
+    for (const [label, value] of items) {
       const row = w.addStack();
       row.centerAlignContent();
       text(row, label, 11, '#9a9a9a');
       row.addSpacer();
       text(row, value, 14, '#ffffff', true);
-      w.addSpacer(4);
+      w.addSpacer(2);
     }
-  } else {
-    const row = w.addStack();
-    items.forEach(([label, value, delta], i) => {
-      if (i) row.addSpacer();
-      const col = row.addStack();
-      col.layoutVertically();
-      text(col, label, 11, '#9a9a9a');
-      text(col, value, 20, '#ffffff', true);
-      text(col, delta || ' ', 11, '#9a9a9a');
-    });
+    w.addSpacer();
+    text(w, 'Semalam ' + rm(yesterday.spend ?? null), 10, '#9a9a9a');
+    text(w, alertText, 10, alertColor, true);
+    return w;
+  }
+
+  tableRow(w, ['', 'Kos', 'Klik', 'Chat', 'Kos/chat'], '#9a9a9a');
+  tableRow(w, figures('Hari ini', today), '#ffffff', true);
+  tableRow(w, figures('Semalam', yesterday), '#ffffff', true);
+  tableRow(w, figures('7 hari', week), '#e9c349', true);
+
+  if (family === 'large') {
+    w.addSpacer(8);
+    text(w, 'IKUT TARIKH', 10, '#9a9a9a', true);
+    w.addSpacer(4);
+    tableRow(w, ['', 'Kos', 'Klik', 'Chat', 'Kos/klik'], '#9a9a9a');
+    for (const d of [...days].reverse()) {
+      tableRow(w, [d.date.slice(8) + '/' + d.date.slice(5, 7), rm(d.spend), count(d.clicks), count(d.chats), rm(per(d.spend, d.clicks))], '#ffffff');
+    }
+    w.addSpacer(4);
+    text(w, 'Tayangan hari ini: ' + count(today.impressions) + ' · semalam: ' + count(yesterday.impressions), 10, '#9a9a9a');
   }
   w.addSpacer();
-  const count = data.alert && (data.alert.title.match(/\d+/) || [])[0];
-  text(w, count ? '● ' + count + ' amaran hari ini' : 'Tiada amaran hari ini', 12, count ? '#e5837d' : '#7fb08a', true);
-  if (count && config.widgetFamily !== 'small') text(w, data.alert.body, 10, '#9a9a9a');
-  text(w, (data.offline ? 'Luar talian · ' : '') + 'sehingga ' + data.end_date, 9, '#6f6f6f');
+  text(w, alertText, 11, alertColor, true);
+  if (alerts && family === 'large') text(w, data.alert.body, 10, '#9a9a9a').lineLimit = 2;
+  if (data.offline) text(w, 'Luar talian · angka lama', 9, '#6f6f6f');
   return w;
 }
 

@@ -24,6 +24,7 @@ globalThis.fetch=async(input,init={})=>{
   if(!u.pathname.endsWith('/insights'))return ok({account_id:id,currency:'MYR',timezone_offset_hours_utc:8});
   const range=JSON.parse(u.searchParams.get('time_range'));
   const current=Date.parse(range.until)>Date.now()-3*86400000;
+  if(u.searchParams.get('time_increment')==='1')return ok({data:[{account_id:id,account_currency:'MYR',date_start:range.until,spend:'30',impressions:'1000',actions:[{action_type:'link_click',value:'7'}]}]});
   const row={account_id:id,account_currency:'MYR',spend:current?'200':'100',actions:[{action_type:'onsite_conversion.messaging_conversation_started_7d',value:'10'}]};
   if(u.searchParams.get('level')==='campaign')Object.assign(row,{campaign_id:'c'+id,campaign_name:'K '+id,objective:'OUTCOME_ENGAGEMENT'});
   return ok({data:[row]});
@@ -53,3 +54,5 @@ test('daily run saves all periods and notifies once',async()=>{reset();let r=awa
 test('daily run reports a broken token',async()=>{reset();['1467167280235999','120031142079794'].forEach(i=>denied.add(i));await call({},{'x-auto-token':'right'});assert.equal(writes.length,0);assert.match(sent[0].p_ref,/^ads-fail-/)});
 test('only the two connected accounts are used',async()=>{reset();const r=await call({action:'check'});assert.deepEqual(r.j.access.map(a=>a.name),['Mohd Asri Ab Rahim','Abe Din'])});
 test('Meta is only ever read',()=>assert.deepEqual([...metaMethods],['GET']));
+test('hourly refresh saves today with a 7-day list and sends nothing',async()=>{reset();const r=await call({refresh:'today'},{'x-auto-token':'right'});assert.equal(r.j.saved,true);assert.equal(writes.length,1);assert.equal(sent.length,0);const d=writes[0].daily;assert.equal(d.length,7);assert.deepEqual([d[6].spend,d[6].clicks,d[6].chats,d[6].impressions],[60,14,null,2000]);assert.equal(d[0].spend,null)});
+test('a partial day list is never stored',async()=>{reset();denied.add('120031142079794');await call({refresh:'today'},{'x-auto-token':'right'});assert.equal('daily' in writes[0],false)});
