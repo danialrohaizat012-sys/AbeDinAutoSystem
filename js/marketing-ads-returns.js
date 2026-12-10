@@ -13,7 +13,7 @@ export function mountAdsReturns(host,client){
  if(!host?.isConnected)return;
  const $=id=>host.querySelector('[data-ar="'+id+'"]');
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const names=['Mohd Asri Ab Rahim','Abe Din','abedin','abedin auto'];
+ const names=['Mohd Asri Ab Rahim','Abe Din'];
  const labels={car_sales:'Jualan kereta',car_rental:'Sewa kereta',fixmobile:'FixMobile'};
  const rm=v=>v===null||v===undefined?'—':'RM'+Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
  const mydate=d=>new Date(new Date(d).getTime()+8*3600000).toISOString().slice(0,10);

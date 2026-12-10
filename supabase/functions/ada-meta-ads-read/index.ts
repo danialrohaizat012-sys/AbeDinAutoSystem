@@ -3,7 +3,7 @@
 import {evaluateSmart,alertMessage} from './smart.js';
 const cors = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store','Content-Type':'application/json'};
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
-const expected=[['1467167280235999','Mohd Asri Ab Rahim'],['120031142079794','Abe Din'],['1440044537016955','abedin'],['29755683084118115','abedin auto']];
+const expected=[['1467167280235999','Mohd Asri Ab Rahim'],['120031142079794','Abe Din']];
 const periods=['today','yesterday','last_7_days','last_30_days','this_month'];
 const num=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
 const shift=(s,n)=>{const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
