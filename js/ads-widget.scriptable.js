@@ -40,7 +40,10 @@ async function load() {
 const sum = (rows, key) => (rows || []).some(r => r[key] != null)
   ? rows.reduce((t, r) => t + Number(r[key] || 0), 0) : null;
 const rm = v => v == null ? '—' : 'RM' + (v >= 1000 ? Math.round(v).toLocaleString('en-MY') : v.toFixed(2));
-const C = { bg: '#0f1012', card: '#1b1c20', gold: '#e9c349', goldBg: '#2a2410', white: '#ffffff', grey: '#8e8e93', dim: '#5f6066', red: '#ef8a83', redBg: '#2b1716', green: '#7fb08a' };
+// One colour per figure, used the same way in tiles, strip and table.
+const M = { kos: '#ffc93c', klik: '#4da3ff', chat: '#3ddc97', cpc: '#b48cff', cpk: '#ff7eb6' };
+const TINT = { kos: '#2a220c', klik: '#0e1f33', chat: '#0c261c', cpc: '#1f1833' };
+const C = { bg: '#0c0d11', card: '#17181d', gold: '#e9c349', goldBg: '#2a2410', white: '#ffffff', grey: '#8e8e93', dim: '#5f6066', red: '#ef8a83', redBg: '#2b1716', green: '#7fb08a' };
 function text(stack, value, size, color, weight, mono) {
   const t = stack.addText(String(value));
   t.font = mono ? (weight ? Font.boldMonospacedSystemFont(size) : Font.regularMonospacedSystemFont(size))
@@ -77,43 +80,46 @@ function header(w, updated, extra, extraColor) {
 const TILE = [82, 62, 60, 76], GAP = 6;
 function tiles(w, today, yesterday, compact) {
   const row = w.addStack();
-  const items = [['KOS', rm(today.spend ?? null), rm(yesterday.spend ?? null), C.gold],
-    ['KLIK', count(today.clicks), count(yesterday.clicks), C.white],
-    ['CHAT', count(today.chats), count(yesterday.chats), C.white],
-    ['KOS/CHAT', rm(per(today.spend, today.chats)), rm(per(yesterday.spend, yesterday.chats)), C.white]];
-  items.forEach(([label, value, before, color], i) => {
+  const items = [['KOS', rm(today.spend ?? null), rm(yesterday.spend ?? null), 'kos'],
+    ['KLIK', count(today.clicks), count(yesterday.clicks), 'klik'],
+    ['CHAT', count(today.chats), count(yesterday.chats), 'chat'],
+    ['KOS/CHAT', rm(per(today.spend, today.chats)), rm(per(yesterday.spend, yesterday.chats)), 'cpc']];
+  items.forEach(([label, value, before, k], i) => {
     if (i) row.addSpacer(GAP);
-    const t = card(row, C.card, compact ? 6 : 7, 8);
+    const t = card(row, TINT[k], compact ? 6 : 7, 8);
+    t.borderColor = new Color(M[k], 0.35);
+    t.borderWidth = 1;
     t.size = new Size(TILE[i], 0);
     t.layoutVertically();
-    text(t, label, 8, C.grey, true);
+    text(t, label, 8, M[k], true).textOpacity = 0.85;
     t.addSpacer(compact ? 1 : 2);
-    text(t, value, compact ? 15 : 16, color, true);
+    text(t, value, compact ? 15 : 16, C.white, true);
     t.addSpacer(1);
     text(t, 'smlm ' + before, 8, C.dim);
   });
 }
 
 function weekStrip(w, week) {
-  const s = card(w, C.goldBg, 5, 0);
+  const s = card(w, C.card, 5, 0);
   s.layoutVertically();
   const top = s.addStack();
   top.setPadding(0, 8, 0, 8);
-  text(top, '7 HARI', 8, C.gold, 'heavy');
+  text(top, '7 HARI', 8, C.grey, 'heavy');
   s.addSpacer(1);
   const row = s.addStack();
   [rm(week.spend), count(week.clicks), count(week.chats), rm(per(week.spend, week.chats))].forEach((v, i) => {
+    const k = ['kos', 'klik', 'chat', 'cpc'][i];
     if (i) row.addSpacer(GAP);
     const c = row.addStack();
     c.size = new Size(TILE[i], 0);
     c.setPadding(0, 8, 0, 4);
-    text(c, v, 13, C.gold, true);
+    text(c, v, 13, M[k], true);
     c.addSpacer();
   });
 }
 
 const COLS = [40, 66, 42, 36, 58, 50];
-function tableRow(parent, cells, color, bold, bg, mono = true) {
+function tableRow(parent, cells, colors, bold, bg, mono = true) {
   const row = parent.addStack();
   row.centerAlignContent();
   row.setPadding(1.5, 6, 1.5, 6);
@@ -122,7 +128,7 @@ function tableRow(parent, cells, color, bold, bg, mono = true) {
     const cell = row.addStack();
     cell.size = new Size(COLS[i], 0);
     if (i) cell.addSpacer();
-    text(cell, value, i ? 11 : 10, i ? color : C.grey, bold, mono && i > 0);
+    text(cell, value, i ? 11 : 10, i ? colors[i - 1] : (bold ? C.white : C.grey), bold, mono && i > 0);
     if (!i) cell.addSpacer();
   });
   return row;
@@ -145,7 +151,7 @@ function alertBox(w, alertText, body, alerts) {
 function build(data) {
   const w = new ListWidget();
   const bg = new LinearGradient();
-  bg.colors = [new Color('#17181b'), new Color(C.bg)];
+  bg.colors = [new Color('#16171d'), new Color(C.bg)];
   bg.locations = [0, 1];
   w.backgroundGradient = bg;
   w.url = PAGE;
@@ -170,15 +176,15 @@ function build(data) {
   if (family === 'small') {
     header(w, updated);
     w.addSpacer(6);
-    text(w, 'KOS HARI INI', 9, C.grey, true);
-    text(w, rm(today.spend ?? null), 22, C.gold, 'heavy');
+    text(w, 'KOS HARI INI', 9, M.kos, true);
+    text(w, rm(today.spend ?? null), 22, C.white, 'heavy');
     w.addSpacer(4);
-    for (const [label, value] of [['Klik', count(today.clicks)], ['Chat', count(today.chats)], ['Kos/chat', rm(per(today.spend, today.chats))]]) {
+    for (const [label, value, k] of [['Klik', count(today.clicks), 'klik'], ['Chat', count(today.chats), 'chat'], ['Kos/chat', rm(per(today.spend, today.chats)), 'cpc']]) {
       const row = w.addStack();
       row.centerAlignContent();
       text(row, label, 11, C.grey);
       row.addSpacer();
-      text(row, value, 13, C.white, true);
+      text(row, value, 13, M[k], true);
       w.addSpacer(1);
     }
     w.addSpacer();
@@ -206,13 +212,13 @@ function build(data) {
 
   if (large) {
     w.addSpacer(8);
-    tableRow(w, ['Tarikh', 'Kos', 'Klik', 'Chat', 'Kos/chat', 'Kos/klik'], C.dim, true, null, false);
+    tableRow(w, ['Tarikh', 'Kos', 'Klik', 'Chat', 'Kos/chat', 'Kos/klik'], [M.kos, M.klik, M.chat, M.cpc, M.cpk], true, null, false);
     w.addSpacer(1);
     const todayDate = dateMY(0);
     [...days].reverse().forEach((d, i) => {
       const isToday = d.date === todayDate;
       tableRow(w, [d.date.slice(8) + '/' + d.date.slice(5, 7), rm(d.spend), count(d.clicks), count(d.chats), rm(per(d.spend, d.chats)), rm(per(d.spend, d.clicks))],
-        isToday ? C.gold : C.white, isToday, isToday ? C.goldBg : i % 2 ? null : C.card);
+        [M.kos, M.klik, M.chat, M.cpc, M.cpk], isToday, isToday ? '#2a2b33' : i % 2 ? null : C.card);
     });
     w.addSpacer();
     alertBox(w, alertText, alerts ? data.alert.body : null, alerts);
