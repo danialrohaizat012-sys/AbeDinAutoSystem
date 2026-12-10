@@ -26,7 +26,7 @@ async function load() {
     req.headers = { apikey: PUBLIC_KEY, 'Content-Type': 'application/json' };
     req.body = JSON.stringify({ p_key: Keychain.get(SLOT) });
     req.timeoutInterval = 15;
-    const data = await req.loadJSON();
+    const data = JSON.parse(await req.loadString());
     if (!data || !data.accounts) return { error: 'Kunci tidak sah. Buka skrip dalam Scriptable.' };
     files.writeString(cache, JSON.stringify(data));
     return data;

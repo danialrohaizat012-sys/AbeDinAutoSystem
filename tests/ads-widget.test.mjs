@@ -8,7 +8,7 @@ async function run(response,{family='medium',key='k',offlineCache}={}){
  const shown=[];
  const node=()=>({addText:v=>{shown.push(v);return {}},addStack:node,addSpacer(){},setPadding(){},layoutVertically(){},centerAlignContent(){}});
  class ListWidget{constructor(){Object.assign(this,node())} async presentMedium(){}}
- class Request{async loadJSON(){if(response instanceof Error)throw response;return response}}
+ class Request{async loadString(){if(response instanceof Error)throw response;return JSON.stringify(response)}}
  const files={joinPath:()=>'p',documentsDirectory:()=>'d',writeString(){},fileExists:()=>!!offlineCache,readString:()=>JSON.stringify(offlineCache)};
  const globals={ListWidget,Request,Color:class{},Font:{boldSystemFont(){},systemFont(){}},FileManager:{local:()=>files},Keychain:{contains:()=>!!key,get:()=>key,set(){}},config:{runsInWidget:true,widgetFamily:family},Script:{setWidget(){},complete(){}},Alert:class{}};
  const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
