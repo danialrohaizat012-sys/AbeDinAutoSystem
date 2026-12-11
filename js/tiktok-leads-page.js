@@ -283,6 +283,98 @@ async function load() {
   }
 }
 
+// ---------- Pantau LIVE (opt-in, baca sahaja) ----------
+function createLiveWatcher({readLatest,readAfter,visible,onState,onNew}) {
+  let active=false, cursor=null, pending=0, generation=0, inFlight=false, timer=null;
+  function state(message){onState({active,pending,message});}
+  function stop(){active=false;generation++;clearTimeout(timer);timer=null;cursor=null;pending=0;state('Mod Pantau LIVE ditutup');}
+  function schedule(){clearTimeout(timer);if(active&&visible())timer=setTimeout(tick,15000);}
+  async function tick(){
+    if(!active||inFlight||!visible())return;
+    clearTimeout(timer);timer=null;inFlight=true;
+    const g=generation;
+    try{
+      if(cursor===null){
+        const rows=await readLatest();
+        if(!active||g!==generation)return;
+        cursor=Number(rows[0]?.import_seq??0);
+        if(!Number.isSafeInteger(cursor)||cursor<0){cursor=null;throw Error('cursor');}
+        state('Sedang memantau · semakan 15 saat');
+      }else{
+        const rows=await readAfter(cursor);
+        if(!active||g!==generation)return;
+        const next=rows.map(r=>Number(r.import_seq));
+        if(next.some(n=>!Number.isSafeInteger(n)||n<=cursor))throw Error('cursor');
+        if(next.length){
+          cursor=Math.max(...next);pending+=next.length;state('Lead baharu diterima');onNew(next.length);
+        }else state('Sedang memantau · semakan 15 saat');
+      }
+    }catch{if(active&&g===generation)state('Sambungan terganggu · cuba lagi secara automatik');}
+    finally{inFlight=false;schedule();}
+  }
+  function start(){if(active)return;active=true;generation++;cursor=null;pending=0;state('Memulakan pemantauan…');return tick();}
+  function acknowledge(){pending=0;state(active?'Sedang memantau · semakan 15 saat':'Mod Pantau LIVE ditutup');}
+  function visibility(){clearTimeout(timer);timer=null;if(!active)return;if(visible())return tick();state('Dijeda · tab tidak aktif');}
+  return {start,stop,tick,acknowledge,visibility,isActive:()=>active};
+}
+
+function initLiveMonitor() {
+  const panel = mk('section');
+  panel.id = 'tt-live-monitor';
+  panel.setAttribute('aria-label','Pemantauan lead baharu');
+  panel.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)';
+  const toggle=mk('button','btn ghost','Mula Pantau LIVE');
+  const sound=mk('button','btn ghost','Bunyi: ON');
+  const open=mk('button','btn primary','Lihat lead baharu');
+  const message=mk('small',null,'Mod Pantau LIVE ditutup');
+  for(const b of [toggle,sound,open]) b.type='button';
+  toggle.setAttribute('aria-pressed','false');sound.setAttribute('aria-pressed','true');
+  message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+  message.style.cssText='flex:1;min-width:150px;color:var(--mut)';
+  open.hidden=true;sound.hidden=true;
+  panel.append(toggle,sound,open,message);
+  $('view-list').prepend(panel);
+  let audio=null,muted=false;
+  async function unlock(){
+    try { const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+      audio=audio||new AC();await audio.resume();
+    }catch{}
+  }
+  function chime(){
+    if(muted||document.hidden||!audio||audio.state!=='running')return;
+    try{const t=audio.currentTime;for(const [i,hz] of [660,880].entries()){
+      const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=hz;
+      const s=t+i*.15;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(.13,s+.025);g.gain.exponentialRampToValueAtTime(.001,s+.18);
+      o.connect(g);g.connect(audio.destination);o.start(s);o.stop(s+.19);
+    }}catch{}
+  }
+  async function read(q){const {data,error}=await q;if(error)throw error;return data||[];}
+  const base=()=>client.from('tiktok_leads').select('import_seq');
+  const monitor=createLiveWatcher({
+    readLatest:()=>read(base().order('import_seq',{ascending:false}).limit(1)),
+    readAfter:n=>read(base().gt('import_seq',n).order('import_seq',{ascending:true}).limit(100)),
+    visible:()=>!document.hidden,
+    onState:({active,pending,message:label})=>{
+      toggle.textContent=active?'Henti Pantau LIVE':'Mula Pantau LIVE';
+      toggle.setAttribute('aria-pressed',String(active));
+      sound.hidden=!active;open.hidden=!pending;
+      open.textContent=pending+' lead baharu · Lihat';
+      message.textContent=pending?pending+' lead baharu · '+label:label;
+    },
+    onNew:()=>chime()
+  });
+  toggle.onclick=()=>{if(monitor.isActive())monitor.stop();else{if(!muted)void unlock();void monitor.start();}};
+  sound.onclick=()=>{muted=!muted;sound.textContent=muted?'Bunyi: OFF':'Bunyi: ON';sound.setAttribute('aria-pressed',String(!muted));if(!muted)void unlock();};
+  open.onclick=()=>{
+    tab='new';queue='';page=0;sort='new';$('sort').value='new';$('search').value='';
+    setOn('queues','data-queue','');setTitle();showView('list');
+    monitor.acknowledge();void loadCounts();void load();
+  };
+  document.addEventListener('visibilitychange',()=>void monitor.visibility());
+  window.addEventListener('pagehide',()=>monitor.stop());
+  client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){monitor.stop();panel.hidden=true;if(audio)void audio.close().catch(()=>{});}});
+}
+
 // ---------- Mula ----------
 async function start() {
   try {
@@ -303,6 +395,7 @@ async function start() {
     await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), openAuto: () => { showView('wa'); const card = $('wa-auto-settings'); card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: 'start' }); }, senderName });
     setTitle(); setOn('tabs', 'data-tab', tab);
     await Promise.all([loadCounts(), load(), Senders.init(client)]);
+    initLiveMonitor();
   } catch (e) { $('status').textContent = e.message; }
 }
 client.auth.onAuthStateChange((event) => {
