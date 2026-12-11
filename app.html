@@ -87,7 +87,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=56.2">
+<link rel="stylesheet" href="css/app.css?v=56.3">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -1751,17 +1751,33 @@ async function showVehCostForm(v,done){
   if(isBank){const i=groups.findIndex(g=>g[0]==='BANK');if(i>0)groups.unshift(groups.splice(i,1)[0])}
   const fixed=groups.flatMap(g=>g[1].map(r=>r[0]));
   const amt=n=>n?Number(n).toFixed(2):'';
-  const row=([k,l,sub])=>{const d=Number(PK[k]?.default_amount)||0;return `<div class="ada-vcf-row"><span>${l}${sub?`<small>${sub}</small>`:''}</span><input type="number" min="0" step="0.01" inputmode="decimal" name="vc_${k}" value="${amt(d>0&&!hasCat(k)?d:sumCat(k))}" placeholder="0.00"></div>`};
+  /* V179: Owner ubah / padam / tambah baris terus dalam borang */
+  const canEd=profile?.role==='owner'&&vcPresetsDb,edOk=k=>canEd&&PK[k]?.id&&!String(PK[k].id).startsWith('d');
+  const acts=k=>edOk(k)?`<span class="ada-vcf-act"><button type="button" data-vc-ed="${safe(k)}" title="Ubah baris" aria-label="Ubah baris">✏️</button><button type="button" data-vc-rm="${safe(k)}" title="Padam baris" aria-label="Padam baris">🗑</button></span>`:(canEd?'<span class="ada-vcf-act"></span>':'');
+  const row=([k,l,sub])=>{const d=Number(PK[k]?.default_amount)||0;return `<div class="ada-vcf-row${canEd?' has-act':''}"><span>${l}${sub?`<small>${sub}</small>`:''}${d>0?`<small>Default ${money(d)}</small>`:''}</span>${acts(k)}<input type="number" min="0" step="0.01" inputmode="decimal" name="vc_${k}" value="${amt(d>0&&!hasCat(k)?d:sumCat(k))}" placeholder="0.00"></div>`};
   const lainRow=(x={})=>`<div class="ada-vcf-row ada-vcf-lain" data-lain-id="${safe(x.id||'')}"><input name="lain_label" maxlength="80" placeholder="Nama kos (cth: Tol)" value="${safe(x.label||'')}"><input type="number" min="0" step="0.01" inputmode="decimal" name="lain_amount" value="${amt(x.amount)}" placeholder="0.00"></div>`;
   const lain=items.filter(x=>keyOf(x)==='lain');
   const o=cloudModal('Kos Loan & Jualan',`<div class="cloud-notice">${safe(v.plate||'')} · ${safe([v.model_year,v.make,v.model].filter(Boolean).join(' '))}${isAeon?' · Loan AEON':isBank?' · Loan bank':''}</div>
     ${profile?.role==='owner'?'<button type="button" class="secondary" data-vc-manage>⚙ Urus baris (tambah / ubah / padam)</button>':''}
     <div class="ada-vc-ai"><b>📎 Lampiran resit / invois (pilihan)</b><small>AI akan baca resit dan isi kategori kos yang dijumpai sahaja (kotak hijau). Jumlah besar invois / harga kereta tidak diambil.</small><div class="ada-vc-ai-btns"><button type="button" data-vc-cam>📷 Ambil gambar</button><button type="button" class="secondary" data-vc-pick>🖼 Pilih fail</button></div><input type="file" accept="image/*" capture="environment" hidden data-vc-cam-file><input type="file" accept="image/*,application/pdf" hidden data-vc-pick-file><p class="ada-vc-ai-msg" role="status" aria-live="polite" hidden></p><img class="ada-vc-ai-prev" alt="" hidden></div>
-    ${groups.map(([h,rows])=>`<h3 class="ada-vcf-h">${h}</h3>${h==='LAIN-LAIN'?rows.map(row).join('')+`<div data-lain-host>${(lain.length?lain:[{}]).map(lainRow).join('')}</div><button type="button" class="secondary ada-vcf-addlain" data-lain-add>＋ Tambah baris lain-lain</button>`:rows.map(row).join('')}`).join('')}
+    ${groups.map(([h,rows])=>`<h3 class="ada-vcf-h">${h}</h3>${h==='LAIN-LAIN'?rows.map(row).join('')+(canEd?`<button type="button" class="secondary ada-vcf-addlain" data-vc-addfix>＋ Tambah baris tetap</button>`:'')+`<div data-lain-host>${(lain.length?lain:[{}]).map(lainRow).join('')}</div><button type="button" class="secondary ada-vcf-addlain" data-lain-add>＋ Tambah baris lain-lain</button>`:rows.map(row).join('')}`).join('')}
     <div class="ada-vcf-total"><span>Jumlah kos loan & jualan</span><b data-vcf-total>RM 0.00</b></div>
     <label>Nota (pilihan)<input name="vc_notes" maxlength="300" placeholder="cth: no. invois / rujukan"></label>
     <button>Simpan</button>`);
   const f=o.querySelector('form'),err=o.querySelector('.ada-form-error'),host=f.querySelector('[data-lain-host]');
+  const reopen=async()=>{await loadVcPresets(true);o.remove();showVehCostForm(v,done)};
+  const askDef=cur=>{const t=prompt('Jumlah default RM (0 = tiada default):',cur?String(cur):'0');if(t===null)return null;const n=Number(String(t).replace(/[^0-9.]/g,''));if(!isFinite(n)||n<0||n>=1e6){alert('Jumlah tidak sah.');return null}return Math.round(n*100)/100};
+  f.querySelectorAll('[data-vc-ed]').forEach(b=>b.onclick=async()=>{const p=PK[b.dataset.vcEd];const name=prompt('Nama baris:',p.label);if(name===null)return;const nm=name.trim().slice(0,80);if(!nm){alert('Nama tidak boleh kosong.');return}
+    if(vcPresets.some(x=>x.id!==p.id&&vcNorm(x.label)===vcNorm(nm))){alert('Nama baris sudah wujud.');return}
+    const d=askDef(Number(p.default_amount)||0);if(d===null)return;
+    const aliases=[...new Set([...(p.aliases||[]),...(p.category==='lain'&&vcNorm(p.label)!==vcNorm(nm)?[p.label]:[])])].filter(a=>vcNorm(a)!==vcNorm(nm));
+    const {error}=await client.from('vehicle_cost_presets').update({label:nm,default_amount:d,aliases,updated_at:new Date().toISOString()}).eq('id',p.id);if(error){err.textContent='Gagal ubah: '+error.message;return}msg('Baris dikemas kini.');reopen()});
+  f.querySelectorAll('[data-vc-rm]').forEach(b=>b.onclick=async()=>{const p=PK[b.dataset.vcRm];if(!confirm('Padam baris "'+p.label+'" untuk semua kereta?\nRekod kos lama kereta tidak terjejas.'))return;
+    const {error}=await client.from('vehicle_cost_presets').delete().eq('id',p.id);if(error){err.textContent='Gagal padam: '+error.message;return}msg('Baris dipadam.');reopen()});
+  f.querySelector('[data-vc-addfix]')?.addEventListener('click',async()=>{const name=prompt('Nama baris baru (cth: Tol):','');if(name===null)return;const nm=name.trim().slice(0,80);if(!nm)return;
+    if(vcPresets.some(x=>vcNorm(x.label)===vcNorm(nm))){alert('Nama baris sudah wujud.');return}
+    const d=askDef(0);if(d===null)return;const sort=Math.max(0,...vcPresets.map(x=>Number(x.sort)||0))+10;
+    const {error}=await client.from('vehicle_cost_presets').insert({category:'lain',grp:'LAIN-LAIN',label:nm,default_amount:d,sort});if(error){err.textContent='Gagal tambah: '+error.message;return}msg('Baris ditambah.');reopen()});
   f.querySelector('[data-vc-manage]')?.addEventListener('click',()=>{if(!vcPresetsDb){err.textContent='Fungsi urus baris belum diaktifkan dalam database.';return}o.remove();showVcPresetManager(()=>showVehCostForm(v,done))});
   const total=()=>{let t=0;f.querySelectorAll('input[type=number]').forEach(i=>t+=Math.max(0,Number(i.value)||0));f.querySelector('[data-vcf-total]').textContent=money(t)};
   f.addEventListener('input',e=>{if(e.target.type==='number'){e.target.classList.remove('is-ai');total()}});total();

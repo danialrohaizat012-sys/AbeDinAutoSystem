@@ -2800,3 +2800,6 @@ html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl s
 
 /* V163: buang kepala "Selamat datang" sepenuhnya (termasuk Katalog Umum) */
 #ada-cloud-gate #ada-cloud-panel .cloud-hero,html[data-ada-page] #ada-cloud-panel .cloud-hero{display:none!important}
+
+/* V179: butang ubah/padam baris kos */
+.ada-vcf-row.has-act{grid-template-columns:1fr auto 130px}.ada-vcf-act{display:flex;gap:6px}.ada-form .ada-vcf-act button{margin:0!important;min-width:40px;height:40px;padding:0 8px!important;border-radius:10px;background:#ffffff10!important;color:inherit!important;border:1px solid #ffffff22!important;font-size:16px;line-height:1}
