@@ -240,6 +240,11 @@ export function untukPelanggan(r) {
   return { ...r, caj_sewa: h, caj_hantar: null, tambahan_masa: null, imbuhan_perlindungan: null, jumlah: h,
     melalui_agen: r.nama_agen || 'Agen', deposit_dibayar_at: null, penuh_dibayar_at: null };
 }
+export function mesejTandatangan(r, url) {
+  return `Salam ${r.nama},\n\nTempahan sewa kereta anda di Abe Din Car Rental (No Rujukan *${r.ref_no}*) telah dibuat${r.nama_agen ? ' melalui agen ' + r.nama_agen : ''}.\n\n` +
+    `Kenderaan: ${r.model}\nAmbil: ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)}\nPulang: ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}\n\n` +
+    `Sila buka pautan ini untuk menyemak Perjanjian Sewa dan Terma & Syarat, kemudian tandatangan:\n${url}\n\nPautan ini peribadi, jangan kongsi dengan orang lain.\nTerima kasih.\nAbe Din Car Rental`;
+}
 export function untungAgen(r) {
   if (!isAgenHarga(r) || r.jumlah == null) return null;
   return +(Number(r.harga_jual_agen) - Number(r.jumlah)).toFixed(2);
@@ -251,6 +256,8 @@ export function perjanjianHtml(r, opts = {}) {
   const kv = (k, x) => `<tr><th>${k}</th><td>${v(x)}</td></tr>`;
   const fld = (k, x, c = '') => `<div class="f ${c}"><small>${k}</small><b>${v(x)}</b></div>`;
   const tarikhBuat = new Date(r.created_at).toLocaleDateString('en-GB');
+  const sigImg = () => r.tandatangan ? `<img src="${esc(r.tandatangan)}" alt="">` : '<div style="height:60px;display:flex;align-items:flex-end;color:#c62828;font-weight:700;font-size:11px">Belum ditandatangani</div>';
+  const tarikhSign = r.tandatangan_at ? new Date(r.tandatangan_at).toLocaleDateString('en-GB') : tarikhBuat;
   const ak = r.aksesori || {};
   const akMark = x => x === 'Ada' ? '<span class="ok">✓ Ada</span>' : x === 'Tiada' ? '<span class="no">✗ Tiada</span>' : x === 'Rosak' ? '<span class="bad">! Rosak</span>' : '<span class="na">—</span>';
   const agenDoc = !!r.melalui_agen;
@@ -366,15 +373,15 @@ export function perjanjianHtml(r, opts = {}) {
       </div>
       <div class="decl">Penyewa mengesahkan maklumat di atas adalah benar, telah menerima kenderaan dalam keadaan seperti yang dinyatakan, dan bersetuju dengan Terma &amp; Syarat di muka surat berikutnya.</div>
       <div class="sig one">
-        <div class="box"><img src="${esc(r.tandatangan)}" alt=""><div class="ln"><b>${esc(r.nama)}</b><br>Tandatangan Penyewa · ${esc(r.no_kp)} · ${tarikhBuat}</div></div>
+        <div class="box">${sigImg()}<div class="ln"><b>${esc(r.nama)}</b><br>Tandatangan Penyewa · ${esc(r.no_kp)} · ${tarikhSign}</div></div>
       </div>
     </div>
     <div class="page tc-page">
       <div class="tc-head"><img src="${esc(SEWA_LOGO)}" alt=""><h2>TERMA &amp; SYARAT</h2><span>${esc(r.ref_no)}<br>${esc(r.nama)}</span></div>
       <div class="terma">${termaHtml(r.terma_snapshot)}</div>
       <div class="agree"><div class="q">Saya setuju dengan terma dan syarat yang dinyatakan.</div>
-        <div class="sig"><div class="box"><img src="${esc(r.tandatangan)}" alt=""><div class="ln"><b>${esc(r.nama)}</b><br>(Tandatangan Penyewa)</div></div>
-        <div class="box" style="align-items:flex-end;text-align:right"><div style="font-size:13px;font-weight:700;margin-bottom:4px">${tarikhBuat}</div><div class="ln" style="width:100%">(Tarikh)</div></div></div></div>
+        <div class="sig"><div class="box">${sigImg()}<div class="ln"><b>${esc(r.nama)}</b><br>(Tandatangan Penyewa)</div></div>
+        <div class="box" style="align-items:flex-end;text-align:right"><div style="font-size:13px;font-weight:700;margin-bottom:4px">${tarikhSign}</div><div class="ln" style="width:100%">(Tarikh)</div></div></div></div>
       <div class="foot">ABE DIN CAR RENTAL · ${esc(r.ref_no)} · Terma &amp; Syarat</div>
     </div>
     ${opts.tool ? opts.tool : ''}
@@ -435,7 +442,7 @@ export function mountSewa(host, ctx) {
       ${S.error ? `<div class="card" style="border-color:#5a2a26;color:var(--bad)">${esc(S.error)}</div>` : ''}
       <div class="list">${!S.loaded ? '<div class="empty">Memuatkan…</div>' : (globalThis.adaPg?globalThis.adaPg.rows('sewa',rows,render):rows).map(r => `
         <button class="item" data-open="${r.id}"><div><span class="ref">${esc(r.ref_no)}</span><br><b>${esc(r.nama)}</b></div>
-        <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip st-${r.status}">${STATUS[r.status] || r.status}</span>${(b => `<span class="chip ${b.cls}" style="opacity:.9">${b.t}</span>`)(statusBayar(r))}</span>
+        <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip st-${r.status}">${STATUS[r.status] || r.status}</span>${r.tandatangan ? '' : '<span class="chip st-batal">✍ Belum sign</span>'}${(b => `<span class="chip ${b.cls}" style="opacity:.9">${b.t}</span>`)(statusBayar(r))}</span>
         <span class="sub">${esc(r.model)}${r.no_pendaftaran ? ' (' + esc(r.no_pendaftaran) + ')' : ''} · ${jenisTxt(r.jenis_sewa)}${r.jenis_harga === 'agen' ? ' · Agen' + (r.nama_agen ? ': ' + esc(r.nama_agen) : '') + (r.harga_jual_agen != null ? ' (' + rm(r.harga_jual_agen) + ')' : '') : ''} · ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}<br>${esc(r.telefon)} · dihantar ${when(r.created_at)}</span></button>`).join('')
         || `<div class="empty">${S.rows.length ? 'Tiada padanan.' : 'Belum ada Perjanjian Sewa. Kongsi pautan borang kepada pelanggan.'}</div>`}</div>${S.loaded?(globalThis.adaPg?globalThis.adaPg.nav('sewa',rows.length):''):''}`;
   }
@@ -454,6 +461,7 @@ export function mountSewa(host, ctx) {
         <a class="btn" href="tel:${esc(r.telefon)}">Telefon</a></div>
       ${verificationCard(r)}
       ${bayaranCard(r)}
+      ${signCard(r)}
       ${hantarCard(r)}
       ${agenCard(r)}
       <section class="card"><h3>Status</h3><div class="stbar">${Object.keys(STATUS).map(k => `<button class="btn sm" data-st="${k}" aria-pressed="${r.status === k}">${STATUS[k]}</button>`).join('')}</div>
@@ -484,9 +492,20 @@ export function mountSewa(host, ctx) {
         const u = S.urls[p], pdf = /\.pdf$/i.test(p);
         return `<a class="doc" ${u ? `href="${esc(u)}" target="_blank" rel="noopener"` : ''}><div class="im" style="${u && !pdf ? `background-image:url('${esc(u)}')` : ''}">${pdf ? 'PDF' : u ? '' : '…'}</div><span>${DOC_LABEL[k] || k}</span></a>`;
       }).join('')}</div>` : '<p class="mute">Tiada dokumen.</p>'}</section>
-      <section class="card"><h3>Tandatangan & Terma dipersetujui</h3><div class="sig"><img src="${esc(r.tandatangan)}" alt="Tandatangan ${esc(r.nama)}"></div>
+      <section class="card"><h3>Tandatangan & Terma dipersetujui</h3>${r.tandatangan ? `<div class="sig"><img src="${esc(r.tandatangan)}" alt="Tandatangan ${esc(r.nama)}"></div>
+        <p class="mute" style="margin-top:6px">Ditandatangani ${when(r.tandatangan_at || r.created_at)}${r.tandatangan_cara === 'pautan' ? ' oleh customer melalui pautan' : ' semasa isi borang'}.</p>` : '<p class="mute">Belum ditandatangani customer. Lihat kad <b>Tandatangan Customer</b> di atas.</p>'}
         <div class="terma" style="margin-top:12px">${termaHtml(r.terma_snapshot)}</div></section>
       ${owner ? `<div class="row"><button class="btn danger" data-a="delete">Padam perjanjian & dokumen</button></div>` : ''}`;
+  }
+
+  function signCard(r) {
+    if (r.tandatangan) return '';
+    const tel = String(r.telefon || '').replace(/\D/g, '');
+    return `<section class="card" style="border-color:#5a2a26;background:linear-gradient(150deg,#241312,#0d1112)"><h3>✍ Tandatangan Customer</h3>
+      <p class="mute" style="margin-bottom:10px"><b style="color:var(--bad)">Menunggu tandatangan customer.</b> Tempahan ini diisi oleh agen. Customer perlu buka pautan, baca perjanjian & Terma, dan tandatangan sendiri. Perjanjian tidak boleh <b>Disahkan</b> selagi belum ditandatangani.</p>
+      <div class="row">${tel ? '<button class="btn wa" data-a="sign-wa">Hantar pautan tandatangan (WhatsApp)</button>' : ''}<button class="btn" data-a="sign-copy">Salin pautan tandatangan</button></div>
+      <p class="mute" style="margin-top:8px">Setiap kali pautan baharu dijana, pautan lama (termasuk yang agen terima) tidak lagi sah.</p>
+      <p class="msg" id="sign-msg"></p></section>`;
   }
 
   function agenCard(r) {
@@ -832,6 +851,7 @@ export function mountSewa(host, ctx) {
   const perjanjianBase = new URL('perjanjian.html', ctx.publicFormUrl || location.href.split('#')[0].split('?')[0]).href;
   function hantarCard(r) {
     const sah = r.status === 'disahkan' || r.status === 'selesai';
+    if (!r.tandatangan) return '';
     if (!sah) return `<section class="card" style="border-color:#4a3f28"><h3>Hantar Perjanjian kepada Pelanggan</h3>
       <p class="mute">Semak butiran dan isi <b>Edit Dokumen Sewa</b>, kemudian tekan status <b>Disahkan</b>. Selepas itu PDF perjanjian boleh dihantar kepada pelanggan dari sini.</p></section>`;
     const tel = String(r.telefon || '').replace(/\D/g, '').replace(/^0/, '60');
@@ -842,6 +862,7 @@ export function mountSewa(host, ctx) {
       <button class="btn" data-a="share-copy">Salin pautan</button><button class="btn" data-a="share-open">Lihat</button></div>
       <p class="msg" id="share-msg"></p></section>`;
   }
+  const pautanTandatangan = (ref, tok) => new URL('tandatangan.html', perjanjianBase).href + '#' + new URLSearchParams({ ref, t: tok });
   async function pautanPerjanjian(r) {
     const { data, error } = await client.rpc('sewa_share_link', { p_id: r.id });
     if (error) throw new Error(error.message);
@@ -916,6 +937,20 @@ export function mountSewa(host, ctx) {
         : { deposit_pulang_at: a === 'pay' ? now : null, deposit_pulang_oleh: a === 'pay' ? nama : null };
       await update(r.id, patch, a === 'pay' ? labels[k] + ' — direkodkan.' : 'Rekod bayaran dibatalkan.');
       signDocs(S.rows.find(x => x.id === r.id));
+      return;
+    }
+    if ((a === 'sign-wa' || a === 'sign-copy') && r) {
+      const m = app.querySelector('#sign-msg'), tel = String(r.telefon || '').replace(/\D/g, '').replace(/^0/, '60');
+      const w = a === 'sign-wa' ? window.open('', '_blank') : null;
+      m.classList.remove('err'); m.textContent = 'Menjana pautan…';
+      try {
+        const tok = crypto.randomUUID();
+        const { error } = await client.rpc('sewa_pautan_tandatangan', { p_id: r.id, p_token: tok });
+        if (error) throw new Error(error.message);
+        const url = pautanTandatangan(r.ref_no, tok);
+        if (a === 'sign-wa') { const u = `https://wa.me/${tel}?text=${encodeURIComponent(mesejTandatangan(r, url))}`; if (w) w.location.href = u; else location.href = u; m.textContent = 'WhatsApp dibuka. Tekan Hantar dalam WhatsApp.'; }
+        else { try { await navigator.clipboard.writeText(url); m.textContent = 'Pautan disalin: ' + url; } catch { prompt('Salin pautan ini:', url); m.textContent = ''; } }
+      } catch (err) { w?.close(); m.textContent = 'Gagal: ' + err.message; m.classList.add('err'); }
       return;
     }
     if (a && a.startsWith('share-') && r) {
