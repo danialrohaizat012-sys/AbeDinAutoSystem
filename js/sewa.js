@@ -231,6 +231,20 @@ function tempoh(r) {
   return `${d ? d + ' hari ' : ''}${j ? j + ' jam' : ''}`.trim();
 }
 
+// Tempahan agen: agen caj harga sendiri kepada customer & kutip bayaran. Untuk dokumen pelanggan,
+// tunjuk harga agen kepada customer sahaja (sama seperti RPC get_perjanjian).
+export const isAgenHarga = r => r?.jenis_harga === 'agen' && r?.harga_jual_agen != null && r?.harga_jual_agen !== '';
+export function untukPelanggan(r) {
+  if (!isAgenHarga(r)) return r;
+  const h = Number(r.harga_jual_agen);
+  return { ...r, caj_sewa: h, caj_hantar: null, tambahan_masa: null, imbuhan_perlindungan: null, jumlah: h,
+    melalui_agen: r.nama_agen || 'Agen', deposit_dibayar_at: null, penuh_dibayar_at: null };
+}
+export function untungAgen(r) {
+  if (!isAgenHarga(r) || r.jumlah == null) return null;
+  return +(Number(r.harga_jual_agen) - Number(r.jumlah)).toFixed(2);
+}
+
 // HTML perjanjian penuh (digunakan untuk cetak di dashboard dan halaman perjanjian.html pelanggan)
 export function perjanjianHtml(r, opts = {}) {
   const v = x => esc(x === null || x === undefined || x === '' ? '-' : x);
@@ -239,7 +253,9 @@ export function perjanjianHtml(r, opts = {}) {
   const tarikhBuat = new Date(r.created_at).toLocaleDateString('en-GB');
   const ak = r.aksesori || {};
   const akMark = x => x === 'Ada' ? '<span class="ok">✓ Ada</span>' : x === 'Tiada' ? '<span class="no">✗ Tiada</span>' : x === 'Rosak' ? '<span class="bad">! Rosak</span>' : '<span class="na">—</span>';
-  const caj = CAJ.map(([k, l]) => `<tr><th>${l}</th><td class="num">${v(rm(r[k]))}</td></tr>`).join('');
+  const agenDoc = !!r.melalui_agen;
+  const caj = agenDoc ? `<tr><th>Harga Sewaan</th><td class="num">${v(rm(r.jumlah))}</td></tr>`
+    : CAJ.map(([k, l]) => `<tr><th>${l}</th><td class="num">${v(rm(r[k]))}</td></tr>`).join('');
   const css = `
     *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     @page{size:A4;margin:9mm}
@@ -337,11 +353,12 @@ export function perjanjianHtml(r, opts = {}) {
           <tr class="tot"><th>JUMLAH</th><td class="num">${v(rm(r.jumlah))}</td></tr>
           <tr class="dep"><th>Sekuriti Deposit</th><td class="num">${v(rm(r.deposit))}</td></tr></table></div></div>
         <div class="card pay"><h3>Pembayaran</h3><div class="bd">
-          <div class="pw"><img src="${esc(SEWA_QR)}" alt="DuitNow QR">
+          ${agenDoc ? `<table><tr><th>Tempahan melalui</th><td>${v(r.melalui_agen)}</td></tr>${r.telefon_agen ? `<tr><th>No Telefon Agen</th><td>${v(r.telefon_agen)}</td></tr>` : ''}</table>
+          <div class="pn">Bayaran sewa dan deposit dibuat kepada agen di atas. Nyatakan No Rujukan <b>${esc(r.ref_no)}</b>.</div>` : `<div class="pw"><img src="${esc(SEWA_QR)}" alt="DuitNow QR">
             <table><tr><th>Akaun</th><td>ABEDIN AUTO</td></tr><tr><th>Bank</th><td>OCBC Bank (Malaysia) Berhad</td></tr>
             <tr><th>No. Akaun</th><td class="acc">7551072447</td></tr></table></div>
-          <div class="pn">Imbas DuitNow QR atau pindahan ke akaun di atas. Nyatakan No Rujukan <b>${esc(r.ref_no)}</b>.</div>
-          <div class="ps"><span>Status bayaran</span>${r.penuh_dibayar_at ? '<b class="ok">✓ Dibayar penuh · ' + new Date(r.penuh_dibayar_at).toLocaleDateString('en-GB') + '</b>' : r.deposit_dibayar_at ? '<b class="ok">✓ Deposit dibayar · ' + new Date(r.deposit_dibayar_at).toLocaleDateString('en-GB') + '</b>' : '<b>Belum dibayar</b>'}</div>
+          <div class="pn">Imbas DuitNow QR atau pindahan ke akaun di atas. Nyatakan No Rujukan <b>${esc(r.ref_no)}</b>.</div>`}
+          ${agenDoc ? '' : `<div class="ps"><span>Status bayaran</span>${r.penuh_dibayar_at ? '<b class="ok">✓ Dibayar penuh · ' + new Date(r.penuh_dibayar_at).toLocaleDateString('en-GB') + '</b>' : r.deposit_dibayar_at ? '<b class="ok">✓ Deposit dibayar · ' + new Date(r.deposit_dibayar_at).toLocaleDateString('en-GB') + '</b>' : '<b>Belum dibayar</b>'}</div>`}
           ${r.jumlah != null ? `<div class="ps"><span>Jumlah perlu dibayar</span><b>${esc(rm(Number(r.jumlah) + Number(r.deposit || 0)))}</b></div>` : ''}
           ${r.deposit_pulang_at ? `<div class="ps"><span>Deposit dipulangkan</span><b>${new Date(r.deposit_pulang_at).toLocaleDateString('en-GB')}</b></div>` : ''}
         </div></div>
@@ -419,7 +436,7 @@ export function mountSewa(host, ctx) {
       <div class="list">${!S.loaded ? '<div class="empty">Memuatkan…</div>' : (globalThis.adaPg?globalThis.adaPg.rows('sewa',rows,render):rows).map(r => `
         <button class="item" data-open="${r.id}"><div><span class="ref">${esc(r.ref_no)}</span><br><b>${esc(r.nama)}</b></div>
         <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip st-${r.status}">${STATUS[r.status] || r.status}</span>${(b => `<span class="chip ${b.cls}" style="opacity:.9">${b.t}</span>`)(statusBayar(r))}</span>
-        <span class="sub">${esc(r.model)}${r.no_pendaftaran ? ' (' + esc(r.no_pendaftaran) + ')' : ''} · ${jenisTxt(r.jenis_sewa)}${r.jenis_harga === 'agen' ? ' · Agen' + (r.nama_agen ? ': ' + esc(r.nama_agen) : '') : ''} · ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}<br>${esc(r.telefon)} · dihantar ${when(r.created_at)}</span></button>`).join('')
+        <span class="sub">${esc(r.model)}${r.no_pendaftaran ? ' (' + esc(r.no_pendaftaran) + ')' : ''} · ${jenisTxt(r.jenis_sewa)}${r.jenis_harga === 'agen' ? ' · Agen' + (r.nama_agen ? ': ' + esc(r.nama_agen) : '') + (r.harga_jual_agen != null ? ' (' + rm(r.harga_jual_agen) + ')' : '') : ''} · ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}<br>${esc(r.telefon)} · dihantar ${when(r.created_at)}</span></button>`).join('')
         || `<div class="empty">${S.rows.length ? 'Tiada padanan.' : 'Belum ada Perjanjian Sewa. Kongsi pautan borang kepada pelanggan.'}</div>`}</div>${S.loaded?(globalThis.adaPg?globalThis.adaPg.nav('sewa',rows.length):''):''}`;
   }
 
@@ -438,6 +455,7 @@ export function mountSewa(host, ctx) {
       ${verificationCard(r)}
       ${bayaranCard(r)}
       ${hantarCard(r)}
+      ${agenCard(r)}
       <section class="card"><h3>Status</h3><div class="stbar">${Object.keys(STATUS).map(k => `<button class="btn sm" data-st="${k}" aria-pressed="${r.status === k}">${STATUS[k]}</button>`).join('')}</div>
         <label class="mute" style="display:block;margin:12px 0 6px">Nota staff (tidak dilihat pelanggan)</label>
         <textarea id="nota" maxlength="2000" placeholder="cth: deposit RM200 diterima, no plat kereta, dll.">${esc(r.nota_staf || '')}</textarea>
@@ -454,6 +472,8 @@ export function mountSewa(host, ctx) {
       <section class="card"><h3>Butiran Sewaan (diisi admin)</h3>${adminFilled(r) ? kv([
         ['No Pendaftaran', r.no_pendaftaran],
         ['Jenis Harga', r.jenis_harga === 'agen' ? 'Agen' + (r.nama_agen ? ' – ' + r.nama_agen : '') : r.jenis_harga === 'customer' ? 'Customer' : ''],
+        ...(r.jenis_harga === 'agen' ? [['No Telefon Agen', r.telefon_agen], ['Harga Agen → Customer', rm(r.harga_jual_agen)],
+          ['Agen bayar Abe Din (Jumlah)', rm(r.jumlah)], ['Untung Agen', untungAgen(r) == null ? '' : rm(untungAgen(r)) + (untungAgen(r) < 0 ? ' ⚠ rugi' : '')]] : []),
         ['Ambil: Jarak / Minyak', [km(r.ambil_jarak), r.ambil_minyak].filter(Boolean).join(' · ')],
         ['Pulang: Jarak / Minyak', [km(r.pulang_jarak), r.pulang_minyak].filter(Boolean).join(' · ')],
         ['Sewa (Hari)', r.sewa_hari ?? ''], ...CAJ.map(([k, l]) => [l, rm(r[k])]),
@@ -467,6 +487,18 @@ export function mountSewa(host, ctx) {
       <section class="card"><h3>Tandatangan & Terma dipersetujui</h3><div class="sig"><img src="${esc(r.tandatangan)}" alt="Tandatangan ${esc(r.nama)}"></div>
         <div class="terma" style="margin-top:12px">${termaHtml(r.terma_snapshot)}</div></section>
       ${owner ? `<div class="row"><button class="btn danger" data-a="delete">Padam perjanjian & dokumen</button></div>` : ''}`;
+  }
+
+  function agenCard(r) {
+    if (r.jenis_harga !== 'agen') return '';
+    const u = untungAgen(r);
+    return `<section class="card" style="border-color:#2b4170"><h3>Tempahan Agen</h3>${kv([
+      ['Agen', r.nama_agen], ['No Telefon Agen', r.telefon_agen],
+      ['Harga agen caj customer', r.harga_jual_agen != null ? rm(r.harga_jual_agen) : 'Belum diisi'],
+      ['Harga agen Abe Din (agen bayar kita)', r.jumlah != null ? rm(r.jumlah) : 'Isi caj dalam Edit Dokumen Sewa'],
+      ['Untung agen', u == null ? '-' : rm(u)]])}
+      ${u != null && u < 0 ? '<p class="msg err" style="margin-top:8px">⚠ Harga agen kepada customer lebih rendah daripada harga agen Abe Din.</p>' : ''}
+      <p class="mute" style="margin-top:8px">Perjanjian & mesej kepada customer tunjuk harga agen kepada customer sahaja. Agen kutip bayaran customer; rekod Bayaran di bawah ialah bayaran agen kepada Abe Din.</p></section>`;
   }
 
   function verificationCard(r) {
@@ -517,7 +549,10 @@ export function mountSewa(host, ctx) {
           return `<option value="${esc(k.id)}"${r.kereta_id === k.id ? ' selected' : ''}${k.status !== 'aktif' && r.kereta_id !== k.id ? ' disabled' : ''}>${esc(k.model)} · ${esc(k.no_pendaftaran)}${k.status !== 'aktif' ? ' (' + KSTATUS[k.status] + ')' : ''}${tindih.length ? ' ⚠ bertindih' : ''}</option>`;
         }).join('')}</select>${S.kereta.length ? '' : '<p class="mute" style="margin-top:6px">Belum ada kereta dalam stok. Tambah di tab 🚗 Stok Kereta.</p>'}<div class="mute" id="e-tindih" style="color:var(--warn);margin-top:6px"></div></div>
         <div class="full"><label>Jenis Harga</label><div class="seg2">${[['customer', 'Customer'], ['agen', 'Agen']].map(([v, l]) => `<label><input type="radio" name="e-jh" data-k="jenis_harga" value="${v}"${(r.jenis_harga || 'customer') === v ? ' checked' : ''}>${l}</label>`).join('')}</div></div>
-        <div class="full" id="w-agen"${r.jenis_harga === 'agen' ? '' : ' hidden'}><label for="e-nama_agen">Nama Agen</label><input id="e-nama_agen" data-k="nama_agen" value="${esc(r.nama_agen || '')}" maxlength="120" placeholder="Nama agen"></div>
+        <div class="full" id="w-agen"${r.jenis_harga === 'agen' ? '' : ' hidden'}><label for="e-nama_agen">Nama Agen</label><input id="e-nama_agen" data-k="nama_agen" value="${esc(r.nama_agen || '')}" maxlength="120" placeholder="Nama agen">
+          <div class="ed" style="margin-top:10px"><div><label for="e-telefon_agen">No Telefon Agen</label><input id="e-telefon_agen" data-k="telefon_agen" type="tel" maxlength="30" value="${esc(r.telefon_agen || '')}" placeholder="cth: 012-3456789"></div>
+          <div><label for="e-harga_jual_agen">Harga Agen → Customer (RM)</label><input id="e-harga_jual_agen" data-k="harga_jual_agen" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(r.harga_jual_agen ?? '')}" placeholder="Harga yang agen caj customer"></div></div>
+          <p class="mute" id="e-untung" style="margin-top:6px"></p></div>
         ${inp('model', '1. Model')}${inp('no_pendaftaran', '2. No Pendaftaran', { ph: 'cth: DEF 1234' })}${inp('kumpulan', '3. Kumpulan')}
       </div></section>
       <section class="card"><h3>Penghantaran & Pengambilan</h3><div class="ed">
@@ -549,10 +584,19 @@ export function mountSewa(host, ctx) {
       const a = num('ambil_jarak'), b = num('pulang_jarak'), el = g('pakai');
       el.textContent = a !== null && b !== null ? (b >= a ? `Jarak dipandu: ${(b - a).toLocaleString('ms-MY')} km` : 'Jarak pulang lebih rendah daripada jarak ambil.') : '';
     };
-    const total = () => {
+    let total = () => {
       const parts = CAJ.map(([k]) => num(k)); if (parts.every(v => v === null)) return;
       g('jumlah').value = parts.reduce((t, v) => t + (v || 0), 0).toFixed(2);
     };
+    const untung = () => {
+      const el = g('untung'); if (!el) return;
+      const hj = num('harga_jual_agen'), j = num('jumlah');
+      el.innerHTML = hj === null ? 'Isi harga agen kepada customer.' : j === null ? 'Isi caj sewaan (harga agen Abe Din) untuk kira untung agen.'
+        : `Agen bayar Abe Din <b>${rm(j)}</b> · Untung agen <b style="color:${hj - j < 0 ? 'var(--bad)' : 'var(--ok)'}">${rm(hj - j)}</b>`;
+    };
+    const total0 = total;
+    total = () => { total0(); untung(); };
+    ['harga_jual_agen', 'jumlah'].forEach(k => g(k)?.addEventListener('input', untung));
     CAJ.forEach(([k]) => g(k).addEventListener('input', total));
     ['ambil_jarak', 'pulang_jarak'].forEach(k => g(k).addEventListener('input', pakai));
     pakai();
@@ -584,7 +628,7 @@ export function mountSewa(host, ctx) {
       const k = keretaOf(g('kereta').value), d = num('sewa_hari'); if (!k || d === null) return;
       set('caj_sewa', (d * Number(jh() === 'agen' ? k.harga_hari_agen : k.harga_hari_customer)).toFixed(2)); total();
     });
-    semakTindih();
+    semakTindih(); untung();
     // kira automatik bila dibuka kali pertama dan caj belum diisi
     kira(r.caj_sewa === null || r.caj_sewa === undefined);
   }
@@ -603,8 +647,8 @@ export function mountSewa(host, ctx) {
     });
     const ak = {}; app.querySelectorAll('[data-ak]').forEach(el => { if (el.value) ak[el.dataset.ak] = el.value; });
     p.aksesori = ak;
-    if (p.jenis_harga !== 'agen') p.nama_agen = null;
-    for (const k of ['ambil_jarak', 'pulang_jarak', 'sewa_hari', 'jumlah', 'deposit', ...CAJ.map(c => c[0])])
+    if (p.jenis_harga !== 'agen') { p.nama_agen = null; p.harga_jual_agen = null; p.telefon_agen = null; }
+    for (const k of ['ambil_jarak', 'pulang_jarak', 'sewa_hari', 'jumlah', 'deposit', 'harga_jual_agen', ...CAJ.map(c => c[0])])
       if (p[k] !== null && p[k] !== undefined && (isNaN(p[k]) || p[k] < 0)) throw new Error('Nilai tidak sah pada medan nombor.');
     if (p.ambil_jarak != null && p.pulang_jarak != null && p.pulang_jarak < p.ambil_jarak) throw new Error('Jarak pulang lebih rendah daripada jarak ambil.');
     for (const k of ['ambil_jarak', 'pulang_jarak']) if (p[k] != null) p[k] = Math.round(p[k]);
@@ -772,7 +816,7 @@ export function mountSewa(host, ctx) {
     const perlu = (jumlah || 0) + (dep || 0);
     const baki = Math.max(0, perlu - dibayar);
     const row = (title, amt, body) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)"><div><b>${title}</b><div class="mute">${amt}</div></div><div class="row" style="align-items:center">${body}</div></div>`;
-    return `<section class="card"><h3>Bayaran</h3>
+    return `<section class="card"><h3>${r.jenis_harga === 'agen' ? 'Bayaran daripada Agen' : 'Bayaran'}</h3>
       <p class="mute" style="margin-bottom:4px">Pilihan pelanggan: <b style="color:var(--fg)">${r.pilihan_bayaran === 'penuh' ? 'Bayar Penuh' : r.pilihan_bayaran === 'deposit' ? 'Bayar Deposit Dahulu' : '-'}</b>${jumlah == null ? ' · <span style="color:var(--warn)">Isi caj dalam Edit Dokumen Sewa untuk jumlah sebenar</span>' : ''}</p>
       ${rsCust ? `<div style="padding:8px 0;border-bottom:1px solid var(--line)" class="row"><span class="mute" style="align-self:center">Resit dimuat naik oleh pelanggan:</span>${lihat(rsCust, 'Resit pelanggan')}</div>` : ''}
       ${row('Deposit', dep != null ? rm(dep) : 'Belum ditetapkan', r.deposit_dibayar_at ? done(r.deposit_dibayar_at, r.deposit_kaedah, r.deposit_oleh) + ' ' + lihat(r.deposit_resit) + ' <button class="btn sm" data-a="pay-undo" data-k="deposit">Batal</button>'
@@ -807,7 +851,8 @@ export function mountSewa(host, ctx) {
   function mesejPerjanjian(r, url) {
     return `Salam ${r.nama},\n\nTerima kasih kerana memilih Abe Din Car Rental. Tempahan anda *${r.ref_no}* telah *DISAHKAN*.\n\n` +
       `Kenderaan: ${r.model}${r.no_pendaftaran ? ' (' + r.no_pendaftaran + ')' : ''}\nAmbil: ${r.ambil_lokasi}, ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)}\nPulang: ${r.pulang_lokasi}, ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}` +
-      (r.jumlah != null ? `\nJumlah: ${rm(r.jumlah)}${r.deposit ? ' + deposit ' + rm(r.deposit) : ''}` : '') +
+      (untukPelanggan(r).jumlah != null ? `\nJumlah: ${rm(untukPelanggan(r).jumlah)}${r.deposit ? ' + deposit ' + rm(r.deposit) : ''}` : '') +
+      (isAgenHarga(r) ? `\nBayaran kepada agen: ${r.nama_agen || 'Agen'}${r.telefon_agen ? ' (' + r.telefon_agen + ')' : ''}` : '') +
       `\n\nSila buka pautan ini untuk melihat dan memuat turun PDF Perjanjian Sewa anda:\n${url}\n\nTerima kasih.\nAbe Din Car Rental`;
   }
 
@@ -819,7 +864,7 @@ export function mountSewa(host, ctx) {
 
   function printAgreement(r, w0) {
     const w = w0 || window.open('', '_blank'); if (!w) { alert('Benarkan pop-up untuk cetak.'); return; }
-    w.document.write(perjanjianHtml(r, { autoPrint: true }));
+    w.document.write(perjanjianHtml(untukPelanggan(r), { autoPrint: true }));
     w.document.close();
   }
 

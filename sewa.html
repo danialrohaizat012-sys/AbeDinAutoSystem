@@ -280,7 +280,9 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       <div class="grid">
         <div class="field"><label for="tarikh">Tarikh</label><input id="tarikh" readonly></div>
         <div class="field full agen-box"><label class="check" style="margin:0"><input type="checkbox" id="is_agen"><span><b>Saya agen</b> <span class="opt">(tempahan dibuat oleh agen bagi pihak pelanggan)</span></span></label>
-          <div id="w-agen" hidden style="margin-top:10px"><label for="nama_agen">Nama Agen / Syarikat <span class="req">*</span></label><input id="nama_agen" maxlength="120" placeholder="cth: ABC Travel / Ahmad (agen)"><div class="msg">Sila masukkan nama agen / syarikat.</div></div></div>
+          <div id="w-agen" hidden style="margin-top:10px"><label for="nama_agen">Nama Agen / Syarikat <span class="req">*</span></label><input id="nama_agen" maxlength="120" placeholder="cth: ABC Travel / Ahmad (agen)"><div class="msg">Sila masukkan nama agen / syarikat.</div>
+            <div class="field" style="margin-top:10px"><label for="telefon_agen">No Telefon Agen <span class="opt">(pilihan)</span></label><input id="telefon_agen" type="tel" inputmode="tel" maxlength="30" placeholder="cth: 012-3456789"></div>
+            <div class="field" style="margin-top:10px"><label for="harga_jual_agen">Harga sewa yang anda caj pelanggan (RM) <span class="req">*</span></label><input id="harga_jual_agen" type="number" min="1" step="0.01" inputmode="decimal" placeholder="cth: 450.00"><div class="msg">Sila masukkan jumlah harga sewa untuk pelanggan.</div><small class="opt" style="display:block;margin-top:4px">Jumlah sewa keseluruhan untuk tempoh ini (tidak termasuk deposit). Harga ini dipaparkan dalam perjanjian pelanggan. Anda kutip bayaran daripada pelanggan dan jelaskan harga agen kepada Abe Din Car Rental.</small></div></div></div>
         <div class="field full"><label>Sewaan <span class="req">*</span></label>
           <div class="seg">
             <label><input type="radio" name="jenis_sewa" value="pandu_sendiri"><span>Pandu Sendiri<small>Anda memandu sendiri</small></span></label>
@@ -520,7 +522,7 @@ function paparHarga() {
   $('#model-harga').innerHTML = isAgen() ? '' : pk.length ? 'Harga sehari: ' + pk.map((x, i) => `<b>${x.hari} hari${i === pk.length - 1 && pk.length > 1 ? '+' : ''} ${rmF(x.harga)}</b>`).join(' · ') : (m && Number(m.harga_hari) > 0 ? `Harga sewa: <b>${rmF(m.harga_hari)} sehari</b>` : '');
 }
 $('#is_agen').addEventListener('change', () => {
-  $('#w-agen').hidden = !isAgen(); $('#nama_agen').required = isAgen(); clearBad($('#nama_agen'));
+  $('#w-agen').hidden = !isAgen(); $('#nama_agen').required = isAgen(); $('#harga_jual_agen').required = isAgen(); clearBad($('#nama_agen')); clearBad($('#harga_jual_agen'));
   if (MODELS.length) binaPilihan();
   paparHarga(); tempoh();
 });
@@ -663,7 +665,7 @@ function paparPreviewHarga(k,a,b) {
   const empty=$('#preview-empty'),values=$('#preview-values');
   values.hidden=!k;empty.hidden=!!k;
   if(!k){
-    empty.textContent=isAgen()?'Harga sewaan untuk agen akan dimaklumkan oleh Abe Din Car Rental.':!a||!b?'Pilih tarikh ambil dan pulang untuk lihat anggaran harga.':b<=a?'Tarikh dan masa pulang mesti selepas waktu ambil.':'Harga belum tersedia untuk model ini.';
+    empty.textContent=isAgen()?'Tempahan agen: masukkan harga yang anda caj pelanggan dalam Maklumat Peribadi. Harga agen Abe Din akan dimaklumkan oleh Abe Din Car Rental.':!a||!b?'Pilih tarikh ambil dan pulang untuk lihat anggaran harga.':b<=a?'Tarikh dan masa pulang mesti selepas waktu ambil.':'Harga belum tersedia untuk model ini.';
     return;
   }
   const fmt=d=>d.toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})+' '+d.toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'});
@@ -811,6 +813,7 @@ $('#setuju').addEventListener('change', e => clearBad(e.target));
 function renderBookingReview(){
  const list=$('#booking-review-list'),v=id=>$('#'+id).value.trim(),choice=form.querySelector('input[name=pilihan_bayaran]:checked')?.value,k=BAYARAN;
  const rows=[['Kenderaan',v('model')],['Pelanggan',v('nama')],['Ambil',dmy(v('ambil_tarikh'))+' '+v('ambil_masa')],['Lokasi ambil',v('ambil_lokasi')],['Pulang',dmy(v('pulang_tarikh'))+' '+v('pulang_masa')],['Lokasi pulang',v('pulang_lokasi')],['Pilihan bayaran',choice==='penuh'?'Bayar penuh':choice==='deposit'?'Deposit dahulu':'Belum dipilih']];
+ if(isAgen())rows.push(['Agen',v('nama_agen')],['Harga agen kepada pelanggan',Number(v('harga_jual_agen'))>0?rmF(Number(v('harga_jual_agen'))):'']);
  if(k){rows.push(['Jumlah sewa',rmF(k.jumlahSewa)],['Deposit',rmF(k.deposit)],['Jumlah sewa + deposit',rmF(k.total)],['Anggaran bayaran pilihan',rmF(choice==='penuh'?k.total:k.deposit)])}
  list.replaceChildren();for(const [label,value] of rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value||'—';row.append(dt,dd);list.append(row)}
 }
@@ -839,6 +842,7 @@ function validate(step = null) {
   const ps = jenis() === 'pandu_sendiri';
   if (!jenis()) fail(form.querySelector('input[name=jenis_sewa]'));
   if (isAgen() && !$('#nama_agen').value.trim()) fail($('#nama_agen'));
+  if (isAgen() && !(Number($('#harga_jual_agen').value) > 0)) fail($('#harga_jual_agen'));
   if (!form.querySelector('input[name=pilihan_bayaran]:checked')) fail(form.querySelector('input[name=pilihan_bayaran]'));
   if (AVAIL === false) fail($('#ambil_tarikh'));
   form.querySelectorAll('[required]').forEach(el => { if (!el.value.trim()) fail(el); });
@@ -897,6 +901,7 @@ form.addEventListener('submit', async e => {
       pulang_lokasi: v('pulang_lokasi'), pulang_tarikh: v('pulang_tarikh'), pulang_masa: v('pulang_masa'),
       remark: v('remark'), docs, tandatangan: sigData(), setuju: $('#setuju').checked,
       is_agen: isAgen(), nama_agen: isAgen() ? v('nama_agen') : '',
+      telefon_agen: isAgen() ? v('telefon_agen') : '', harga_jual_agen: isAgen() ? v('harga_jual_agen') : '',
       pilihan_bayaran: form.querySelector('input[name=pilihan_bayaran]:checked')?.value || ''
     };
     const { data: ref, error } = await client.rpc('submit_sewa_with_tracking', { p: payload, p_token: trackingToken });
@@ -916,7 +921,7 @@ function showDone(ref, p) {
   $('#done-pilihan').textContent = p.pilihan_bayaran === 'penuh' ? 'Pilihan bayaran: Bayar Penuh' : 'Pilihan bayaran: Bayar Deposit Dahulu';
   $('#done-bayar').innerHTML = k ? `Anggaran jumlah perlu dibayar: <b>${rmF(k.total)}</b><br><small style="color:var(--muted)">Sewa ${rmF(k.jumlahSewa)}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''}</small>` : '';
   if (waNumber) {
-    const msg = `Salam Abedin Car Rental, saya telah menghantar Perjanjian Sewa.\n\nNo Rujukan: ${ref}\nNama: ${p.nama}${p.is_agen ? '\nAgen: ' + p.nama_agen : ''}\nSewaan: ${p.jenis_sewa === 'chauffeur' ? 'Chauffeur' : 'Pandu Sendiri'}\nModel: ${p.model}\nBayaran: ${p.pilihan_bayaran === 'penuh' ? 'Bayar Penuh' : 'Deposit Dahulu'}\nAmbil: ${p.ambil_lokasi}, ${dmy(p.ambil_tarikh)} ${p.ambil_masa}\nPulang: ${p.pulang_lokasi}, ${dmy(p.pulang_tarikh)} ${p.pulang_masa}` + (k ? `\n\nAnggaran bayaran: ${rmF(k.total)} (sewa ${rmF(k.jumlahSewa)}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''})` : '');
+    const msg = `Salam Abedin Car Rental, saya telah menghantar Perjanjian Sewa.\n\nNo Rujukan: ${ref}\nNama: ${p.nama}${p.is_agen ? '\nAgen: ' + p.nama_agen + (p.telefon_agen ? ' (' + p.telefon_agen + ')' : '') + '\nHarga agen kepada pelanggan: ' + rmF(Number(p.harga_jual_agen)) : ''}\nSewaan: ${p.jenis_sewa === 'chauffeur' ? 'Chauffeur' : 'Pandu Sendiri'}\nModel: ${p.model}\nBayaran: ${p.pilihan_bayaran === 'penuh' ? 'Bayar Penuh' : 'Deposit Dahulu'}\nAmbil: ${p.ambil_lokasi}, ${dmy(p.ambil_tarikh)} ${p.ambil_masa}\nPulang: ${p.pulang_lokasi}, ${dmy(p.pulang_tarikh)} ${p.pulang_masa}` + (k ? `\n\nAnggaran bayaran: ${rmF(k.total)} (sewa ${rmF(k.jumlahSewa)}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''})` : '');
     const a = $('#wa'); a.href = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`; a.hidden = false;
   }
   const pbx = document.querySelector('.paybox'), nx = document.querySelector('#done .next');
