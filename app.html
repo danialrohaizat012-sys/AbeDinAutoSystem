@@ -120,6 +120,8 @@ html.ada-public-route .ada-public-card:not(.is-sold) .ada-public-card-media>.ada
 @media(max-width:650px){html.ada-public-route .ada-public-card:not(.is-sold) .ada-public-card-media>.ada-public-card-badge.status-available{top:12px!important;left:12px!important;padding:8px 11px!important;font-size:10px!important;gap:7px}}
 </style>
 <style id="ada-ios-catalogue-search-focus-fix">
+/* Ruang hitam bila papan kekunci iOS dibuka: ikut offset viewport yang kelihatan (diset oleh syncAuthViewport). */
+html.ada-public-route body,html.ada-auth-route body,html.ada-public-route #ada-cloud-gate{top:var(--ada-vv-top,0px)!important;bottom:auto!important}
 /* iOS zooms any select/input under 16px (incl. the embedded staff catalogue iframe), which zooms the whole admin page and exposes the dark background. */
 @supports (-webkit-touch-callout:none){
 html.ada-public-route select,html.ada-public-route input,html.ada-public-route textarea,
@@ -373,6 +375,10 @@ const syncAuthViewport=()=>{
   const h=Math.round(window.visualViewport?.height||window.innerHeight);
   if(document.documentElement.classList.contains('ada-auth-route'))document.documentElement.style.setProperty('--ada-auth-vh',h+'px');
   if(document.documentElement.classList.contains('ada-public-route'))document.documentElement.style.setProperty('--ada-public-vh',h+'px');
+  // iOS: bila papan kekunci buka, pelayar tolak (scroll) viewport ke atas. Badan yang 'fixed' di top:0 ikut naik dan
+  // meninggalkan ruang hitam di bawah. Letak badan tepat pada kedudukan viewport yang kelihatan.
+  const top=Math.max(0,Math.round(window.visualViewport?.offsetTop||0));
+  document.documentElement.style.setProperty('--ada-vv-top',top+'px');
 };
 const setRouteMode=mode=>{
   document.documentElement.classList.toggle('ada-auth-route',mode==='auth');
