@@ -109,6 +109,9 @@ textarea{min-height:94px}
 .ai-card{border-color:color-mix(in srgb,var(--brand) 40%,var(--line));background:linear-gradient(160deg,var(--accent),var(--card) 65%)}
 .ai-btns{display:flex;gap:10px;flex-wrap:wrap}.ai-btns .btn{flex:1 1 170px;min-height:48px}
 .scan-status{margin:10px 0 0;font-size:14px;color:var(--muted);min-height:1.2em;overflow-wrap:anywhere}
+.scan-missing{margin-top:12px;padding:12px;border-radius:14px;background:color-mix(in srgb,var(--err) 7%,var(--card));border:1px solid color-mix(in srgb,var(--err) 30%,var(--line))}
+.scan-missing b{display:block;font-size:14px;margin-bottom:8px}.scan-missing .chips{display:flex;flex-wrap:wrap;gap:6px}
+.scan-missing button{min-height:34px;padding:0 12px;border-radius:99px;font-size:13px;font-weight:700;border:1px solid color-mix(in srgb,var(--err) 45%,var(--line));background:var(--card);color:var(--err);cursor:pointer}
 .scan-status.ok{color:var(--ok)}.scan-status.err{color:var(--err)}
 .field.ai label::after{content:"AI";margin-left:8px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:var(--accent);color:var(--brand);vertical-align:1px}
 .field.ai input,.field.ai textarea,.field.ai select{border-color:color-mix(in srgb,var(--brand) 55%,var(--line))}
@@ -204,6 +207,7 @@ dialog#dlg::backdrop{background:rgba(10,14,20,.55)}
       </div>
       <label class="check" style="margin:12px 0 0"><input type="checkbox" id="aiConsent"> Saya setuju gambar dokumen saya dihantar kepada perkhidmatan AI (Anthropic Claude) untuk dibaca dan mengisi borang ini.</label>
       <p id="scanStatus" class="scan-status" role="status" aria-live="polite"></p>
+      <div id="scanMissing" class="scan-missing" hidden></div>
     </section>
 
     <section class="card" data-step="0">
@@ -699,6 +703,20 @@ function aiFill(name, value, filled) {
 // Pelanggan ubah sendiri ruangan yang diisi AI -> buang tanda AI.
 f.addEventListener('input', e => { const el = e.target; if (e.isTrusted && el.dataset && el.dataset.ai) { delete el.dataset.ai; el.closest('.field')?.classList.remove('ai'); } }, true);
 
+// Senarai ruangan wajib yang masih kosong (ikut borang), klik untuk terus ke ruangan itu
+function showMissing() {
+  const box = $('#scanMissing'); if (!box) return;
+  refreshRequired();
+  const miss = requiredFields.filter(el => !valid(el) && !el.closest('[hidden]'));
+  if (!miss.length) { box.hidden = false; box.innerHTML = '<b style="color:var(--ok);margin:0">✓ Semua ruangan wajib sudah diisi. Sila semak, kemudian teruskan.</b>'; return; }
+  const lbl = el => (el.closest('.field')?.querySelector('label')?.childNodes[0]?.textContent || el.name).replace(/\(.*?\)/g, '').trim();
+  const seen = new Set(), items = [];
+  miss.forEach((el, i) => { const t = lbl(el), k = stepOf(el) + t; if (seen.has(k)) return; seen.add(k); items.push(`<button type="button" data-i="${i}">${escH(t)}</button>`); });
+  box.hidden = false;
+  box.innerHTML = `<b>Masih perlu diisi (${miss.length}) :</b><div class="chips">${items.join('')}</div>`;
+  box._miss = miss;
+}
+$('#scanMissing')?.addEventListener('click', e => { const b = e.target.closest('[data-i]'); const el = b && $('#scanMissing')._miss?.[+b.dataset.i]; if (el) jumpTo(el); });
 let scanning = false;
 async function scanFiles(files) {
   if (scanning) return; scanning = true;
@@ -739,6 +757,7 @@ async function scanFiles(files) {
   notes.forEach(t => parts.push(dot(t)));
   st.className = 'scan-status ' + (read.length ? 'ok' : 'err');
   st.textContent = parts.join(' ');
+  showMissing();
   if (got.includes('Alamat tetap') && !sama.checked && !aS.value.trim()) toast('Tanda "Alamat sekarang sama" jika alamat sekarang serupa');
 }
 
