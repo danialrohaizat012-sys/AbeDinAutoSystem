@@ -25,3 +25,15 @@ create policy catalogue_loan_settings_update on public.catalogue_loan_settings f
   with check ((select public.current_staff_role()) = 'owner'::public.staff_role);
 grant select on public.catalogue_loan_settings to anon, authenticated;
 grant update (rate, deposit_pct, tenure_years, updated_at, updated_by) on public.catalogue_loan_settings to authenticated;
+
+-- 3) Harga loan & kapasiti enjin untuk kalkulator katalog awam (hanya kereta yang dipublish).
+create or replace function public.get_public_vehicle_calc(p_vehicle_id text)
+returns table(loan_price numeric, engine_cc numeric)
+language sql stable security definer set search_path = public as $$
+  select v.loan_price, case when (v.details->>'engine_cc') ~ '^[0-9]+(\.[0-9]+)?$' then (v.details->>'engine_cc')::numeric end
+  from public.vehicles v
+  where v.is_published = true and v.vehicle_id = p_vehicle_id
+  limit 1;
+$$;
+revoke all on function public.get_public_vehicle_calc(text) from public;
+grant execute on function public.get_public_vehicle_calc(text) to anon, authenticated;

@@ -2811,3 +2811,6 @@ html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl s
 /* V180: butang WhatsApp anggaran ansuran (katalog) */
 #ada-public-catalogue .abx-calc-wa{grid-column:1/-1!important;justify-content:center!important}
 #ada-public-catalogue .abx-calc-wa[hidden]{display:none!important}
+#ada-public-catalogue .abx-kalk-host{display:block}
+html #ada-public-catalogue .abx-calc.abx-calc-full{grid-template-columns:1fr!important;align-items:start!important;gap:14px!important}
+html #ada-public-catalogue .abx-calc.abx-calc-full .abx-calc-copy{display:none!important}
