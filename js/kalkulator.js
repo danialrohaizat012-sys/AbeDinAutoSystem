@@ -131,7 +131,7 @@ export function calcRoadTax({ fuel, cc, kw, region, type }) {
 // ---------- UI ----------
 const DEF = {
   tab: "loan", carId: "",
-  loan: { price: "", down: "", downMode: "rm", years: 7, rate: 3.5 },
+  loan: { price: "", down: "", downMode: "rm", years: 7, rate: 3.5, lender: "" },
   ins: { value: "", cover: "comp", region: "sm", cc: 1000, ncd: 0 },
   rt: { fuel: "petrol", cc: "", kw: "", region: "sm", type: "saloon" },
 };
@@ -151,13 +151,21 @@ function saveState() { try { const { tab, carId, loan, ins, rt } = S; localStora
 export function mountKalkulator(host, ctx = {}) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${CSS}</style><div class="shell" id="app"></div><div class="toast" id="toast"></div>`;
-  S = { root, ...loadState(), vehicles: (Array.isArray(ctx.vehicles) ? ctx.vehicles : []).filter(v => String(v.status || "").toLowerCase() !== "sold" && !v.withdrawn_at) };
+  S = { root, ...loadState(), lenders: [], startSale: typeof ctx.startSale === "function" ? ctx.startSale : null,
+    vehicles: (Array.isArray(ctx.vehicles) ? ctx.vehicles : []).filter(v => String(v.status || "").toLowerCase() !== "sold" && !v.withdrawn_at) };
   if (S.carId && !S.vehicles.some(v => String(v.id) === String(S.carId))) S.carId = "";
   const app = root.getElementById("app");
   app.addEventListener("click", onClick);
   app.addEventListener("input", onInput);
   app.addEventListener("change", onChange);
   render();
+  // Senarai bank / syarikat kredit + kadar (V180). Gagal senyap: kalkulator tetap jalan tanpa senarai.
+  if (typeof ctx.loadLenders === "function") Promise.resolve(ctx.loadLenders()).then(L => {
+    S.lenders = Array.isArray(L) ? L : [];
+    const cur = S.lenders.find(l => l.name === S.loan.lender);
+    if (S.loan.lender && !cur) S.loan.lender = "";
+    if (S.tab === "loan") render();
+  }).catch(() => {});
 }
 
 const $ = id => S.root.getElementById(id);
@@ -187,8 +195,21 @@ function loanForm() {
     <div class="chips">${(L.downMode === "pct" ? [0, 10, 20] : [0, 1000, 2000, 3000]).map(x => `<button type="button" data-down="${x}" class="${num(L.down) === x ? "on" : ""}">${L.downMode === "pct" ? x + "%" : x ? rm0(x) : "Tiada"}</button>`).join("")}</div></div>
   <div class="fld"><span class="lbl">Tempoh Loan</span><div class="row"><input class="inp" id="years" inputmode="numeric" value="${esc(L.years)}" aria-label="Tempoh loan (tahun)"><span class="unit">tahun</span></div>
     <div class="chips">${[5, 6, 7, 8, 9].map(y => `<button type="button" data-years="${y}" class="${num(L.years) === y ? "on" : ""}">${y} thn</button>`).join("")}</div></div>
-  ${field("Kadar Faedah (flat, setahun)", `<div class="row"><input class="inp" id="rate" inputmode="decimal" value="${esc(L.rate)}"><span class="unit">%</span></div>`)}
+  ${S.lenders.length ? field("Bank / Syarikat Kredit", `<select class="sel" id="lender"><option value="">— Pilih (isi kadar automatik) —</option>${lenderGroups(L.lender)}</select>`) : ""}
+  ${field("Kadar Faedah (flat, setahun)", `<div class="row"><input class="inp" id="rate" inputmode="decimal" value="${esc(L.rate)}"><span class="unit">%</span></div>${lenderRateNote()}`)}
   </div>`;
+}
+
+function lenderGroups(cur) {
+  const opt = l => `<option value="${esc(l.name)}" ${l.name === cur ? "selected" : ""}>${esc(l.name)}${l.rate != null && l.rate !== "" ? " · " + Number(l.rate) + "%" : ""}</option>`;
+  const grp = (t, list) => list.length ? `<optgroup label="${t}">${list.map(opt).join("")}</optgroup>` : "";
+  return grp("Bank", S.lenders.filter(l => l.kind === "bank")) + grp("Syarikat kredit", S.lenders.filter(l => l.kind !== "bank"));
+}
+function lenderRateNote() {
+  const l = S.lenders.find(x => x.name === S.loan.lender);
+  if (!l) return "";
+  return l.rate != null && l.rate !== "" ? `<span class="note" style="display:block">Kadar ${esc(l.name)}: ${Number(l.rate)}% (ditetapkan Owner)</span>`
+    : `<span class="note" style="display:block">Kadar ${esc(l.name)} belum ditetapkan. Owner boleh set dalam Jualan → Urus senarai bank.</span>`;
 }
 
 function insForm() {
@@ -230,7 +251,7 @@ function renderOut() {
         <div class="ln tot"><span>Jumlah bayaran balik</span><b>${rm(r.total)}</b></div>
       </div></div>
       <div class="card"><span class="lbl" style="margin-top:10px">Banding tempoh</span><table><thead><tr><th>Tempoh</th><th>Ansuran / bulan</th></tr></thead><tbody>${rows.map(([y, m]) => `<tr class="${num(S.loan.years) === y ? "on" : ""}"><td>${y} tahun</td><td>${rm(m)}</td></tr>`).join("")}</tbody></table></div>
-      ${actions()}
+      ${saleBtn()}${actions()}
       <p class="note">* Anggaran sahaja, ikut kaedah faedah rata (flat) sewa beli. Ansuran sebenar tertakluk kelulusan bank / syarikat kredit, kadar faedah, insurans dan caj lain.</p>`;
   } else if (S.tab === "ins") {
     const r = calcInsurance(S.ins);
@@ -255,13 +276,20 @@ function renderOut() {
   }
 }
 
+function saleCar() { const c = selCar(); return c && ["available", "preparation"].includes(String(c.status || "").toLowerCase()) ? c : null; }
+function saleBtn() {
+  if (!S.startSale) return "";
+  const c = saleCar();
+  if (!c) return `<p class="note" style="margin:0 2px 10px">Pilih kereta dari stok (Available) untuk teruskan ke borang jualan loan.</p>`;
+  return `<button class="btn pri" data-act="sale" style="width:100%;margin-bottom:8px">Teruskan Jualan Loan · ${esc(c.plate || "")} →</button>`;
+}
 function actions() { return `<div class="acts"><button class="btn pri" data-act="wa">Kongsi WhatsApp</button><button class="btn" data-act="copy">Salin</button></div>`; }
 
 function shareText() {
   const c = selCar(), kereta = c ? `Kereta: ${carLabel(c)}\n` : "";
   if (S.tab === "loan") {
     const r = calcLoan(S.loan);
-    return `🚗 *Anggaran Loan – Abe Din Auto*\n${kereta}Harga: ${rm(r.price)}\nDeposit: ${rm(r.dp)}\nJumlah pinjaman: ${rm(r.loan)}\nTempoh: ${num(S.loan.years)} tahun · faedah ${num(S.loan.rate)}% (flat)\n\n*Ansuran: ${rm(r.monthly)} / bulan*\n\n_Anggaran sahaja, tertakluk kelulusan bank._\n📞 ${WA_NO}`;
+    return `🚗 *Anggaran Loan – Abe Din Auto*\n${kereta}Harga: ${rm(r.price)}\nDeposit: ${rm(r.dp)}\nJumlah pinjaman: ${rm(r.loan)}\nTempoh: ${num(S.loan.years)} tahun · faedah ${num(S.loan.rate)}% (flat)\n${S.loan.lender ? "Bank / kredit: " + S.loan.lender + "\n" : ""}\n*Ansuran: ${rm(r.monthly)} / bulan*\n\n_Anggaran sahaja, tertakluk kelulusan bank._\n📞 ${WA_NO}`;
   }
   if (S.tab === "ins") {
     const r = calcInsurance(S.ins);
@@ -299,6 +327,13 @@ function onClick(e) {
   if (b.dataset.down != null) { S.loan.down = +b.dataset.down; saveState(); render(); return; }
   if (b.dataset.years) { S.loan.years = +b.dataset.years; saveState(); render(); return; }
   const act = b.dataset.act;
+  if (act === "sale") {
+    const c = saleCar(); if (!c || !S.startSale) return;
+    const r = calcLoan(S.loan);
+    S.startSale(c.id, { price_type: "loan", lender: S.loan.lender || "", tenure_months: r.months, monthly: r.monthly, deposit: r.dp });
+    if (r.price && Math.abs(r.price - (num(c.loan_price) || num(c.asking_price))) > 0.5) toast("Nota: harga jualan ikut inventori, bukan harga dalam kalkulator");
+    return;
+  }
   if (act === "reset") { const t = S.tab; Object.assign(S, structuredClone(DEF), { tab: t }); saveState(); render(); toast("Diset semula"); }
   else if (act === "wa") { window.open("https://wa.me/?text=" + encodeURIComponent(shareText()), "_blank", "noopener"); }
   else if (act === "copy") { navigator.clipboard?.writeText(shareText()).then(() => toast("Disalin"), () => toast("Tidak dapat salin")); }
@@ -326,6 +361,12 @@ function syncChips(id) {
 function onChange(e) {
   const id = e.target.id, v = e.target.value;
   if (id === "car") return applyCar(v);
+  if (id === "lender") {
+    S.loan.lender = v;
+    const l = S.lenders.find(x => x.name === v);
+    if (l && l.rate != null && l.rate !== "") S.loan.rate = Number(l.rate);
+    saveState(); render(); return;
+  }
   const map = { "ins-region": ["ins", "region"], "ins-cc": ["ins", "cc"], "ins-ncd": ["ins", "ncd"], "rt-region": ["rt", "region"], "rt-type": ["rt", "type"] };
   if (!map[id]) return;
   const [g, k] = map[id]; S[g][k] = ["cc", "ncd"].includes(k) ? +v : v;
