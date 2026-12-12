@@ -2807,3 +2807,10 @@ html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl s
 /* Butang penapis claim: Belum hantar (merah) */
 .ada-sales-claim button.ada-claim-unsent{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important;font-weight:700}
 .ada-sales-claim button.ada-claim-unsent.on{background:#b91c1c!important;box-shadow:0 0 0 2px #fca5a5}
+
+/* V180: butang WhatsApp anggaran ansuran (katalog) */
+#ada-public-catalogue .abx-calc-wa{grid-column:1/-1!important;justify-content:center!important}
+#ada-public-catalogue .abx-calc-wa[hidden]{display:none!important}
+#ada-public-catalogue .abx-kalk-host{display:block}
+html #ada-public-catalogue .abx-calc.abx-calc-full{grid-template-columns:1fr!important;align-items:start!important;gap:14px!important}
+html #ada-public-catalogue .abx-calc.abx-calc-full .abx-calc-copy{display:none!important}

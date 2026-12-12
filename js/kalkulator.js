@@ -13,6 +13,20 @@
 const LS_KEY = "ada-kalkulator-v1";
 const WA_NO = "011-56366925";
 
+// Katalog awam (latar putih): palet cerah. Dipasang melalui adoptedStyleSheets supaya shadow-theme.js tidak menukarnya.
+const PUBLIC_CSS = `
+:host{--bg:#fff;--card:#fff;--fg:#14130f;--mute:#6b6658;--line:#e7e2d6;--soft:#f7f5f0;--y:#f5c400;--y-soft:#fff4c7;--y-ink:#7a5b00;
+  --seg-on:#14130f;--seg-on-ink:#fff;color-scheme:light}
+.shell{max-width:none}
+.res{background:#fff8dc;border-color:#f0d777}
+.lines,.ln.tot{border-top-color:#e9d48a}
+.big{color:#14130f}
+.ln.neg b{color:#16803c}
+tr.on td{color:#8a6400}
+.toast{background:#14130f;border-color:#14130f}
+.reset{background:#fff}
+`;
+
 const CSS = `
 :host{display:block;--bg:#0a0a09;--card:#151412;--fg:#f4efe2;--mute:#a69f8c;--line:#2e2a20;--soft:#1e1c17;
   --y:#f5c400;--y-soft:#2e2608;--y-ink:#ffd84d;--ok:#3fae6b;
@@ -42,7 +56,7 @@ select.sel,.pick select{width:100%;background:var(--soft);border:1px solid var(-
 .seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;background:var(--soft);border:1px solid var(--line);border-radius:11px;flex:none}
 .seg.full{display:grid;width:100%}
 .seg button{border:0;background:transparent;border-radius:8px;padding:8px 14px;font-weight:800;font-size:13.5px;cursor:pointer;color:var(--mute)}
-.seg button.on{background:var(--fg);color:#0b0b0b}
+.seg button.on{background:var(--seg-on,var(--fg));color:var(--seg-on-ink,#0b0b0b)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .chips button{border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;cursor:pointer}
 .chips button.on{background:var(--y-soft);border-color:var(--y);color:var(--y-ink)}
@@ -64,6 +78,8 @@ tr.on td{color:var(--y-ink);font-weight:800}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .btn{border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:12px 14px;font-weight:800;font-size:14.5px;cursor:pointer}
 .btn.pri{background:var(--y);border-color:var(--y);color:#0b0b0b}
+.btn.wa{background:#25d366;border-color:#25d366;color:#fff;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;min-height:52px}
+.carline{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-weight:700;font-size:14px}
 .note{color:var(--mute);font-size:12.5px;line-height:1.5;margin:4px 2px 0}
 .toast{font-family:var(--f);position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000;color:#fff;border:1px solid var(--y);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;display:none;z-index:50}
 .toast.show{display:block}
@@ -129,9 +145,9 @@ export function calcRoadTax({ fuel, cc, kw, region, type }) {
 }
 
 // ---------- UI ----------
-const DEF = {
+let DEF = {
   tab: "loan", carId: "",
-  loan: { price: "", down: "", downMode: "rm", years: 7, rate: 3.5 },
+  loan: { price: "", down: "", downMode: "rm", years: 7, rate: 3.5, lender: "" },
   ins: { value: "", cover: "comp", region: "sm", cc: 1000, ncd: 0 },
   rt: { fuel: "petrol", cc: "", kw: "", region: "sm", type: "saloon" },
 };
@@ -146,13 +162,46 @@ function loadState() {
   try { const j = JSON.parse(localStorage.getItem(LS_KEY) || "null"); if (j) return { ...structuredClone(DEF), ...j, loan: { ...DEF.loan, ...j.loan }, ins: { ...DEF.ins, ...j.ins }, rt: { ...DEF.rt, ...j.rt } }; } catch (_) {}
   return structuredClone(DEF);
 }
-function saveState() { try { const { tab, carId, loan, ins, rt } = S; localStorage.setItem(LS_KEY, JSON.stringify({ tab, carId, loan, ins, rt })); } catch (_) {} }
+function saveState() { if (S?.public) return; try { const { tab, carId, loan, ins, rt } = S; localStorage.setItem(LS_KEY, JSON.stringify({ tab, carId, loan, ins, rt })); } catch (_) {} }
 
 export function mountKalkulator(host, ctx = {}) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
+  if (ctx.mode === "public") return mountPublic(root, ctx);
   root.innerHTML = `<style>${CSS}</style><div class="shell" id="app"></div><div class="toast" id="toast"></div>`;
-  S = { root, ...loadState(), vehicles: (Array.isArray(ctx.vehicles) ? ctx.vehicles : []).filter(v => String(v.status || "").toLowerCase() !== "sold" && !v.withdrawn_at) };
+  S = { root, ...loadState(), lenders: [], startSale: typeof ctx.startSale === "function" ? ctx.startSale : null,
+    vehicles: (Array.isArray(ctx.vehicles) ? ctx.vehicles : []).filter(v => String(v.status || "").toLowerCase() !== "sold" && !v.withdrawn_at) };
   if (S.carId && !S.vehicles.some(v => String(v.id) === String(S.carId))) S.carId = "";
+  const app = root.getElementById("app");
+  app.addEventListener("click", onClick);
+  app.addEventListener("input", onInput);
+  app.addEventListener("change", onChange);
+  render();
+  // Senarai bank / syarikat kredit + kadar (V180). Gagal senyap: kalkulator tetap jalan tanpa senarai.
+  if (typeof ctx.loadLenders === "function") Promise.resolve(ctx.loadLenders()).then(L => {
+    S.lenders = Array.isArray(L) ? L : [];
+    const cur = S.lenders.find(l => l.name === S.loan.lender);
+    if (S.loan.lender && !cur) S.loan.lender = "";
+    if (S.tab === "loan") render();
+  }).catch(() => {});
+}
+
+// ---------- Mod katalog awam ----------
+// ctx: { mode:"public", car:{title, price, cashPrice, cc, link}, defaults:{rate, deposit_pct, tenure_years}, waUrl(text), agentRef }
+function mountPublic(root, ctx) {
+  const css = CSS + PUBLIC_CSS;
+  let styled = false;
+  try { if (root.adoptedStyleSheets !== undefined && typeof CSSStyleSheet === "function") { const sh = new CSSStyleSheet(); sh.replaceSync(css); root.adoptedStyleSheets = [sh]; styled = true; } } catch (_) {}
+  root.innerHTML = `${styled ? "" : `<style>/* ada-light */${css}</style>`}<div class="shell" id="app"></div><div class="toast" id="toast"></div>`;
+  const car = ctx.car || null, d = ctx.defaults || {};
+  const price = num(car?.price), cash = num(car?.cashPrice) || price, cc = num(car?.cc);
+  DEF = {
+    tab: "loan", carId: "",
+    loan: { price: price || "", down: num(d.deposit_pct ?? 10), downMode: "pct", years: num(d.tenure_years) || 9, rate: d.rate == null ? 3.5 : num(d.rate), lender: "" },
+    ins: { value: cash || "", cover: "comp", region: "sm", cc: cc ? (INS_BANDS[insBandIdx(cc)][0] === Infinity ? 99999 : INS_BANDS[insBandIdx(cc)][0]) : 1400, ncd: 0 },
+    rt: { fuel: "petrol", cc: cc || "", kw: "", region: "sm", type: "saloon" },
+  };
+  S = { root, ...structuredClone(DEF), public: true, car, lenders: [], startSale: null, vehicles: [],
+    waUrl: typeof ctx.waUrl === "function" ? ctx.waUrl : t => "https://wa.me/601156366925?text=" + encodeURIComponent(t), agentRef: ctx.agentRef || "" };
   const app = root.getElementById("app");
   app.addEventListener("click", onClick);
   app.addEventListener("input", onInput);
@@ -168,9 +217,10 @@ const selCar = () => S.vehicles.find(v => String(v.id) === String(S.carId));
 function render() {
   const t = S.tab;
   $("app").innerHTML = `
-  <div class="head"><div><div class="kick">Alat Jualan</div><h2>${t === "loan" ? "Kalkulator Loan" : t === "ins" ? "Kalkulator Insurans" : "Kalkulator Cukai Jalan"}</h2></div>
+  <div class="head"><div><div class="kick">${S.public ? "Kalkulator Kereta" : "Alat Jualan"}</div><h2>${t === "loan" ? "Kalkulator Loan" : t === "ins" ? "Kalkulator Insurans" : "Kalkulator Cukai Jalan"}</h2></div>
     <button class="reset" data-act="reset" title="Set semula" aria-label="Set semula">↺</button></div>
   <div class="tabs" role="tablist">${[["loan", "Loan"], ["ins", "Insurans"], ["rt", "Cukai Jalan"]].map(([k, l]) => `<button role="tab" aria-selected="${k === t}" class="${k === t ? "on" : ""}" data-tab="${k}">${l}</button>`).join("")}</div>
+  ${S.public && S.car?.title ? `<div class="carline">🚗 ${esc(S.car.title)}</div>` : ""}
   ${S.vehicles.length ? `<div class="pick"><select id="car" aria-label="Pilih kereta dari stok"><option value="">🚗 Isi dari stok (pilihan)</option>${S.vehicles.map(v => `<option value="${esc(v.id)}" ${String(v.id) === String(S.carId) ? "selected" : ""}>${esc(carLabel(v))}</option>`).join("")}</select></div>` : ""}
   <div class="grid2">${t === "loan" ? loanForm() : t === "ins" ? insForm() : rtForm()}<div id="out"></div></div>`;
   renderOut();
@@ -182,13 +232,26 @@ function seg(name, val, opts, full) { return `<div class="seg ${full ? "full" : 
 function loanForm() {
   const L = S.loan;
   return `<div class="card">
-  ${field("Harga Kereta", `<div class="row"><input class="inp" id="price" inputmode="decimal" placeholder="0" value="${fmtIn(L.price)}"><span class="unit">RM</span></div>`)}
+  ${field(S.public && S.car?.price ? "Harga Kereta (Loan)" : "Harga Kereta", `<div class="row"><input class="inp" id="price" inputmode="decimal" placeholder="0" value="${fmtIn(L.price)}"><span class="unit">RM</span></div>`)}
   <div class="fld"><span class="lbl">Deposit</span><div class="row"><input class="inp" id="down" inputmode="decimal" placeholder="0" value="${fmtIn(L.down)}" aria-label="Deposit">${seg("downMode", L.downMode, [["rm", "RM"], ["pct", "%"]])}</div>
     <div class="chips">${(L.downMode === "pct" ? [0, 10, 20] : [0, 1000, 2000, 3000]).map(x => `<button type="button" data-down="${x}" class="${num(L.down) === x ? "on" : ""}">${L.downMode === "pct" ? x + "%" : x ? rm0(x) : "Tiada"}</button>`).join("")}</div></div>
   <div class="fld"><span class="lbl">Tempoh Loan</span><div class="row"><input class="inp" id="years" inputmode="numeric" value="${esc(L.years)}" aria-label="Tempoh loan (tahun)"><span class="unit">tahun</span></div>
     <div class="chips">${[5, 6, 7, 8, 9].map(y => `<button type="button" data-years="${y}" class="${num(L.years) === y ? "on" : ""}">${y} thn</button>`).join("")}</div></div>
-  ${field("Kadar Faedah (flat, setahun)", `<div class="row"><input class="inp" id="rate" inputmode="decimal" value="${esc(L.rate)}"><span class="unit">%</span></div>`)}
+  ${S.lenders.length ? field("Bank / Syarikat Kredit", `<select class="sel" id="lender"><option value="">— Pilih (isi kadar automatik) —</option>${lenderGroups(L.lender)}</select>`) : ""}
+  ${field("Kadar Faedah (flat, setahun)", `<div class="row"><input class="inp" id="rate" inputmode="decimal" value="${esc(L.rate)}"><span class="unit">%</span></div>${lenderRateNote()}`)}
   </div>`;
+}
+
+function lenderGroups(cur) {
+  const opt = l => `<option value="${esc(l.name)}" ${l.name === cur ? "selected" : ""}>${esc(l.name)}${l.rate != null && l.rate !== "" ? " · " + Number(l.rate) + "%" : ""}</option>`;
+  const grp = (t, list) => list.length ? `<optgroup label="${t}">${list.map(opt).join("")}</optgroup>` : "";
+  return grp("Bank", S.lenders.filter(l => l.kind === "bank")) + grp("Syarikat kredit", S.lenders.filter(l => l.kind !== "bank"));
+}
+function lenderRateNote() {
+  const l = S.lenders.find(x => x.name === S.loan.lender);
+  if (!l) return "";
+  return l.rate != null && l.rate !== "" ? `<span class="note" style="display:block">Kadar ${esc(l.name)}: ${Number(l.rate)}% (ditetapkan Owner)</span>`
+    : `<span class="note" style="display:block">Kadar ${esc(l.name)} belum ditetapkan. Owner boleh set dalam Jualan → Urus senarai bank.</span>`;
 }
 
 function insForm() {
@@ -230,7 +293,7 @@ function renderOut() {
         <div class="ln tot"><span>Jumlah bayaran balik</span><b>${rm(r.total)}</b></div>
       </div></div>
       <div class="card"><span class="lbl" style="margin-top:10px">Banding tempoh</span><table><thead><tr><th>Tempoh</th><th>Ansuran / bulan</th></tr></thead><tbody>${rows.map(([y, m]) => `<tr class="${num(S.loan.years) === y ? "on" : ""}"><td>${y} tahun</td><td>${rm(m)}</td></tr>`).join("")}</tbody></table></div>
-      ${actions()}
+      ${saleBtn()}${actions()}
       <p class="note">* Anggaran sahaja, ikut kaedah faedah rata (flat) sewa beli. Ansuran sebenar tertakluk kelulusan bank / syarikat kredit, kadar faedah, insurans dan caj lain.</p>`;
   } else if (S.tab === "ins") {
     const r = calcInsurance(S.ins);
@@ -255,13 +318,37 @@ function renderOut() {
   }
 }
 
-function actions() { return `<div class="acts"><button class="btn pri" data-act="wa">Kongsi WhatsApp</button><button class="btn" data-act="copy">Salin</button></div>`; }
+function saleCar() { const c = selCar(); return c && ["available", "preparation"].includes(String(c.status || "").toLowerCase()) ? c : null; }
+function saleBtn() {
+  if (!S.startSale) return "";
+  const c = saleCar();
+  if (!c) return `<p class="note" style="margin:0 2px 10px">Pilih kereta dari stok (Available) untuk teruskan ke borang jualan loan.</p>`;
+  return `<button class="btn pri" data-act="sale" style="width:100%;margin-bottom:8px">Teruskan Jualan Loan · ${esc(c.plate || "")} →</button>`;
+}
+function actions() {
+  if (S.public) return `<button class="btn wa" data-act="wa"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8 9 9 0 0 1-4-.9L3 20l1.9-4.7A8 8 0 1 1 20 11Z"/><path d="m8 9 2 4 4 2 2-2"/></svg>WhatsApp Anggaran Ini</button>`;
+  return `<div class="acts"><button class="btn pri" data-act="wa">Kongsi WhatsApp</button><button class="btn" data-act="copy">Salin</button></div>`; }
+
+function publicText() {
+  const c = S.car, ttl = c?.title ? " " + c.title : " kereta anda", tail = (c?.link ? "\n" + c.link : "") + (S.agentRef ? "\nRuj. ejen: " + S.agentRef : "");
+  if (S.tab === "loan") {
+    const r = calcLoan(S.loan);
+    return `Hi Abe Din Auto, saya berminat dengan${ttl} dan nak mohon loan.\n\nAnggaran saya:\n• Harga: ${rm(r.price)}\n• Deposit: ${rm(r.dp)}\n• Tempoh: ${num(S.loan.years)} tahun\n• Ansuran: ~${rm(r.monthly)}/bulan\n\nBoleh semak kelayakan saya?${tail}`;
+  }
+  if (S.tab === "ins") {
+    const r = calcInsurance(S.ins);
+    return `Hi Abe Din Auto, saya berminat dengan${ttl}. Boleh bantu sebut harga insurans?\n\nAnggaran saya: ${S.ins.cover === "comp" ? "Komprehensif" : "Pihak Ketiga"}, NCD ${S.ins.ncd}% · ~${rm(r.total)} setahun${tail}`;
+  }
+  const R = S.rt, v = calcRoadTax({ ...R, cc: num(R.cc), kw: num(R.kw) });
+  return `Hi Abe Din Auto, saya berminat dengan${ttl}. Anggaran cukai jalan saya ~${rm(v)} setahun. Boleh bantu urusan roadtax & tukar nama?${tail}`;
+}
 
 function shareText() {
+  if (S.public) return publicText();
   const c = selCar(), kereta = c ? `Kereta: ${carLabel(c)}\n` : "";
   if (S.tab === "loan") {
     const r = calcLoan(S.loan);
-    return `🚗 *Anggaran Loan – Abe Din Auto*\n${kereta}Harga: ${rm(r.price)}\nDeposit: ${rm(r.dp)}\nJumlah pinjaman: ${rm(r.loan)}\nTempoh: ${num(S.loan.years)} tahun · faedah ${num(S.loan.rate)}% (flat)\n\n*Ansuran: ${rm(r.monthly)} / bulan*\n\n_Anggaran sahaja, tertakluk kelulusan bank._\n📞 ${WA_NO}`;
+    return `🚗 *Anggaran Loan – Abe Din Auto*\n${kereta}Harga: ${rm(r.price)}\nDeposit: ${rm(r.dp)}\nJumlah pinjaman: ${rm(r.loan)}\nTempoh: ${num(S.loan.years)} tahun · faedah ${num(S.loan.rate)}% (flat)\n${S.loan.lender ? "Bank / kredit: " + S.loan.lender + "\n" : ""}\n*Ansuran: ${rm(r.monthly)} / bulan*\n\n_Anggaran sahaja, tertakluk kelulusan bank._\n📞 ${WA_NO}`;
   }
   if (S.tab === "ins") {
     const r = calcInsurance(S.ins);
@@ -299,8 +386,15 @@ function onClick(e) {
   if (b.dataset.down != null) { S.loan.down = +b.dataset.down; saveState(); render(); return; }
   if (b.dataset.years) { S.loan.years = +b.dataset.years; saveState(); render(); return; }
   const act = b.dataset.act;
-  if (act === "reset") { const t = S.tab; Object.assign(S, structuredClone(DEF), { tab: t }); saveState(); render(); toast("Diset semula"); }
-  else if (act === "wa") { window.open("https://wa.me/?text=" + encodeURIComponent(shareText()), "_blank", "noopener"); }
+  if (act === "sale") {
+    const c = saleCar(); if (!c || !S.startSale) return;
+    const r = calcLoan(S.loan);
+    S.startSale(c.id, { price_type: "loan", lender: S.loan.lender || "", tenure_months: r.months, monthly: r.monthly, deposit: r.dp });
+    if (r.price && Math.abs(r.price - (num(c.loan_price) || num(c.asking_price))) > 0.5) toast("Nota: harga jualan ikut inventori, bukan harga dalam kalkulator");
+    return;
+  }
+  if (act === "reset") { const t = S.tab; Object.assign(S, structuredClone({ loan: DEF.loan, ins: DEF.ins, rt: DEF.rt, carId: DEF.carId }), { tab: t }); saveState(); render(); toast("Diset semula"); }
+  else if (act === "wa") { window.open(S.public ? S.waUrl(shareText()) : "https://wa.me/?text=" + encodeURIComponent(shareText()), "_blank", "noopener"); }
   else if (act === "copy") { navigator.clipboard?.writeText(shareText()).then(() => toast("Disalin"), () => toast("Tidak dapat salin")); }
 }
 
@@ -326,6 +420,12 @@ function syncChips(id) {
 function onChange(e) {
   const id = e.target.id, v = e.target.value;
   if (id === "car") return applyCar(v);
+  if (id === "lender") {
+    S.loan.lender = v;
+    const l = S.lenders.find(x => x.name === v);
+    if (l && l.rate != null && l.rate !== "") S.loan.rate = Number(l.rate);
+    saveState(); render(); return;
+  }
   const map = { "ins-region": ["ins", "region"], "ins-cc": ["ins", "cc"], "ins-ncd": ["ins", "ncd"], "rt-region": ["rt", "region"], "rt-type": ["rt", "type"] };
   if (!map[id]) return;
   const [g, k] = map[id]; S[g][k] = ["cc", "ncd"].includes(k) ? +v : v;
