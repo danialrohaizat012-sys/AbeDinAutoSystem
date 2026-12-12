@@ -13,6 +13,9 @@ const PAGE = 48;
 const fmtDate = (d) => new Date(d).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' });
 const fmtShort = (d) => new Date(d).toLocaleDateString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short' });
 const fmtTime = (d) => new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
+const fmtJam = (d) => new Date(d).toLocaleTimeString('en-MY', { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+// Masa lead masuk: guna masa asal TikTok (source_date, UTC) jika ada, jika tiada guna created_at.
+const masukAt = (r) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(r.source_date || '') ? r.source_date.replace(' ', 'T') + 'Z' : r.created_at;
 
 let me = null, staff = [], page = 0, busy = false, counts = {};
 const staffName = (id, status) => {
@@ -114,7 +117,7 @@ function afterStatus(card, r, v) {
 
 function leadCard(r) {
   const a = mk('article', 'lead'), h = mk('strong', null, r.name), p = mk('p', 'info'), s = mk('select', 'status');
-  const info = () => { p.textContent = [r.phone, r.city, r.state, r.occupation].filter(Boolean).join(' · '); if (matchMedia('(max-width:899px)').matches) p.append(mk('span', 'when', ' · ' + fmtShort(r.created_at))); };
+  const info = () => { p.textContent = [r.phone, r.city, r.state, r.occupation].filter(Boolean).join(' · '); if (matchMedia('(max-width:899px)').matches) p.append(mk('span', 'when', ' · ' + fmtShort(masukAt(r)) + ' · ' + fmtJam(masukAt(r)))); };
   info();
   s.setAttribute('aria-label', 'Status follow up');
   for (const [v, t] of Object.entries(STATES)) { const o = mk('option', null, t); o.value = v; s.append(o); }
@@ -128,7 +131,7 @@ function leadCard(r) {
     } catch (e) { s.value = prev; s.dataset.v = prev; $('status').textContent = 'Gagal: ' + e.message; }
     finally { s.disabled = false; }
   };
-  a.append(h, p, s, mk('p', 'meta', 'Masuk ' + fmtDate(r.created_at)));
+  a.append(h, p, s, mk('p', 'meta', 'Masuk ' + fmtDate(masukAt(r)) + ', ' + fmtJam(masukAt(r))));
   if (r.last_reply) a.append(mk('p', 'reply', '💬 ' + (r.last_reply.length > 140 ? r.last_reply.slice(0, 140) + '…' : r.last_reply)));
 
   const ownerLabel = mk('p', 'owner');
@@ -254,7 +257,7 @@ async function load() {
   $('next').hidden = true; $('prev').hidden = true;
   try {
     let q = (queue ? client.rpc('tiktok_followup_queue', { p_filter: queue }) : client.from('tiktok_leads'))
-      .select('id,name,phone,city,state,occupation,status,created_at,assigned_to,replied_at,last_reply');
+      .select('id,name,phone,city,state,occupation,source_date,status,created_at,assigned_to,replied_at,last_reply');
     const term = $('search').value.trim().replace(/[^\p{L}\p{N}\s+]/gu, '');
     if (term) {
       const digits = term.replace(/\D/g, '');
