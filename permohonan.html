@@ -683,9 +683,9 @@ async function slotFiles(slot, files) {
   }
 }
 
-const AI_SLOT = { ic_depan: 'ic_depan', ic_belakang: 'ic_belakang', slip_gaji: 'slip', penyata_bank: 'bank', ssm: 'ssm' };
-const AI_LABEL = { nama: 'Nama', ic: 'No. I/C', alamatTetap: 'Alamat tetap', agama: 'Agama', majikan: 'Nama majikan', alamatMajikan: 'Alamat majikan', jawatan: 'Jawatan', gred: 'Gred', mulaKerja: 'Tarikh mula berkhidmat' };
-const JENIS_T = { ic_depan: 'IC (depan)', ic_belakang: 'IC (belakang)', lesen: 'Lesen memandu', slip_gaji: 'Slip gaji', penyata_bank: 'Penyata bank', ssm: 'SSM' };
+const AI_SLOT = { ic_depan: 'ic_depan', ic_belakang: 'ic_belakang', slip_gaji: 'slip', penyata_bank: 'bank', ssm: 'ssm', kwsp: 'kwsp', bil_utiliti: 'bil_utiliti', kad_pencen: 'kad_pencen' };
+const AI_LABEL = { nama: 'Nama', ic: 'No. I/C', alamatTetap: 'Alamat tetap', alamatSekarang: 'Alamat sekarang', tel: 'No. telefon', agama: 'Agama', majikan: 'Nama majikan', alamatMajikan: 'Alamat majikan', jawatan: 'Jawatan', gred: 'Gred', mulaKerja: 'Tarikh mula berkhidmat' };
+const JENIS_T = { ic_depan: 'IC (depan)', ic_belakang: 'IC (belakang)', lesen: 'Lesen memandu', slip_gaji: 'Slip gaji', penyata_bank: 'Penyata bank', ssm: 'SSM', kwsp: 'KWSP', bil_utiliti: 'Bil utiliti', kad_pencen: 'Kad pencen', lain: 'Dokumen' };
 
 function aiFill(name, value, filled) {
   const el = f[name]; if (!el || !value) return;
@@ -715,15 +715,17 @@ async function scanFiles(files) {
         d = await prepare(files[n]);
         if (d.mime === 'application/pdf' && d.blob.size > MAX_SCAN_PDF) throw new Error('PDF terlalu besar untuk dibaca AI (maks 4 MB). Ambil gambar atau isi secara manual');
         const x = (await callFn('scan-permohonan', { consent: true, mime: d.mime, data: await toB64(d.blob) })).data || {};
-        if (x.jenis === 'ic_depan') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); aiFill('alamatTetap', x.alamat, filled); aiFill('agama', x.agama, filled); }
-        else if (x.jenis === 'lesen') { aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); }
-        else if (x.jenis === 'ssm') { setJenis('Berniaga sendiri'); aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
-        else if (x.jenis === 'slip_gaji') { if (!f.jenisKerja.value) setJenis('Bekerja'); }
-        if (x.jenis === 'slip_gaji') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
+        // Mana-mana dokumen boleh isi ruangan yang kosong (bukan IC sahaja)
+        aiFill('nama', x.nama, filled); aiFill('ic', x.ic, filled); aiFill('tel', x.tel, filled);
+        if (x.jenis === 'ic_depan') { aiFill('alamatTetap', x.alamat, filled); aiFill('agama', x.agama, filled); }
+        else if (x.alamat && x.jenis !== 'slip_gaji' && x.jenis !== 'ssm') aiFill('alamatSekarang', x.alamat, filled);
+        if (x.jenis === 'ssm') setJenis('Berniaga sendiri');
+        else if (x.jenis === 'slip_gaji' && !f.jenisKerja.value) setJenis('Bekerja');
+        if (x.jenis === 'ssm' || x.jenis === 'slip_gaji' || x.jenis === 'kwsp') { aiFill('majikan', x.majikan, filled); aiFill('alamatMajikan', x.alamat_majikan, filled); aiFill('jawatan', x.jawatan, filled); aiFill('gred', x.gred, filled); aiFill('mulaKerja', x.tarikh_mula, filled); }
         if ((x.keyakinan || 0) < 0.5) low = true;
         const slot = x.jenis === 'lesen' ? (docs.lesen_depan.length ? 'lesen_belakang' : 'lesen_depan') : (x.jenis === 'slip_gaji' && isPencen()) ? 'slip_pencen' : AI_SLOT[x.jenis];
         if (slot) { added = addDoc(slot, d); read.push(JENIS_T[x.jenis]); }
-        else notes.push(`${files.length > 1 ? nm + ': ' : ''}Dokumen tidak dikenali sebagai IC, lesen, slip gaji, SSM atau penyata bank`);
+        else { read.push(JENIS_T[x.jenis] || 'Dokumen'); if (!filled.length) notes.push(`${files.length > 1 ? nm + ': ' : ''}Tiada maklumat jelas dapat dibaca daripada dokumen ini`); }
       } catch (err) {
         notes.push((files.length > 1 ? nm + ': ' : '') + (err.message || 'Gagal dibaca'));
       } finally { if (!added && d && d.url) URL.revokeObjectURL(d.url); }
