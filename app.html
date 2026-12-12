@@ -1249,7 +1249,13 @@ async function downloadSaleReceipt(saleId,btn,mode){
     const {buildSaleReceiptPdf}=await import('./js/resit-pdf.js?v=5');
     const sig=await getSaleSig(x.id);const {bytes,fname,no,paid,bal}=await buildSaleReceiptPdf(PDFLib,{x,v,c,pays,sig});
     const blob=new Blob([bytes],{type:'application/pdf'});
-    if(mode==='wa'){receiptWhatsApp({blob,fname,no,x,v,c,paid,bal,signed:!!sig});return}
+    if(mode==='wa'){
+      // Satu hantaran WhatsApp: Resit + Invois + DO dilampirkan sekali.
+      const docs=[{label:'Resit Bayaran',file:new File([bytes],fname,{type:'application/pdf'})}];
+      if(pays.length){try{const {buildSaleInvoicePdf}=await import('./js/invois-pdf.js?v=7');const iv=await buildSaleInvoicePdf(PDFLib,{x,v,c,pays,sig});docs.push({label:'Invois',file:new File([iv.bytes],iv.fname,{type:'application/pdf'})})}catch(e){console.warn('Invois:',e)}}
+      const ho=(x.do_handover&&typeof x.do_handover==='object')?x.do_handover:null;
+      if(pays.length&&(ho||(bal<=0&&paid>0))){try{const {buildDeliveryOrderPdf}=await import('./js/do-pdf.mjs?v=6');const d=await buildDeliveryOrderPdf(PDFLib,{x,v,c,handover:sig?{...(ho||{}),signature:sig.signature,signedAt:sig.signed_at}:(ho||{})});docs.push({label:'DO (Borang Serahan Kenderaan)',file:new File([d.bytes],d.fname,{type:'application/pdf'})})}catch(e){console.warn('DO:',e)}}
+      receiptWhatsApp({docs,no,x,v,c,paid,bal,signed:!!sig});return}
     const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     msg('Resit PDF dimuat turun: '+fname);
   }catch(e){msg('Gagal jana resit: '+(e.message||e));alert('Gagal jana resit: '+(e.message||e))}
@@ -1264,7 +1270,7 @@ async function openSignLink(saleId,btn){
     const link=location.origin+'/resit.html?t='+tok+'&s=1',sig=await getSaleSig(x.id),ph=waPhone(c.phone);
     const car=[v.make,v.model].filter(Boolean).join(' ').toUpperCase();
     const fmt=t=>new Intl.DateTimeFormat('ms-MY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'}).format(new Date(t));
-    const text=`Salam ${c.full_name||''},\n\nTerima kasih kerana memilih Abe Din Auto.\n\nKenderaan: ${car}${v.plate?' ('+v.plate+')':''}\n\nSila buka pautan sulit di bawah untuk menyemak Resit Bayaran dan Invois, kemudian *tandatangan secara digital* (sekali sahaja). Tandatangan yang sama akan digunakan pada Resit, Invois dan Borang Serahan Kenderaan (DO).\n\n${link}\n\nSebarang pertanyaan, hubungi kami di 011-5636 6925.\n\nTerima kasih.\nAbe Din Auto`;
+    const text=`Salam ${c.full_name||''},\n\nTerima kasih kerana memilih Abe Din Auto.\n\nKenderaan: ${car}${v.plate?' ('+v.plate+')':''}\n\nSila buka pautan sulit di bawah untuk menyemak Resit Bayaran, Invois dan DO (Borang Serahan Kenderaan), kemudian *tandatangan secara digital* (sekali sahaja). Tandatangan yang sama akan digunakan pada ketiga-tiga dokumen, dan semuanya boleh dimuat turun dari pautan yang sama.\n\n${link}\n\nSebarang pertanyaan, hubungi kami di 011-5636 6925.\n\nTerima kasih.\nAbe Din Auto`;
     const o=cloudModal('✍ Link Tandatangan · '+(v.plate||''),`<div class="cloud-notice">${safe(c.full_name||'Pelanggan')}${ph?' · +'+safe(ph):' · <b>tiada no. telefon</b>'}</div>
       ${sig?`<p class="ada-sign-done">✅ Sudah ditandatangani: ${safe(fmt(sig.signed_at))}${sig.source==='do'?' (melalui DO)':''}</p><p class="muted">Pelanggan masih boleh buka pautan ini untuk muat turun Resit dan Invois yang bertandatangan.</p>`:`<p class="ada-sign-wait">⏳ Belum ditandatangani</p>`}
       <label>Pautan sulit<input readonly value="${safe(link)}" data-sl-link></label>
@@ -1356,44 +1362,41 @@ async function openDeliveryOrder(saleId){
   }catch(e){alert('Gagal membuka DO PDF: '+(e.message||e))}
 }
 function waPhone(p){let d=String(p||'').replace(/\D/g,'');if(!d)return '';if(d.startsWith('0'))d='6'+d;else if(d.startsWith('1'))d='60'+d;return d}
-async function receiptWhatsApp({blob,fname,no,x,v,c,paid,bal,signed}){
+async function receiptWhatsApp({docs,no,x,v,c,paid,bal,signed}){
   const rmx=n=>'RM '+Number(n||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const car=[v.make,v.model].filter(Boolean).join(' ').toUpperCase();
+  const car=[v.model_year,v.make,v.model].filter(Boolean).join(' ').toUpperCase();
   let link='';try{const {data,error}=await client.rpc('sale_receipt_link',{p_sale_id:x.id});if(!error&&data)link=location.origin+'/resit.html?t='+data}catch(_){}
-  const sold=bal<=0&&paid>0;
-  const text=`Salam ${c.full_name||''},\n\nTerima kasih kerana memilih Abe Din Auto. ${sold?'Pembelian kenderaan anda telah *DISAHKAN*.':'Tempahan kenderaan anda telah *DIREKODKAN*.'}\n\nKenderaan: ${car}${v.plate?' ('+v.plate+')':''}\nNo. Resit: ${no}\nJumlah dibayar: ${rmx(paid)}${bal>0?`\nBaki: ${rmx(bal)}`:'\nStatus: Bayaran selesai sepenuhnya'}\n\n${link?(signed?`Sila buka pautan ini untuk melihat dan memuat turun PDF Resit Bayaran dan Invois anda:\n${link}\n\n`:`Sila buka pautan ini untuk menyemak Resit Bayaran dan Invois, dan *tandatangan secara digital* (sekali sahaja):\n${link}\n\n`):''}Sebarang pertanyaan, hubungi kami di 011-5636 6925.\n\nTerima kasih.\nAbe Din Auto`;
-  const ph=waPhone(c.phone),file=new File([blob],fname,{type:'application/pdf'});
-  const canFile=!!(navigator.canShare&&navigator.canShare({files:[file]}));
-  const o=cloudModal('Hantar Resit ke WhatsApp',`<div class="cloud-notice">${safe(c.full_name||'Pelanggan')}${ph?' · +'+safe(ph):' · <b>tiada no. telefon</b>'}${link?' · 🔗 pautan PDF disertakan':''}</div>
-    <label>Mesej<textarea name="watext" rows="9">${safe(text)}</textarea></label>
-    <button type="button" data-wa-open class="ada-wa-btn" ${ph?'':'disabled'}>💬 Buka WhatsApp pelanggan</button>
-    <button type="button" data-wa-pdf-direct class="secondary">📄 Kongsi PDF (pilih penerima)</button>
-    <button type="button" data-wa-dl class="secondary">⬇ Muat turun PDF</button>
-    <p class="muted" style="font-size:12.5px;margin:4px 0 0">${canFile?'Buka WhatsApp pelanggan untuk terus ke nombor di atas dengan mesej siap diisi. Untuk kongsi fail PDF, pilih WhatsApp dan penerima dalam menu perkongsian.':'Pelayar ini tidak menyokong perkongsian fail terus. Butang Kongsi PDF akan memuat turun fail; lampirkan sendiri dalam WhatsApp.'}</p>`);
+  const sold=bal<=0&&paid>0,files=docs.map(d=>d.file);
+  const hasDo=docs.some(d=>/^DO/.test(d.label)),hasInv=docs.some(d=>d.label==='Invois');
+  const names=hasDo?'Resit Bayaran, Invois dan DO (Borang Serahan Kenderaan)':hasInv?'Resit Bayaran dan Invois':'Resit Bayaran';
+  const list=docs.map(d=>'📄 '+d.label).join('\n');
+  const text=`Assalamualaikum ${c.full_name||''} 👋\n\nTerima kasih kerana memilih *Abe Din Auto*. ${sold?'Pembelian kenderaan anda telah *DISAHKAN* ✅':'Tempahan kenderaan anda telah *DIREKODKAN* ✅'}\n\n🚗 Kenderaan: ${car}${v.plate?' ('+v.plate+')':''}\n🧾 No. Resit: ${no}\n💰 Jumlah dibayar: ${rmx(paid)}${bal>0?`\n⏳ Baki: ${rmx(bal)}`:'\n✔️ Status: Bayaran selesai sepenuhnya'}\n\nDokumen anda:\n${list}\n\n${link?(signed?`Semua dokumen (${names}) boleh dilihat dan dimuat turun melalui pautan sulit ini:\n${link}\n\n`:`Sila buka pautan sulit ini untuk menyemak ${names}, kemudian *tandatangan secara digital* sekali sahaja — tandatangan yang sama akan digunakan pada semua dokumen:\n${link}\n\n`):''}Sila simpan dokumen ini untuk rujukan anda. Sebarang pertanyaan, hubungi kami di 011-5636 6925.\n\nTerima kasih 🙏\n*Abe Din Auto*`;
+  const ph=waPhone(c.phone);
+  const canFile=!!(navigator.canShare&&navigator.canShare({files}));
+  const o=cloudModal('Hantar Dokumen ke WhatsApp',`<div class="cloud-notice">${safe(c.full_name||'Pelanggan')}${ph?' · +'+safe(ph):' · <b>tiada no. telefon</b>'}${link?' · 🔗 pautan dokumen disertakan':''}</div>
+    <p class="muted" style="margin:4px 0">Dokumen dilampirkan (${docs.length}): ${docs.map(d=>safe(d.label)).join(' · ')}</p>
+    <label>Mesej<textarea name="watext" rows="11">${safe(text)}</textarea></label>
+    <button type="button" data-wa-pdf-direct class="ada-wa-btn">📎 Kongsi ${docs.length} PDF + mesej ke WhatsApp</button>
+    <button type="button" data-wa-open class="secondary" ${ph?'':'disabled'}>💬 Buka WhatsApp pelanggan (mesej + pautan sahaja)</button>
+    <button type="button" data-wa-dl class="secondary">⬇ Muat turun semua PDF</button>
+    <p class="muted" style="font-size:12.5px;margin:4px 0 0">${canFile?'Kongsi PDF: pilih WhatsApp dan pelanggan — semua PDF dan mesej dihantar sekali gus. Pautan dalam mesej juga membolehkan pelanggan muat turun semua dokumen.':'Pelayar ini tidak menyokong perkongsian fail terus. Butang Kongsi akan memuat turun semua PDF; lampirkan sendiri dalam WhatsApp. Pautan dalam mesej sudah mengandungi semua dokumen.'}</p>`);
   const msgText=()=>o.querySelector('[name=watext]').value;
-  const dl=()=>{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+  const dl=()=>files.forEach((f,i)=>setTimeout(()=>{const u=URL.createObjectURL(f);const a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)},i*400));
   o.querySelector('[data-wa-dl]').onclick=dl;
-  o.querySelector('[data-wa-open]').onclick=()=>{
-    if(ph)window.location.assign(`https://wa.me/${ph}?text=${encodeURIComponent(msgText())}`);
-  };
-  const shareReceipt=async()=>{
-    if(!canFile||typeof navigator.share!=='function'){
-      dl();
-      o.querySelector('.ada-form-error').textContent='Perkongsian PDF terus tidak disokong pada pelayar ini. Fail telah dimuat turun; lampirkan melalui WhatsApp.';
-      return;
-    }
-    const payload={files:[file],title:'Resit '+no};
+  o.querySelector('[data-wa-open]').onclick=()=>{if(ph)window.location.assign(`https://wa.me/${ph}?text=${encodeURIComponent(msgText())}`)};
+  const err=o.querySelector('.ada-form-error');
+  o.querySelector('[data-wa-pdf-direct]').addEventListener('click',async()=>{
+    if(!canFile||typeof navigator.share!=='function'){dl();err.textContent='Perkongsian fail terus tidak disokong. Semua PDF telah dimuat turun; lampirkan dalam WhatsApp.';return}
+    try{await navigator.clipboard?.writeText(msgText())}catch(_){}
     try{
-      await navigator.share(payload);
-      // Share API resolves after the device accepts the share target. It does not
-      // confirm delivery to a WhatsApp recipient.
-      o.querySelector('.ada-form-error').textContent='Pilihan perkongsian telah dibuka. Pastikan WhatsApp dan penerima dipilih sebelum hantar.';
+      await navigator.share({files,text:msgText(),title:'Dokumen '+no});
+      // Share API hanya sahkan menu kongsi dibuka, bukan mesej sampai.
+      err.textContent='Menu kongsi dibuka. Pastikan WhatsApp dan pelanggan dipilih. Jika mesej tidak muncul, tampal (paste) — mesej telah disalin.';
     }catch(e){
       if(e?.name==='AbortError')return;
-      o.querySelector('.ada-form-error').textContent='Tidak dapat kongsi PDF melalui telefon. Cuba muat turun PDF dan lampirkan dalam WhatsApp.';
+      try{await navigator.share({files,title:'Dokumen '+no});err.textContent='PDF dikongsi. Mesej telah disalin — tampal dalam WhatsApp.'}catch(e2){if(e2?.name!=='AbortError')err.textContent='Tidak dapat kongsi PDF. Cuba Muat turun semua PDF dan lampirkan dalam WhatsApp.'}
     }
-  };
-  o.querySelector('[data-wa-pdf-direct]').addEventListener('click',shareReceipt);
+  });
   o.querySelector('form').onsubmit=e=>e.preventDefault();
 }
 function isoDate(d){if(!d)return '';const x=new Date(d);if(isNaN(x))return '';const k=new Date(x.getTime()+8*3600e3);return k.toISOString().slice(0,10)}

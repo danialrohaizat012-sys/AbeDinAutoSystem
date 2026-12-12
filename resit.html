@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="Resit Bayaran – Abe Din Auto">
-<meta property="og:description" content="Terima kasih kerana memilih Abe Din Auto. Buka untuk melihat dan memuat turun PDF resit bayaran anda.">
+<meta property="og:description" content="Terima kasih kerana memilih Abe Din Auto. Buka untuk melihat dan memuat turun Resit Bayaran, Invois dan DO anda.">
 <meta property="og:image" content="https://abedinauto.my/abe-din-logo.png">
 <meta property="og:type" content="website">
 <link rel="icon" href="icon-32.png">
@@ -57,6 +57,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { buildSaleReceiptPdf } from './js/resit-pdf.js?v=5';
 import { buildSaleInvoicePdf } from './js/invois-pdf.js?v=7';
 import { mountSignaturePad } from './js/do-esign.mjs?v=9';
+import { buildDeliveryOrderPdf } from './js/do-pdf.mjs?v=6';
 const SIGN_URL = 'https://buzpdyvvoiqgbeventwm.supabase.co/functions/v1/sale-esign';
 const CONSENT = 'Saya mengesahkan butiran dalam Resit Bayaran dan Invois ini, dan bersetuju tandatangan ini digunakan sebagai tandatangan saya pada Resit Bayaran, Invois dan Borang Serahan Kenderaan (DO) bagi jualan ini.';
 const $ = id => document.getElementById(id);
@@ -84,6 +85,18 @@ else {
       const blob = new Blob([bytes], { type: 'application/pdf' }), url = URL.createObjectURL(blob);
       const inv = pays.length ? await buildSaleInvoicePdf(PDFLib, { x, v, c, pays, sig }) : null;
       const iurl = inv ? URL.createObjectURL(new Blob([inv.bytes], { type: 'application/pdf' })) : '';
+      // DO (Borang Serahan Kenderaan): dipaparkan bila bayaran selesai atau butiran serahan telah disimpan.
+      const ho = (x.do_handover && typeof x.do_handover === 'object') ? x.do_handover : null;
+      let dob = null;
+      if (inv && (ho || (bal <= 0 && paid > 0))) {
+        try { dob = await buildDeliveryOrderPdf(PDFLib, { x, v, c, handover: sig ? { ...(ho || {}), signature: sig.signature, signedAt: sig.signed_at } : (ho || {}) }); } catch (_) { dob = null; }
+      }
+      const durl = dob ? URL.createObjectURL(new Blob([dob.bytes], { type: 'application/pdf' })) : '';
+      const allFiles = [new File([bytes], fname, { type: 'application/pdf' })];
+      if (inv) allFiles.push(new File([inv.bytes], inv.fname, { type: 'application/pdf' }));
+      if (dob) allFiles.push(new File([dob.bytes], dob.fname, { type: 'application/pdf' }));
+      const canShareAll = allFiles.length > 1 && !!(navigator.canShare && navigator.canShare({ files: allFiles }));
+      const docNames = dob ? 'Resit, Invois dan DO' : 'Resit dan Invois';
       const when = sig ? new Intl.DateTimeFormat('ms-MY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(sig.signed_at)) : '';
       const car = [v.model_year, v.make, v.model].filter(Boolean).join(' ');
       document.title = `Resit ${no} – Abe Din Auto`;
@@ -95,11 +108,12 @@ else {
           <div class="row"><span>Jumlah dibayar</span><b>${rm(paid)}</b></div>
           <div class="row"><span>Status</span><b class="${bal > 0 ? 'due' : 'ok'}">${bal > 0 ? 'Baki ' + rm(bal) : 'Bayaran selesai sepenuhnya ✓'}</b></div>
         </div>
-        <div class="btns"><a class="btn pri" id="dl" href="${url}" download="${esc(fname)}">⬇ Muat Turun Resit PDF</a><a class="btn sec" href="${url}" target="_blank" rel="noopener">📄 Lihat Resit</a>${inv ? `<a class="btn pri" href="${iurl}" download="${esc(inv.fname)}">⬇ Muat Turun Invois PDF</a><a class="btn sec" href="${iurl}" target="_blank" rel="noopener">📄 Lihat Invois</a>` : ''}</div>
-        ${sig ? `<p class="signed">✍ Ditandatangani secara digital pada ${esc(when)}</p>` : inv ? `<div class="sig" id="sigbox"><h2>✍ Tandatangan Digital</h2><p class="tip" style="margin:0">Sila semak Resit dan Invois dahulu. Tandatangan sekali sahaja — tandatangan yang sama akan dipaparkan pada Resit, Invois dan Borang Serahan Kenderaan (DO).</p><canvas id="pad" width="800" height="300" aria-label="Ruang tandatangan"></canvas><button type="button" class="btn sec" id="clr">Padam & lukis semula</button><label class="acc" style="margin-top:10px"><input type="checkbox" id="acc"> <span>${esc(CONSENT)}</span></label><button type="button" class="btn pri" id="sgn" style="margin-top:12px" disabled>Tandatangan & Sahkan</button><p class="err" id="serr" role="status" aria-live="polite"></p></div>` : ''}
+        <div class="btns"><a class="btn pri" id="dl" href="${url}" download="${esc(fname)}">⬇ Muat Turun Resit PDF</a><a class="btn sec" href="${url}" target="_blank" rel="noopener">📄 Lihat Resit</a>${inv ? `<a class="btn pri" href="${iurl}" download="${esc(inv.fname)}">⬇ Muat Turun Invois PDF</a><a class="btn sec" href="${iurl}" target="_blank" rel="noopener">📄 Lihat Invois</a>` : ''}${dob ? `<a class="btn pri" href="${durl}" download="${esc(dob.fname)}">⬇ Muat Turun DO PDF</a><a class="btn sec" href="${durl}" target="_blank" rel="noopener">📄 Lihat DO (Borang Serahan)</a>` : ''}${canShareAll ? `<button type="button" class="btn sec" id="shareAll">📤 Simpan / Kongsi semua dokumen (${allFiles.length} PDF)</button>` : ''}</div>
+        ${sig ? `<p class="signed">✍ Ditandatangani secara digital pada ${esc(when)}</p>` : inv ? `<div class="sig" id="sigbox"><h2>✍ Tandatangan Digital</h2><p class="tip" style="margin:0">Sila semak ${docNames} dahulu. Tandatangan sekali sahaja — tandatangan yang sama akan dipaparkan pada Resit, Invois dan Borang Serahan Kenderaan (DO).</p><canvas id="pad" width="800" height="300" aria-label="Ruang tandatangan"></canvas><button type="button" class="btn sec" id="clr">Padam & lukis semula</button><label class="acc" style="margin-top:10px"><input type="checkbox" id="acc"> <span>${esc(CONSENT)}</span></label><button type="button" class="btn pri" id="sgn" style="margin-top:12px" disabled>Tandatangan & Sahkan</button><p class="err" id="serr" role="status" aria-live="polite"></p></div>` : ''}
         <p class="tip">Di iPhone: tekan <b>Lihat</b>, kemudian Kongsi → Simpan ke Fail.</p>
         <iframe class="prev" src="${url}" title="Resit PDF"></iframe>`;
       if (signMode) { const h = $('card').querySelector('h1'); if (h) h.textContent = sig ? 'DOKUMEN DITANDATANGANI' : 'TANDATANGAN DIGITAL'; const sb = $('sigbox') || $('card').querySelector('.signed'); const rows = $('card').querySelector('.rows'); if (sb && rows) rows.after(sb); }
+      $('shareAll')?.addEventListener('click', async () => { try { await navigator.share({ files: allFiles, title: 'Dokumen Abe Din Auto ' + no }); } catch (_) {} });
       if (!sig && inv) {
         let has = false; const acc = $('acc'), btn = $('sgn'), serr = $('serr');
         const upd = () => { btn.disabled = !(has && acc.checked); };
