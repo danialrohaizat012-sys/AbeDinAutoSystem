@@ -10,32 +10,32 @@ const src=app.slice(start,end);
 test('receipt share function remains syntactically valid',()=>{
  assert.doesNotThrow(()=>new Function(src));
 });
-test('shows a green customer-chat button plus PDF sharing and download',()=>{
- assert.match(src,/data-wa-pdf-direct/);
- assert.match(src,/data-wa-open class="ada-wa-btn"/);
+test('shows a green share button plus customer-chat and download buttons',()=>{
+ assert.match(src,/data-wa-pdf-direct class="ada-wa-btn"/);
+ assert.match(src,/data-wa-open class="secondary"/);
  assert.match(src,/data-wa-dl/);
- assert.match(src,/Kongsi PDF \(pilih penerima\)/);
+ assert.match(src,/Kongsi \$\{docs\.length\} PDF \+ mesej ke WhatsApp/);
 });
-test('PDF-only share includes actual receipt file and not the message body',()=>{
- assert.match(src,/const payload=\{files:\[file\],title:'Resit '\+no\}/);
- assert.doesNotMatch(src,/payload\.text/);
- assert.match(src,/querySelector\('\[data-wa-pdf-direct\]'\)\.addEventListener\('click',shareReceipt\)/);
+test('share sends every generated PDF with the edited message',()=>{
+ assert.match(src,/files=docs\.map\(d=>d\.file\)/);
+ assert.match(src,/navigator\.share\(\{files,text:msgText\(\),title:'Dokumen '\+no\}\)/);
+ assert.match(src,/querySelector\('\[data-wa-pdf-direct\]'\)\.addEventListener\('click',/);
 });
 test('PDF sharing does not falsely claim WhatsApp delivery',()=>{
- assert.doesNotMatch(src,/msg\('Resit dikongsi\.'\)/);
- assert.match(src,/does not[\s\S]*confirm delivery/);
+ assert.doesNotMatch(src,/Resit dikongsi\./);
+ assert.match(src,/bukan mesej sampai/);
+ assert.match(src,/Pastikan WhatsApp dan pelanggan dipilih/);
 });
-test('unsupported browser downloads receipt, user must attach manually',()=>{
- assert.match(src,/if\(!canFile\|\|typeof navigator\.share!=='function'\)/);
- assert.match(src,/dl\(\)/);
- assert.match(src,/lampirkan melalui WhatsApp/);
+test('unsupported browser downloads every PDF, user must attach manually',()=>{
+ assert.match(src,/if\(!canFile\|\|typeof navigator\.share!=='function'\)\{dl\(\)/);
+ assert.match(src,/lampirkan dalam WhatsApp/);
 });
-test('document preserves customer phone and PDF identity',()=>{
+test('document keeps customer phone, cancel handling and secure link',()=>{
  assert.match(src,/waPhone\(c\.phone\)/);
- assert.match(src,/new File\(\[blob\],fname,\{type:'application\/pdf'\}\)/);
  assert.match(src,/e\?\.name==='AbortError'/);
+ assert.match(src,/sale_receipt_link/);
 });
-test('customer action opens the saved number with the edited message on any browser',()=>{
+test('customer action opens the saved number with the edited message on any browser',async()=>{
  const receiptSource=app.slice(app.indexOf('function waPhone('),end);
  const message='Bayaran RM10 & resit #1';
  for(const canShare of [true,false]){
@@ -53,7 +53,7 @@ test('customer action opens the saved number with the edited message on any brow
     {canShare:()=>canShare},{location:{assign:url=>visited.push(url)}},
     class {},String,()=>modal);
   for(const phone of ['012-345 6789','+60 12-345 6789','']){
-   render({c:{phone},v:{}});
+   await render({docs:[],no:'X',x:{id:1},c:{phone},v:{},paid:0,bal:0});
    controls.get('[data-wa-open]').onclick();
   }
   const expected='https://wa.me/60123456789?text='+encodeURIComponent(message);

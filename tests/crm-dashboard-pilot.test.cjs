@@ -10,7 +10,7 @@ test('CRM is owner only even when staff permissions grant it',()=>{
 });
 test('native and desktop menus start hidden and have same page id',()=>{
  assert.equal((app.match(/data-cloud-page="smartcrm" hidden/g)||[]).length,2);
- assert.match(menu,/'customers','reports','smartcrm','marketingads'/);
+ assert.match(menu,/'customers',(?:'[a-z]+',)*'reports','smartcrm','marketingads'/);
  assert.match(app,/if\(!profile\|\|!canPage\(profile,page\)\)return false/);
 });
 test('native CRM loader guards owner and destroys CRM when navigating or logging out',()=>{
