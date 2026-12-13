@@ -369,6 +369,17 @@ tr.off td{opacity:.55}
   </div>
 </section>
 
+<section class="view" id="v-admin" hidden>
+  <div class="kpis" id="akpi"></div>
+  <div class="tools">
+    <input id="aq" type="search" placeholder="Cari pusat, pemilik, e-mel atau telefon" aria-label="Cari pusat">
+    <div class="chips" id="afl"></div>
+    <button class="ghost" data-a="admReload">Muat semula</button>
+  </div>
+  <div class="panel" id="adList"></div>
+  <p class="mut sm">Pautan untuk pusat baru mendaftar sendiri: <b id="admDaftarUrl"></b></p>
+</section>
+
 <section class="view" id="v-tetapan" hidden>
   <div class="panel">
     <h2>Pautan borang pendaftaran</h2>
@@ -443,8 +454,9 @@ const BLN=['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','Septem
 const HARI=['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
 const PERANAN={pemilik:'Pemilik',guru:'Guru',ibubapa:'Ibu bapa'};
 const BANKS=['Maybank2u','CIMB Clicks','Bank Islam','RHB Now','Public Bank','BSN','Bank Rakyat','AmOnline'];
-const NAV=[['papan','Papan utama',['pemilik']],['yuran','Yuran',['pemilik']],['kehadiran','Kehadiran',['pemilik','guru']],['prestasi','Prestasi',['pemilik','guru']],['laporan','Laporan',['pemilik','guru']],['pelajar','Pelajar',['pemilik']],['pendaftaran','Pendaftaran',['pemilik']],['tetapan','Tetapan',['pemilik']],['portal','Anak saya',['ibubapa']]];
+const NAV=[['admin','Panel penjual',['admin']],['papan','Papan utama',['pemilik']],['yuran','Yuran',['pemilik']],['kehadiran','Kehadiran',['pemilik','guru']],['prestasi','Prestasi',['pemilik','guru']],['laporan','Laporan',['pemilik','guru']],['pelajar','Pelajar',['pemilik']],['pendaftaran','Pendaftaran',['pemilik']],['tetapan','Tetapan',['pemilik']],['portal','Anak saya',['ibubapa']]];
 const PUBLIK=['login','mula','aktif','daftar'];
+const PAKEJ={percubaan:'Percubaan',asas:'Asas',pro:'Pro',premium:'Premium'},HARGA={asas:79,pro:149,premium:249};
 const SITE=location.origin+location.pathname.replace(/index\.html$/,'');
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -462,9 +474,10 @@ const digits=t=>{let d=String(t||'').replace(/\D/g,'');if(d.startsWith('60'))d=d
 const emailIbu=d=>`ib${d}@ibubapa.tuisyen.abedinauto.my`;
 const noResit=()=>'R'+TODAY.slice(2).replace(/-/g,'')+Math.random().toString(36).slice(2,6).toUpperCase();
 const PARAMS=new URLSearchParams(location.search);
+const hari=d=>Math.ceil((Date.parse(d)-Date.parse(TODAY))/864e5);
 
-let ME=null,AHLI=[],CUR=null,S=null,MONTHS=[THISM],BORANG=null,P=null,busy=false,noteT=null,ready=false;
-const F={m:THISM,yf:'semua',q:'',pq:'',kc:'',kd:'',pc:'',ls:'',edit:'',kedit:''};
+let IS_ADMIN=false,GANTUNG=[],ADM=null,ME=null,AHLI=[],CUR=null,S=null,MONTHS=[THISM],BORANG=null,P=null,busy=false,noteT=null,ready=false;
+const F={af:'semua',aq:'',m:THISM,yf:'semua',q:'',pq:'',kc:'',kd:'',pc:'',ls:'',edit:'',kedit:''};
 
 /* ---------- data ---------- */
 const chk=r=>{if(r.error)throw r.error;return r.data};
@@ -473,12 +486,15 @@ async function fn(body){const{data,error}=await sb.functions.invoke('tu-akaun',{
 
 async function loadMe(){
   const{data:{session}}=await sb.auth.getSession();ME=session?.user||null;
-  if(!ME){AHLI=[];CUR=null;S=null;return}
-  AHLI=chk(await sb.from('tu_ahli').select('*, tu_pusat(*)').eq('user_id',ME.id).eq('aktif',true));
+  if(!ME){AHLI=[];CUR=null;S=null;IS_ADMIN=false;GANTUNG=[];ADM=null;return}
+  const stt=chk(await sb.rpc('tu_saya_status'))||{};IS_ADMIN=!!stt.admin;GANTUNG=stt.digantung||[];
+  AHLI=chk(await sb.from('tu_ahli').select('*, tu_pusat(*)').eq('user_id',ME.id).eq('aktif',true)).filter(a=>a.tu_pusat);
+  if(IS_ADMIN&&!ADM)loadAdmin().then(()=>{if(location.hash==='#admin')render()}).catch(e=>toast('Ralat panel: '+e.message));
   let saved=null;try{saved=localStorage.getItem('tu-pusat')}catch(e){}
   CUR=AHLI.find(a=>a.pusat_id===saved)||AHLI[0]||null;
   if(CUR)await loadPusat();else S=null;
 }
+async function loadAdmin(){ADM=chk(await sb.rpc('tu_admin_senarai'))||[]}
 async function loadPusat(){
   const p=CUR.pusat_id,r=CUR.peranan,q=t=>sb.from(t).select('*').eq('pusat_id',p);
   const[pusat,kelas,pelajar,bayaran,ahli,daftar,akses]=await Promise.all([
@@ -579,7 +595,39 @@ function receiptOf(st,no){const items=receiptItems(st,no);if(!items.length)retur
 function receiptText(st,no){const items=receiptItems(st,no);if(!items.length)return'';const f=items[0];return`RESIT ${no}\n${S.pusat.nama}\nTarikh: ${fmtD(f.tarikh)}\nPelajar: ${st.nama}\n`+items.map(p=>`Yuran ${mName(p.x)}: ${rm(p.amt)}`).join('\n')+`\nCara: ${f.cara}${f.ref?'\nRujukan: '+f.ref:''}\nJumlah: ${rm(items.reduce((a,p)=>a+p.amt,0))}`}
 
 /* ---------- paparan ---------- */
+function admStat(x){
+  if(x.status==='gantung')return['Digantung','t-off','gantung'];
+  if(x.pakej==='percubaan'){const l=hari(x.tamat_percubaan);return l<0?['Percubaan tamat','t-bad','tindakan']:l<=3?[`Percubaan · ${l} hari lagi`,'t-part','tindakan']:[`Percubaan · ${l} hari lagi`,'t-part','percubaan']}
+  const l=x.langganan_tamat?hari(x.langganan_tamat):-1;
+  return l<0?['Langganan tamat','t-bad','tindakan']:l<=7?[`${PAKEJ[x.pakej]} · tamat ${l} hari`,'t-part','tindakan']:[`${PAKEJ[x.pakej]} · hingga ${fmtD(x.langganan_tamat)}`,'t-ok','berbayar'];
+}
+function admMsg(x){const s=admStat(x);return`Salam ${x.pemilik?.nama||''},\n\nTerima kasih kerana menggunakan Tuition Centre Command Center untuk ${x.nama}.`+(x.pakej==='percubaan'?`\nTempoh percubaan percuma ${hari(x.tamat_percubaan)>=0?'akan tamat pada '+fmtD(x.tamat_percubaan):'telah tamat'}.`:`\nLangganan pakej ${PAKEJ[x.pakej]} ${x.langganan_tamat&&hari(x.langganan_tamat)>=0?'akan tamat pada '+fmtD(x.langganan_tamat):'telah tamat'}.`)+`\n\nPakej: Asas RM79, Pro RM149, Premium RM249 sebulan. Balas mesej ini untuk teruskan langganan.\n\nTerima kasih.`}
+function admForm(x,hist){
+  return`<p class="mut" style="margin-top:0">${esc(x.pemilik?.nama||'-')} · ${esc(x.pemilik?.email||'')} · ${esc(x.telefon||'')}</p>
+<form id="fAdm" data-p="${esc(x.id)}"><label>Pakej<select id="amPakej">${Object.entries(PAKEJ).map(([k,v])=>`<option value="${k}"${x.pakej===k?' selected':''}>${v}</option>`).join('')}</select></label><label>Harga sebulan (RM)<input id="amHarga" type="number" min="0" step="0.01" inputmode="decimal" value="${x.harga_bulanan??''}"></label><label>Tamat percubaan<input id="amTP" type="date" value="${esc(x.tamat_percubaan||'')}"></label><label>Langganan aktif hingga<input id="amLT" type="date" value="${esc(x.langganan_tamat||'')}"></label><label>Status<select id="amStatus"><option value="aktif"${x.status==='aktif'?' selected':''}>Aktif</option><option value="gantung"${x.status==='gantung'?' selected':''}>Gantung (semua akses pusat ditutup)</option></select></label><label>Catatan dalaman<textarea id="amCat" rows="2" style="min-height:60px">${esc(x.catatan_admin||'')}</textarea></label><button>Simpan perubahan</button></form>
+<h3 style="margin:20px 0 8px">Rekod bayaran langganan</h3>
+<form id="fAdmBayar" data-p="${esc(x.id)}"><label>Pakej<select id="abPakej">${['asas','pro','premium'].map(k=>`<option value="${k}"${(x.pakej===k||(x.pakej==='percubaan'&&k==='pro'))?' selected':''}>${PAKEJ[k]} (RM${HARGA[k]})</option>`).join('')}</select></label><label>Bilangan bulan<input id="abBulan" type="number" min="1" max="36" value="1" inputmode="numeric"></label><label>Jumlah diterima (RM)<input id="abAmaun" type="number" min="0" step="0.01" inputmode="decimal" value="${x.harga_bulanan||HARGA[x.pakej]||HARGA.pro}"></label><label>Cara<select id="abCara"><option>Pindahan bank</option><option>DuitNow</option><option>Tunai</option></select></label><label>Catatan (pilihan)<input id="abCat"></label><button class="lime">Rekod bayaran dan lanjutkan langganan</button></form>
+<div class="hist"><b>Sejarah</b>${hist.length?hist.map(l=>`<div class="row"><span>${esc(fmtD(l.dicipta.slice(0,10)))} · ${esc(PAKEJ[l.pakej]||l.pakej)} ${l.bulan} bulan · ${esc(l.cara||'')}<br><span class="mut">${esc(fmtD(l.dari))} – ${esc(fmtD(l.hingga))}</span></span><span class="rt"><b>${rm(l.amaun)}</b><button class="x" data-a="admDelBayar" data-i="${esc(l.id)}" data-p="${esc(x.id)}" aria-label="Padam rekod">×</button></span></div>`).join(''):'<p class="mut">Belum ada bayaran langganan.</p>'}</div>
+<div class="acts" style="margin-top:14px">${x.pemilik?.tel||x.telefon?`<a class="btn ghost" href="${esc(wa(x.pemilik?.tel||x.telefon,admMsg(x)))}" target="_blank" rel="noopener">WhatsApp pemilik pusat</a>`:''}</div>`;
+}
+async function admOpen(id){const x=(ADM||[]).find(a=>a.id===id);if(!x)return;let hist=[];try{hist=chk(await sb.rpc('tu_admin_bayaran',{p_pusat:id}))||[]}catch(e){toast('Ralat: '+e.message)}openM(x.nama,admForm(x,hist))}
+
 const VIEWS={
+admin(){
+  $('#admDaftarUrl').textContent=SITE+'#mula';
+  if(!ADM){$('#adList').innerHTML='<p class="mut">Memuatkan…</p>';$('#akpi').innerHTML='';return['Panel penjual','Semua pusat yang melanggan Tuition Centre Command Center.']}
+  const L=ADM.map(x=>({x,s:admStat(x)}));
+  const n=k=>L.filter(o=>o.s[2]===k).length;
+  const bayar=L.filter(o=>o.s[2]==='berbayar'||(o.x.pakej!=='percubaan'&&o.x.status==='aktif'&&o.x.langganan_tamat&&hari(o.x.langganan_tamat)>=0));
+  const mrr=bayar.reduce((a,o)=>a+(+o.x.harga_bulanan||0),0),pel=ADM.reduce((a,x)=>a+(+x.pelajar||0),0);
+  $('#akpi').innerHTML=[['Jumlah pusat',ADM.length,`${pel} pelajar aktif keseluruhan`],['Berbayar',bayar.length,`${rm(mrr)} sebulan`],['Dalam percubaan',n('percubaan'),'belum melanggan'],['Perlu tindakan',n('tindakan'),'tamat / hampir tamat'],['Digantung',n('gantung'),'akses ditutup']].map(k=>`<div class="kpi"><small>${k[0]}</small><b${k[0]==='Perlu tindakan'&&k[1]?' class="red"':''}>${k[1]}</b><span class="mut">${k[2]}</span></div>`).join('');
+  const FL=[['semua','Semua'],['tindakan','Perlu tindakan'],['percubaan','Percubaan'],['berbayar','Berbayar'],['gantung','Digantung']];
+  $('#afl').innerHTML=FL.map(f=>`<button class="chip ${F.af===f[0]?'on':''}" data-a="af" data-f="${f[0]}">${f[1]}</button>`).join('');
+  const q=F.aq.toLowerCase();
+  const V=L.filter(o=>(F.af==='semua'||o.s[2]===F.af)&&(!q||[o.x.nama,o.x.slug,o.x.pemilik?.nama,o.x.pemilik?.email,o.x.telefon,o.x.pemilik?.tel].some(t=>String(t||'').toLowerCase().includes(q))));
+  $('#adList').innerHTML=V.map(({x,s})=>`<div class="row"><div><b>${esc(x.nama)}</b> <span class="tag ${s[1]}">${esc(s[0])}</span><div class="mut">${esc(x.pemilik?.nama||'-')} · ${esc(x.pemilik?.email||'')} · ${esc(x.telefon||'')}</div><div class="mut">${x.pelajar} pelajar · ${x.kelas} kelas · ${x.guru} guru · ${x.ibubapa} ibu bapa · daftar ${esc(fmtD(x.dicipta.slice(0,10)))}${x.aktiviti?' · aktif terakhir '+esc(fmtD(String(x.aktiviti).slice(0,10))):''}${+x.jumlah_bayar?' · dibayar '+rm(x.jumlah_bayar):''}</div>${x.catatan_admin?`<div class="sm">Catatan: ${esc(x.catatan_admin)}</div>`:''}</div><div class="acts"><button data-a="admUrus" data-p="${esc(x.id)}">Urus</button></div></div>`).join('')||'<p class="mut">Tiada pusat sepadan.</p>';
+  return[`${ADM.length} pusat · ${bayar.length} berbayar`,'Urus percubaan, pakej, bayaran langganan dan status setiap pusat tuisyen.'];
+},
 login(){return['Log masuk','Pemilik, guru dan ibu bapa guna satu sistem yang sama.']},
 mula(){return['Daftar pusat tuisyen anda','Percubaan percuma 14 hari. Yuran, kehadiran, prestasi dan laporan ibu bapa dalam satu skrin.']},
 aktif(){return['Aktifkan akaun ibu bapa','Guna kod akses 6 digit daripada pusat tuisyen anak anda.']},
@@ -695,7 +743,7 @@ tetapan(){
   $('#alist').innerHTML=tels.map(t=>{const k=S.akses.find(a=>a.tel_digits===t),anak=aktifS().filter(s=>digits(s.tel)===t),s0=anak[0];return`<div class="row"><div><b>${esc(s0.wali)}</b><div class="mut">${esc(s0.tel)} · ${anak.map(a=>esc(a.nama)).join(', ')}</div></div><div class="acts"><span class="tag ${k?.digunakan_oleh?'t-ok':'t-part'}">${k?.digunakan_oleh?'Sudah aktif':'Kod '+esc(k?.kod||'-')}</span><a class="btn ghost" href="${esc(wa(s0.tel,kodMsg(s0.tel)))}" target="_blank" rel="noopener">Hantar kod</a></div></div>`}).join('')||'<p class="mut">Tambah pelajar dahulu.</p>';
   const fb=$('#fBayar');if(!fb.contains(document.activeElement)){$('#bInfo').value=S.pusat.maklumat_bayaran||''}
   const fp=$('#fPusat');if(!fp.contains(document.activeElement)){$('#tpN').value=S.pusat.nama;$('#tpT').value=S.pusat.telefon||'';$('#tpA').value=S.pusat.alamat||''}
-  $('#pakejInfo').textContent=S.pusat.pakej==='percubaan'?`Pakej: percubaan percuma sehingga ${fmtD(S.pusat.tamat_percubaan)}.`:`Pakej: ${S.pusat.pakej}.`;
+  $('#pakejInfo').textContent=S.pusat.pakej==='percubaan'?`Pakej: percubaan percuma sehingga ${fmtD(S.pusat.tamat_percubaan)}.`:`Pakej: ${PAKEJ[S.pusat.pakej]||S.pusat.pakej}${S.pusat.langganan_tamat?' · aktif hingga '+fmtD(S.pusat.langganan_tamat):''}.`;
   return['Tetapan pusat','Kelas, guru, akses ibu bapa, cara bayaran dan pautan borang.'];
 }};
 
@@ -703,24 +751,25 @@ function render(){
   const h=location.hash.slice(1);
   $('#loading').hidden=true;
   let v,allowed=[];
-  if(!CUR){v=PUBLIK.includes(h)?h:'login';if(h&&!PUBLIK.includes(h))history.replaceState(null,'','#login')}
-  else{allowed=NAV.filter(n=>n[2].includes(CUR.peranan));v=h==='daftar'?'daftar':allowed.some(n=>n[0]===h)?h:allowed[0][0]}
+  if(!CUR&&!IS_ADMIN){v=PUBLIK.includes(h)?h:'login';if(h&&!PUBLIK.includes(h)&&!ME)history.replaceState(null,'','#login')}
+  else{allowed=NAV.filter(n=>(CUR&&n[2].includes(CUR.peranan))||(IS_ADMIN&&n[2].includes('admin')));v=h==='daftar'?'daftar':allowed.some(n=>n[0]===h)?h:allowed[0][0]}
   const nb=S?S.daftar.filter(d=>d.status==='baru').length:0;
   $('#nav').innerHTML=allowed.map(n=>`<a href="#${n[0]}" class="${n[0]===v?'on':''}">${n[1]}${n[0]==='pendaftaran'&&nb?`<i>${nb}</i>`:''}</a>`).join('');
   const ae=document.activeElement,fk=ae&&ae.classList&&ae.classList.contains('sc')?ae.dataset.t+'|'+ae.dataset.s:'';
   document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
   const nm=v==='daftar'&&BORANG?BORANG.pusat.nama:S?S.pusat.nama:'Tuition Centre Command Center™';
   $('#pusat').textContent=nm;$('#pusatSub').textContent=S||BORANG?'Tuition Centre Command Center™':'Sistem pengurusan pusat tuisyen';
-  $('#who').innerHTML=CUR?`${esc(CUR.nama)}<span>${PERANAN[CUR.peranan]}</span>`:'';
+  $('#who').innerHTML=CUR?`${esc(CUR.nama)}<span>${PERANAN[CUR.peranan]}${IS_ADMIN?' · Admin sistem':''}</span>`:ME&&IS_ADMIN?`${esc(ME.email)}<span>Admin sistem</span>`:'';
   $('#logout').hidden=!ME;
   const tp=$('#tukarPusat');tp.hidden=AHLI.length<2;
   if(AHLI.length>1)tp.innerHTML=AHLI.map(a=>`<option value="${a.pusat_id}"${a.pusat_id===CUR?.pusat_id?' selected':''}>${esc(a.tu_pusat?.nama||'Pusat')} · ${PERANAN[a.peranan]}</option>`).join('');
-  const bl=$('#bulan');bl.hidden=!S||PUBLIK.includes(v)||v==='tetapan'||v==='pelajar'||v==='pendaftaran';
+  const bl=$('#bulan');bl.hidden=!S||PUBLIK.includes(v)||v==='admin'||v==='tetapan'||v==='pelajar'||v==='pendaftaran';
   if(S)bl.innerHTML=MONTHS.slice().reverse().map(m=>`<option value="${m}"${m===F.m?' selected':''}>${mName(m)}</option>`).join('');
   const tr=$('#trial');
-  if(S&&CUR.peranan==='pemilik'&&S.pusat.pakej==='percubaan'){const left=Math.ceil((new Date(S.pusat.tamat_percubaan)-new Date(TODAY))/864e5);tr.hidden=false;tr.textContent=left>=0?`Percubaan percuma: ${left} hari lagi`:'Tempoh percubaan tamat — hubungi kami untuk melanggan'}else tr.hidden=true;
-  if(ME&&!CUR&&!PUBLIK.includes(v)){$('#heroT').textContent='Akaun tiada akses';$('#heroS').textContent='Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen.';return}
-  if(ME&&!CUR&&v==='login'){$('#heroT').textContent='Akaun tiada akses';$('#heroS').textContent='Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen. Log keluar dan cuba akaun lain.';document.querySelectorAll('.view').forEach(s=>s.hidden=true);return}
+  if(S&&CUR&&CUR.peranan==='pemilik'&&v!=='admin'&&S.pusat.pakej==='percubaan'){const left=hari(S.pusat.tamat_percubaan);tr.hidden=false;tr.textContent=left>=0?`Percubaan percuma: ${left} hari lagi`:'Tempoh percubaan tamat — hubungi kami untuk melanggan'}
+  else if(S&&CUR&&CUR.peranan==='pemilik'&&v!=='admin'&&S.pusat.langganan_tamat&&hari(S.pusat.langganan_tamat)<=7){const left=hari(S.pusat.langganan_tamat);tr.hidden=false;tr.textContent=left>=0?`Langganan ${PAKEJ[S.pusat.pakej]||''} tamat dalam ${left} hari`:'Langganan telah tamat — sila perbaharui'}
+  else tr.hidden=true;
+  if(ME&&!CUR&&!IS_ADMIN&&v!=='daftar'&&v!=='mula'&&v!=='aktif'){$('#heroT').textContent=GANTUNG.length?'Akaun pusat digantung':'Akaun tiada akses';$('#heroS').textContent=GANTUNG.length?`${GANTUNG.join(', ')} digantung sementara. Sila hubungi penyedia sistem untuk aktifkan semula.`:'Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen. Log keluar dan cuba akaun lain.';document.querySelectorAll('.view').forEach(s=>s.hidden=true);return}
   const[t,sub]=VIEWS[v]();
   $('#heroT').textContent=t;$('#heroS').textContent=sub;
   document.title=(S?S.pusat.nama+' · ':'')+'Tuition Centre Command Center';
@@ -752,8 +801,8 @@ async function masuk(id,pw){
   const{error}=await sb.auth.signInWithPassword({email,password:pw});
   if(error)throw new Error(/invalid/i.test(error.message)?'E-mel / nombor telefon atau kata laluan salah.':error.message);
   await loadMe();
-  if(!CUR)throw new Error('Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen.');
-  location.hash='#'+NAV.find(n=>n[2].includes(CUR.peranan))[0];
+  if(!CUR&&!IS_ADMIN)throw new Error(GANTUNG.length?'Akaun pusat ini digantung sementara. Sila hubungi penyedia sistem.':'Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen.');
+  location.hash='#'+(IS_ADMIN?'admin':NAV.find(n=>n[2].includes(CUR.peranan))[0]);
 }
 
 document.addEventListener('click',async e=>{
@@ -761,7 +810,11 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,sid=b.dataset.s,st=S?.students.find(x=>x.id===sid),m=F.m;
   if(a==='close')closeM();
-  else if(a==='logout'){await sb.auth.signOut();ME=null;AHLI=[];CUR=null;S=null;location.hash='#login';render()}
+  else if(a==='af'){F.af=b.dataset.f;render()}
+  else if(a==='admReload')run(loadAdmin,'Senarai dikemas kini');
+  else if(a==='admUrus')admOpen(b.dataset.p);
+  else if(a==='admDelBayar'){if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Padam?';b.style.color='var(--red)';return}const pid=b.dataset.p;if(await run(async()=>{chk(await sb.rpc('tu_admin_padam_bayar',{p_id:b.dataset.i}));await loadAdmin()},'Rekod dipadam. Tarikh tamat tidak berubah — ubah manual jika perlu.'))admOpen(pid)}
+  else if(a==='logout'){await sb.auth.signOut();ME=null;AHLI=[];CUR=null;S=null;IS_ADMIN=false;ADM=null;GANTUNG=[];location.hash='#login';render()}
   else if(a==='remind'&&st){const t=remind(st,m);openM('Peringatan yuran',`<p class="mut">Kepada ${esc(st.wali)} · ${esc(st.tel)}</p><textarea id="msg" readonly>${esc(t)}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin mesej</button><a class="btn lime" href="${esc(wa(st.tel,t))}" target="_blank" rel="noopener">Buka WhatsApp</a></div>`)}
   else if(a==='remindAll'){const ow=owes(m);if(!ow.length)return toast('Tiada tunggakan');openM(`Peringatan untuk ${ow.length} ibu bapa`,`<textarea id="msg" readonly>${esc(ow.map(x=>x.tel+'\n'+remind(x,m)).join('\n\n— — —\n\n'))}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin semua</button></div>`)}
   else if(a==='copy')copy($('#msg').value,$('#msg'));
@@ -805,7 +858,9 @@ document.addEventListener('click',async e=>{
 document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target,btn=f.querySelector('button:not([type=button])');
   const lock=async work=>{if(btn)btn.disabled=true;try{await work()}finally{if(btn)btn.disabled=false}};
-  if(f.id==='fLogin')lock(async()=>{showErr('#lerr','');try{await masuk($('#lid').value,$('#lpw').value);f.reset();render()}catch(x){showErr('#lerr',x.message)}});
+  if(f.id==='fAdm'){const pid=f.dataset.p;const ok=await run(async()=>{chk(await sb.rpc('tu_admin_kemas',{p_pusat:pid,p_pakej:$('#amPakej').value,p_harga:$('#amHarga').value===''?null:r2(+$('#amHarga').value),p_tamat_percubaan:$('#amTP').value||null,p_langganan_tamat:$('#amLT').value||null,p_status:$('#amStatus').value,p_catatan:$('#amCat').value}));await loadAdmin()},'Pusat dikemas kini');if(ok)admOpen(pid)}
+  else if(f.id==='fAdmBayar'){const pid=f.dataset.p,amt=r2(+$('#abAmaun').value),bln=Math.round(+$('#abBulan').value);if(!(amt>0)||!(bln>=1)){toast('Isi jumlah dan bilangan bulan');return}let tamat='';const ok=await run(async()=>{tamat=chk(await sb.rpc('tu_admin_bayar',{p_pusat:pid,p_amaun:amt,p_bulan:bln,p_pakej:$('#abPakej').value,p_cara:$('#abCara').value,p_catatan:$('#abCat').value}));await loadAdmin()},'');if(ok){toast(`Langganan aktif hingga ${fmtD(tamat)}`);admOpen(pid)}}
+  else if(f.id==='fLogin')lock(async()=>{showErr('#lerr','');try{await masuk($('#lid').value,$('#lpw').value);f.reset();render()}catch(x){showErr('#lerr',x.message)}});
   else if(f.id==='fMula')lock(async()=>{showErr('#merr','');try{const email=$('#mEmail').value.trim().toLowerCase(),pw=$('#mPw').value;await fn({action:'daftar_pusat',nama_pusat:$('#mPusat').value,nama:$('#mNama').value,tel:$('#mTel').value,email,password:pw});await masuk(email,pw);location.hash='#papan';f.reset();render();toast('Pusat berjaya didaftarkan. Mula dengan tambah kelas di Tetapan.')}catch(x){showErr('#merr',x.message)}});
   else if(f.id==='fAktif')lock(async()=>{showErr('#aerr','');try{const tel=$('#aTel').value,pw=$('#aPw').value;await fn({action:'aktif_ibubapa',tel,kod:$('#aKod').value,password:pw});await masuk(tel,pw);f.reset();render();toast('Akaun ibu bapa aktif')}catch(x){showErr('#aerr',x.message)}});
   else if(f.id==='fDaftar')lock(async()=>{showErr('#derr','');try{chk(await sb.rpc('tu_hantar_daftar',{p_slug:PARAMS.get('p'),p_nama:$('#dn').value,p_sekolah:$('#ds').value,p_kelas:$('#dk').value||null,p_wali:$('#dw').value,p_tel:$('#dt').value,p_emel:$('#de').value,p_catatan:$('#dc').value}));$('#dDoneT').textContent=`Permohonan ${$('#dn').value.trim()} telah diterima. ${BORANG.pusat.nama} akan hubungi ${$('#dw').value.trim()} di ${$('#dt').value.trim()} melalui WhatsApp selepas disemak.`;$('#dForm').hidden=true;$('#dDone').hidden=false}catch(x){showErr('#derr',x.message)}});
@@ -833,6 +888,7 @@ document.addEventListener('change',async e=>{
   if(t.id==='bulan'){F.m=t.value;run(async()=>{},'', 'bulan')}
   else if(t.id==='tukarPusat'){try{localStorage.setItem('tu-pusat',t.value)}catch(x){}CUR=AHLI.find(a=>a.pusat_id===t.value);F.kc=F.pc=F.ls='';run(async()=>{},'Pusat ditukar','pusat')}
   else if(t.id==='lsel'){F.ls=t.value;render()}
+  else if(t.id==='abPakej'){const h=HARGA[t.value]||0,b2=Math.max(1,+$('#abBulan').value||1);$('#abAmaun').value=h*b2}
   else if(t.name==='cara'&&P){P.cara=t.value}
   else if(t.classList.contains('sc')){
     const T=(S.tests[F.pc+'|'+F.m]||[]).find(x=>x.id===t.dataset.t);if(!T)return;
@@ -843,7 +899,9 @@ document.addEventListener('change',async e=>{
   }
 });
 document.addEventListener('input',e=>{
-  if(e.target.id==='yq'){F.q=e.target.value;render()}
+  if(e.target.id==='aq'){F.aq=e.target.value;render()}
+  else if(e.target.id==='abBulan'||e.target.id==='abPakej'){const h=HARGA[$('#abPakej').value]||0,b2=Math.max(1,+$('#abBulan').value||1);$('#abAmaun').value=h*b2}
+  else if(e.target.id==='yq'){F.q=e.target.value;render()}
   else if(e.target.id==='pq'){F.pq=e.target.value;render()}
   else if(e.target.id==='note'){
     const st=S.students.find(x=>x.id===F.ls);if(!st)return;const k=st.id+'|'+F.m,val=e.target.value,mo=F.m;
