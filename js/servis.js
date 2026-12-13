@@ -202,7 +202,9 @@ function blank() {
     payments: [], notes: "", status: "dalam_proses" };
 }
 function fromRow(r) {
-  return { ...blank(), ...r, odo_in: r.odo_in ?? "", odo_next: r.odo_next ?? "", next_date: r.next_date || "", discount: r.discount ? String(r.discount) : "",
+  const b = blank(), safe = {};
+  for (const k of Object.keys(r || {})) safe[k] = r[k] == null && typeof b[k] === "string" ? "" : r[k];
+  return { ...b, ...safe, odo_in: r.odo_in ?? "", odo_next: r.odo_next ?? "", next_date: r.next_date || "", discount: r.discount ? String(r.discount) : "",
     items: (r.items || []).map(i => ({ part: i.part || "", desc: i.desc || "", qty: String(i.qty ?? 1), price: String(i.price ?? "") })),
     labour: (r.labour || []).map(i => ({ desc: i.desc || "", amount: String(i.amount ?? "") })),
     payments: (r.payments || []).map(p => ({ date: p.date || today(), amount: String(p.amount ?? ""), method: p.method || "Tunai", ref: p.ref || "" })) };
@@ -307,6 +309,7 @@ function onEdInput(e) {
 }
 
 function clean(J) {
+  for (const k of ["cust_name","cust_phone","plate","make","model","chassis","engine_no","cc","next_notes","mechanic","diagnosis","discount","odo_in","odo_next","next_date","job_date"]) J[k] = J[k] == null ? "" : String(J[k]);
   return {
     job_date: J.job_date || today(), customer_id: J.customer_id || null, cust_name: J.cust_name.trim(), cust_phone: J.cust_phone.trim() || null,
     plate: String(J.plate).toUpperCase().replace(/\s+/g, ""), make: J.make.trim() || null, model: J.model.trim() || null, chassis: J.chassis.trim() || null,
@@ -340,7 +343,8 @@ async function save(silent) {
   } catch (e) { toast("Gagal simpan: " + (e?.message || e)); return null; } finally { S.busy = false; }
 }
 
-async function onEdClick(e) {
+function onEdClick(e) { onEdClick2(e).catch(err => { S.busy = false; toast("Ralat: " + (err?.message || err)); }); }
+async function onEdClick2(e) {
   const b = e.target.closest("[data-a]"); if (!b || !S.J) return;
   const a = b.dataset.a, J = S.J;
   if (a === "close") { closeEditor(); render(); }
