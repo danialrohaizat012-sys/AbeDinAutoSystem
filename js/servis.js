@@ -379,7 +379,7 @@ function docHtml(r, kind) {
   const veh = `<tr><th>No. Kenderaan</th><th>Jenama</th><th>Model</th><th>No. Chassis</th><th>No. Enjin</th><th>CC</th></tr><tr><td class="c b">${esc(r.plate)}</td><td class="c">${esc(r.make || "-")}</td><td class="c">${esc(r.model || "-")}</td><td class="c">${esc(r.chassis || "-")}</td><td class="c">${esc(r.engine_no || "-")}</td><td class="c">${esc(r.cc || "-")}</td></tr>`;
   const status = t.total > 0 && t.bal <= 0 ? '<span class="stamp ok">LUNAS</span>' : t.paid > 0 ? '<span class="stamp part">BAYARAN SEBAHAGIAN</span>' : (isR ? "" : '<span class="stamp due">BELUM DIBAYAR</span>');
   return `<!doctype html><html lang="ms"><head><meta charset="utf-8"><title>${isR ? "Resit" : "Invois"} ${esc(r.job_no)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:13px/1.45 Arial,Helvetica,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#111;font:13px/1.45 Arial,Helvetica,sans-serif;min-width:794px}
 .page{max-width:794px;margin:0 auto;padding:26px 28px 30px}
 .top{display:flex;gap:16px;align-items:center;border-bottom:3px solid #f5c400;padding-bottom:14px}
 .top img{width:84px;height:84px;object-fit:contain;background:#000;border-radius:8px}.top .co{flex:1;font-size:12px;color:#333}.top .co b{display:block;font-size:20px;color:#000;letter-spacing:.02em}
@@ -421,7 +421,7 @@ ${!isR && t.bal > 0 ? `<div class="pay"><img src="${origin}${COMPANY.qr}" alt="D
 <p>4. Penjelasan bayaran segera adalah amat dihargai oleh kami.</p></div>
 <div class="sign"><div><i>Tandatangan pelanggan</i></div><div><i>Disahkan oleh ${COMPANY.name}</i></div></div>
 <div class="foot">Nota: Dokumen ini dijana oleh sistem Abe Din Auto${isR ? " dan sah tanpa tandatangan" : ""}.</div>
-</div></body></html>`;
+</div><script>(function(){var z=Math.min(1,(window.innerWidth||794)/794);if(z<1)document.body.style.zoom=z})();</script></body></html>`;
 }
 
 function waText(r, kind) {
@@ -434,19 +434,54 @@ function waText(r, kind) {
 }
 
 function openDoc(r, kind) {
-  const dv = $("dv"), no = waNo(r.cust_phone);
-  const wa = `https://wa.me/${no}?text=${encodeURIComponent(waText(r, kind))}`;
-  dv.innerHTML = `<div class="docbar"><button class="btn sm pri" data-d="print">Cetak / Simpan PDF</button><a class="btn sm wa" data-d="wa" href="${wa}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">WhatsApp pelanggan</a>${kind === "invois" ? '<button class="btn sm" data-d="resit">Lihat resit</button>' : '<button class="btn sm" data-d="invois">Lihat invois</button>'}<button class="btn sm" data-d="close">Tutup</button></div><iframe class="doc" id="docf" title="${kind}"></iframe>`;
-  dv.classList.add("show");
+  const dv = $("dv"), no = waNo(r.cust_phone), label = kind === "resit" ? "Resit" : "Invois";
+  const waUrl = () => `https://wa.me/${no}?text=${encodeURIComponent(waText(r, kind))}`;
+  dv.innerHTML = `<div class="docbar">
+    <button class="btn sm wa" data-d="share">📎 Kongsi PDF ke WhatsApp</button>
+    <button class="btn sm pri" data-d="dl">⬇ Muat turun PDF</button>
+    <button class="btn sm" data-d="open"${no ? "" : " disabled"}>💬 WhatsApp (mesej sahaja)</button>
+    ${kind === "invois" ? '<button class="btn sm" data-d="resit">Lihat resit</button>' : '<button class="btn sm" data-d="invois">Lihat invois</button>'}
+    <button class="btn sm" data-d="close">Tutup</button>
+    <div class="mute" id="docmsg" style="flex-basis:100%"></div></div><iframe class="doc" id="docf" title="${kind}"></iframe>`;
+  dv.classList.add("show"); dv.scrollTop = 0;
   $("docf").srcdoc = docHtml(r, kind);
-  dv.onclick = e => {
-    const b = e.target.closest("[data-d]"); if (!b) return;
+  let pdf = null;
+  const msg = t => { const m = $("docmsg"); if (m) m.textContent = t; };
+  const getPdf = async () => {
+    if (pdf) return pdf;
+    msg("Menjana PDF…");
+    const { buildServicePdf } = await import("./servis-pdf.js?v=1");
+    pdf = await buildServicePdf(r, kind, { ...COMPANY, logo: location.origin + COMPANY.logo, qr: location.origin + COMPANY.qr });
+    msg(""); return pdf;
+  };
+  const download = p => { const u = URL.createObjectURL(p.file); const a = document.createElement("a"); a.href = u; a.download = p.fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  getPdf().catch(() => {}); // sedia awal supaya butang kongsi terus dalam gerak isyarat pengguna
+  dv.onclick = async e => {
+    const b = e.target.closest("[data-d]"); if (!b || b.disabled) return;
     const d = b.dataset.d;
-    if (d === "close") dv.classList.remove("show");
-    else if (d === "print") { const w = $("docf").contentWindow; w.focus(); w.print(); }
-    else if (d === "resit" || d === "invois") {
+    if (d === "close") { dv.classList.remove("show"); return; }
+    if (d === "open") { if (no) window.open(waUrl(), "_blank"); return; }
+    if (d === "resit" || d === "invois") {
       if (d === "resit" && !(r.payments || []).length) { toast("Belum ada bayaran untuk dijana resit"); return; }
-      openDoc(r, d);
+      openDoc(r, d); return;
+    }
+    let p;
+    try { p = await getPdf(); } catch (err) { msg("Gagal jana PDF: " + (err?.message || err)); return; }
+    if (d === "dl") { download(p); msg(label + " PDF dimuat turun: " + p.fname); return; }
+    if (d === "share") {
+      const files = [p.file];
+      if (!(navigator.canShare && navigator.canShare({ files })) || typeof navigator.share !== "function") {
+        download(p); msg("Peranti ini tidak menyokong kongsi fail terus. PDF telah dimuat turun; lampirkan dalam WhatsApp."); return;
+      }
+      try { await navigator.clipboard?.writeText(waText(r, kind)); } catch (_) {}
+      try {
+        await navigator.share({ files, text: waText(r, kind), title: label + " " + r.job_no });
+        msg("Menu kongsi dibuka. Pilih WhatsApp dan pelanggan. Jika mesej tiada, tampal (mesej telah disalin).");
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        try { await navigator.share({ files, title: label + " " + r.job_no }); msg("PDF dikongsi. Mesej telah disalin — tampal dalam WhatsApp."); }
+        catch (e2) { if (e2?.name !== "AbortError") { download(p); msg("Tidak dapat kongsi. PDF telah dimuat turun; lampirkan dalam WhatsApp."); } }
+      }
     }
   };
 }
