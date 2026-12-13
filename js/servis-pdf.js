@@ -1,5 +1,5 @@
 // Abe Din Auto – penjana PDF Invois / Resit Servis Kenderaan (V176.1). Guna pdf-lib (/assets/vendor/pdf-lib.min.js).
-// Susun atur ikut dokumen HTML dalam servis.js; berbilang muka surat bila item panjang.
+// Susun atur ikut dokumen HTML dalam servis.js; sentiasa 1 muka A4 (dikecilkan automatik bila item panjang).
 const num = v => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
 const rm = v => Number(v || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dmy = d => { if (!d) return "-"; const [y, m, dd] = String(d).slice(0, 10).split("-"); return y ? `${dd}/${m}/${y}` : "-"; };
@@ -56,9 +56,8 @@ export async function buildServicePdf(r, kind, company) {
     return out;
   };
   const rect = (x, yy, w, h, o = {}) => page.drawRectangle({ x, y: yy, width: w, height: h, color: o.fill, borderColor: o.border, borderWidth: o.border ? (o.bw || 0.8) : 0 });
-  let pageNo = 0;
   const newPage = () => {
-    page = doc.addPage([W, H]); pageNo++;
+    page = doc.addPage([W, H]);
     // Kepala syarikat
     let lx = M;
     if (logo) { const h = 62, w = logo.width * h / logo.height; rect(M, H - M - h, w, h, { fill: rgb(0, 0, 0) }); page.drawImage(logo, { x: M, y: H - M - h, width: w, height: h }); lx = M + w + 14; }
@@ -68,9 +67,7 @@ export async function buildServicePdf(r, kind, company) {
     txt("Tel / WhatsApp: " + company.tel, lx, H - M - 53, { size: 8.5, color: mut });
     rect(M, H - M - 74, W - 2 * M, 2.5, { fill: y });
     top = H - M - 92;
-    if (pageNo > 1) { txt((isR ? "RESIT " : "INVOIS ") + r.job_no + " (sambungan)", M, top, { bold: true, size: 10 }); top -= 18; }
   };
-  const need = h => { if (top - h < 60) newPage(); };
   newPage();
 
   // Tajuk + cop status
@@ -126,7 +123,6 @@ export async function buildServicePdf(r, kind, company) {
   const row = (cells, o = {}) => {
     const lines = wrap(cells[2], c[3] - c[2] - 8, 9);
     const h = Math.max(17, 6 + lines.length * 11);
-    if (top - h < 60) { newPage(); drawHead(); }
     rect(M, top - h, W - 2 * M, h, { border: grid, fill: o.sec ? soft : undefined });
     for (let i = 1; i < 6; i++) if (!o.sec || i === 1) page.drawLine({ start: { x: c[i], y: top }, end: { x: c[i], y: top - h }, thickness: 0.8, color: grid });
     if (o.sec) { const w = txt(cells[2], c[1] + 5, top - 12, { bold: true, size: 9.5 }); page.drawLine({ start: { x: c[1] + 5, y: top - 14 }, end: { x: c[1] + 5 + w, y: top - 14 }, thickness: 0.8, color: ink }); }
@@ -140,14 +136,13 @@ export async function buildServicePdf(r, kind, company) {
     }
     top -= h;
   };
-  need(60); drawHead();
+  drawHead();
   const items = r.items || [], lab = r.labour || [];
   if (items.length) { row(["", "", "ITEM BARANG"], { sec: true }); items.forEach((i, n) => row([n + 1 + ".", i.part, i.desc, num(i.qty).toFixed(2) + " PC", rm(i.price), rm(num(i.qty) * num(i.price))])); }
   if (lab.length) { row(["", "", "CAJ UPAH"], { sec: true }); lab.forEach((i, n) => row([n + 1 + ".", "", i.desc, "", "", rm(i.amount)])); }
   top -= 10;
 
   // Jumlah
-  need(110);
   const tl = [["Jumlah Harga Barang (RM)", rm(t.parts)], ["Jumlah Caj Upah (RM)", rm(t.labour)], ["Jumlah Diskaun (RM)", rm(t.disc)], ["Jumlah Keseluruhan (RM)", rm(t.total), "big"], ["Jumlah Telah Dibayar (RM)", rm(t.paid)], [(t.over ? "Lebihan Bayaran" : "Jumlah Baki") + " (RM)", rm(t.over || t.bal), "b"]];
   const tx0 = W - M - 230;
   tl.forEach(([k, v, s]) => {
@@ -160,7 +155,6 @@ export async function buildServicePdf(r, kind, company) {
   const block = (title, body) => {
     const lines = wrap(String(body).split(/\n/).map(x => x.trim()).filter(Boolean).map(x => x.startsWith("-") ? x : "- " + x).join("\n"), W - 2 * M - 20, 9.5);
     const h = 12 + lines.length * 13;
-    need(h + 24);
     txt(title, M, top - 10, { bold: true, size: 10.5 }); top -= 18;
     rect(M, top - h, W - 2 * M, h, { border: rgb(0.75, 0.75, 0.75) });
     lines.forEach((ln, k) => txt(ln, M + 10, top - 14 - k * 13, { size: 9.5 }));
@@ -171,11 +165,9 @@ export async function buildServicePdf(r, kind, company) {
 
   const pays = r.payments || [];
   if (pays.length) {
-    need(40 + Math.min(pays.length, 6) * 17);
     txt("Transaksi / Sejarah Pembayaran", M, top - 10, { bold: true, size: 10.5 }); top -= 18;
     const pc = [M, M + 30, M + 120, W - M - 110, W - M];
     const prow = (cells, hd) => {
-      need(17);
       rect(M, top - 17, W - 2 * M, 17, { border: grid, fill: hd ? head : undefined });
       for (let i = 1; i < 4; i++) page.drawLine({ start: { x: pc[i], y: top }, end: { x: pc[i], y: top - 17 }, thickness: 0.8, color: grid });
       txt(cells[0], (pc[0] + pc[1]) / 2, top - 12, { size: 9, center: true, bold: hd });
@@ -190,7 +182,6 @@ export async function buildServicePdf(r, kind, company) {
   }
 
   if (qr) {
-    need(110);
     rect(M, top - 96, W - 2 * M, 96, { border: rgb(0.6, 0.6, 0.6) });
     const qh = 82, qw = qr.width * qh / qr.height; page.drawImage(qr, { x: M + 8, y: top - 89, width: qw, height: qh });
     const x = M + qw + 22;
@@ -206,19 +197,23 @@ export async function buildServicePdf(r, kind, company) {
     "Kenderaan yang telah siap diselenggara / dibaiki hanya dibenarkan diambil / dibawa balik oleh pelanggan setelah pembayaran telah selesai dibuat.",
     "Penjelasan bayaran segera adalah amat dihargai oleh kami."];
   const tlines = terms.map(s => wrap(s, W - 2 * M - 16, 8.5));
-  need(24 + tlines.reduce((a, l) => a + l.length * 11 + 3, 0));
   txt("Terma & Syarat", M, top - 10, { bold: true, size: 10.5 }); top -= 22;
   tlines.forEach((ls, i) => { txt(i + 1 + ".", M, top, { size: 8.5 }); ls.forEach(ln => { txt(ln, M + 14, top, { size: 8.5, color: rgb(0.2, 0.2, 0.22) }); top -= 11; }); top -= 3; });
 
-  need(80); top -= 40;
+  top -= 34;
   const sw2 = (W - 2 * M - 40) / 2;
   [["Tandatangan pelanggan", M], ["Disahkan oleh " + company.name, M + sw2 + 40]].forEach(([s, x]) => {
     page.drawLine({ start: { x, y: top }, end: { x: x + sw2, y: top }, thickness: 0.8, color: ink });
     txt(s, x + sw2 / 2, top - 12, { size: 9, center: true });
   });
 
-  const pages = doc.getPages();
-  pages.forEach((p, i) => { page = p; txt(`Dokumen ini dijana oleh sistem ${company.name}${isR ? " dan sah tanpa tandatangan" : ""}.  Muka surat ${i + 1}/${pages.length}`, W / 2, 30, { size: 7.5, color: mut, center: true }); });
+  // Muatkan dalam 1 A4: jika kandungan melepasi ruang bawah, kecilkan keseluruhan muka (tengah, rapat atas).
+  const low = top - 16, floor = 42; // bawah teks tandatangan; ruang untuk nota kaki
+  const k = Math.min(1, (H - M - floor) / (H - M - low));
+  const dx = W * (1 - k) / 2, dy = (H - M) * (1 - k);
+  // Nota kaki dilukis dalam koordinat songsang supaya kekal saiz asal di bawah muka.
+  txt(`Dokumen ini dijana oleh sistem ${company.name}${isR ? " dan sah tanpa tandatangan" : ""}.`, (W / 2 - dx) / k, (30 - dy) / k, { size: 7.5 / k, color: mut, center: true });
+  if (k < 1) { page.scaleContent(k, k); page.translateContent(dx, dy); }
 
   const bytes = await doc.save();
   const fname = `${isR ? "Resit" : "Invois"}-${r.job_no}-${r.plate}.pdf`.replace(/[^\w.-]+/g, "-");

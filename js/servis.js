@@ -399,7 +399,7 @@ h4{margin:18px 0 5px;font-size:14px}.box{border:1px solid #bbb;border-radius:6px
 .terms{font-size:11.5px;color:#333;margin-top:16px}.terms p{margin:0 0 5px}
 .sign{display:flex;justify-content:space-between;gap:30px;margin-top:34px;font-size:12px}.sign div{flex:1;text-align:center}.sign i{display:block;border-top:1px solid #111;margin-top:46px;padding-top:4px;font-style:normal}
 .foot{text-align:center;color:#666;font-size:10.5px;margin-top:22px}
-@media print{@page{margin:10mm}.page{padding:0}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{@page{size:A4;margin:8mm}.page{padding:0;break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="page">
 <div class="top"><img src="${origin}${COMPANY.logo}" alt=""><div class="co"><b>${COMPANY.name}</b>No. Pendaftaran: ${COMPANY.reg}<br>${COMPANY.addr}<br>Tel / WhatsApp: ${COMPANY.tel}</div></div>
 <div class="ttl">${isR ? "RESIT BAYARAN" : "INVOIS SERVIS"} ${status}</div>
@@ -425,7 +425,7 @@ ${!isR && t.bal > 0 ? `<div class="pay"><img src="${origin}${COMPANY.qr}" alt="D
 <p>4. Penjelasan bayaran segera adalah amat dihargai oleh kami.</p></div>
 <div class="sign"><div><i>Tandatangan pelanggan</i></div><div><i>Disahkan oleh ${COMPANY.name}</i></div></div>
 <div class="foot">Nota: Dokumen ini dijana oleh sistem Abe Din Auto${isR ? " dan sah tanpa tandatangan" : ""}.</div>
-</div><script>(function(){var z=Math.min(1,(window.innerWidth||794)/794);if(z<1)document.body.style.zoom=z})();</script></body></html>`;
+</div><script>(function(){var z=Math.min(1,(window.innerWidth||794)/794);if(z<1)document.body.style.zoom=z;var p=document.querySelector('.page');addEventListener('beforeprint',function(){document.body.style.zoom=1;p.style.zoom=1;var h=p.scrollHeight;if(h>1040)p.style.zoom=1040/h});addEventListener('afterprint',function(){p.style.zoom='';if(z<1)document.body.style.zoom=z})})();</script></body></html>`;
 }
 
 function waText(r, kind) {
@@ -454,7 +454,7 @@ function openDoc(r, kind) {
   const getPdf = async () => {
     if (pdf) return pdf;
     msg("Menjana PDF…");
-    const { buildServicePdf } = await import("./servis-pdf.js?v=1");
+    const { buildServicePdf } = await import("./servis-pdf.js?v=2");
     pdf = await buildServicePdf(r, kind, { ...COMPANY, logo: location.origin + COMPANY.logo, qr: location.origin + COMPANY.qr });
     msg(""); return pdf;
   };
