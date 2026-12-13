@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tuition Centre Command Center</title>
+<meta name="description" content="Sistem pengurusan pusat tuisyen: yuran, kehadiran, prestasi, laporan hujung bulan dan portal ibu bapa dalam satu skrin.">
+<meta name="theme-color" content="#1d2f9e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#080d2e);--ink:light-dark(#0d1440,#eef0ff);--mut:light-dark(#5a6190,#a3a9d6);--line:light-dark(#dfe3f5,#252d61);--card:light-dark(#ffffff,#0f1640);--soft:light-dark(#f1f3fd,#18205a);--hb:light-dark(#1d2f9e,#111a5e);--acc2:light-dark(#1d2f9e,#8796ff);--lime:#b6f03c;--red:light-dark(#d7133a,#ff5c7a);--ok:#12a150}
+*{box-sizing:border-box;min-width:0}
+html{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+body.busy{cursor:progress}
+select,input,textarea,button{font:inherit;font-size:16px}
+select,input,textarea{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+button,.btn{min-height:44px;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;background:var(--acc2);color:light-dark(#fff,#080d2e);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button:disabled{opacity:.55;cursor:progress}
+.lime{background:var(--lime);color:#0d1440}.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+.mut{color:var(--mut)}.red{color:var(--red)}.sm{font-size:14px}
+.scroll{overflow-x:auto}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{background:var(--hb);color:#fff}
+.bar,.hero,nav{max-width:1240px;margin:0 auto;padding-inline:max(4vw,16px)}
+.bar{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding-block:14px}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:44px;height:44px;border-radius:12px;background:var(--lime);display:grid;place-items:center;flex:none}
+.brand b{font-size:17px;display:block;line-height:1.2}.brand small{opacity:.8;font-size:13px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.top select{background:#fff;color:#0d1440;border:0;width:auto;font-weight:700}
+.top .ghost{color:#fff;border-color:rgb(255 255 255/.45)}
+.who{font-size:14px;line-height:1.25;text-align:right}.who span{display:block;opacity:.75;font-size:13px}
+.hero{padding-block:14px 22px}
+.hero h1{font-size:clamp(30px,4.6vw,48px);line-height:1.05;margin:0 0 8px;font-weight:800;max-width:22ch}
+.hero p{margin:0;opacity:.88;max-width:62ch}
+.trial{display:inline-block;margin-top:10px;background:rgb(255 255 255/.14);border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700}
+nav{display:flex;gap:6px;padding-bottom:14px}
+nav:empty{display:none}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 16px;border-radius:999px;font-weight:700;font-size:15px;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+nav a.on{background:var(--lime);color:#0d1440}
+nav a i{font-style:normal;background:var(--red);color:#fff;border-radius:99px;font-size:12px;padding:1px 7px}
+
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,36px) max(4vw,16px) 60px}
+h2{font-size:20px;margin:0 0 10px;line-height:1.2}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-bottom:16px}
+.kpi,.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.kpi small{color:var(--mut);font-weight:700;font-size:14px}
+.kpi b{display:block;font-size:32px;line-height:1.15;margin:4px 0 2px;font-weight:800}
+.kpi span{font-size:14px}
+.bar-t{height:10px;background:var(--soft);border-radius:99px;overflow:hidden;margin-top:10px}
+.bar-t i{display:block;height:100%;background:var(--ok);border-radius:99px}
+.panel{margin-bottom:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.grid2 .panel{margin:0}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.ph h2{margin:0}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.row .mut{font-size:14px}
+.rt{display:flex;align-items:center;gap:12px}
+.tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap}
+.t-ok{background:#d9f7e4;color:#0b6b35}.t-bad{background:#ffe0e6;color:#a8102d}.t-part{background:#fff1c7;color:#7a5600}.t-off{background:var(--soft);color:var(--mut)}
+.tlc{padding:12px 0;border-top:1px solid var(--line)}.tlc:first-of-type{border-top:0}
+.tlh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:15px}
+.tl{display:flex;margin-top:10px}
+.st{flex:1;background:none;color:var(--ink);padding:0;display:grid;justify-items:center;gap:4px;position:relative;font-weight:700;font-size:13px}
+.st::before{content:"";position:absolute;top:14px;left:-50%;right:50%;height:3px;background:var(--line)}
+.st:first-child::before{display:none}.st.done::before{background:var(--acc2)}
+.st i{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;position:relative;z-index:1;border:3px solid var(--line);background:var(--card);color:#fff;font-size:15px}
+.st.done i{background:var(--acc2);border-color:var(--acc2);color:light-dark(#fff,#080d2e)}
+.st.miss i{border-color:var(--red)}.st.miss span{color:var(--red)}.st.next span{color:var(--mut)}
+.note{background:#fff1c7;color:#5c4100;border-radius:14px;padding:14px 16px;margin-bottom:16px;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-weight:600}
+.steps{margin:0;padding-left:20px}.steps li{margin:6px 0}.steps li.ok{color:var(--mut);text-decoration:line-through}
+
+.gate{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;align-items:start}
+form.f{display:grid;gap:12px}
+form.f label,.box label,.grid-f label{display:grid;gap:4px;font-weight:700;font-size:14px}
+.grid-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;align-items:end}
+.grid-f .full{grid-column:1/-1}
+.err{color:var(--red);font-weight:700;font-size:14px;margin:0}
+.done-box{text-align:center;padding:24px 8px}
+.done-box b{font-size:26px;display:block;line-height:1.2;margin-bottom:6px}
+.linkbox{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.linkbox input{flex:1 1 260px}
+
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.tools input{max-width:320px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:999px;font-weight:700}
+.chip.on{background:var(--acc2);color:light-dark(#fff,#080d2e);border-color:var(--acc2)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:700;white-space:nowrap}
+td .mut{font-size:13px}
+tr.off td{opacity:.55}
+.num{text-align:right;white-space:nowrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.sumrow{display:flex;gap:24px;flex-wrap:wrap;margin:4px 0 14px;font-size:15px}
+.sumrow b{font-size:22px;display:block}
+@media(max-width:700px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mut);font-size:13px;font-weight:700}.stack td:empty{display:none}}
+.seg{display:flex;gap:6px}
+.seg button{background:var(--soft);color:var(--ink)}
+.seg .h.on{background:var(--ok);color:#fff}.seg .t.on{background:var(--red);color:#fff}
+.warn{background:#fff1c7;color:#7a5600;border-radius:10px;padding:10px 14px;margin:10px 0;font-weight:600}
+.lbl{font-weight:700;font-size:14px;color:var(--mut);margin:14px 0 8px}
+.sc{width:84px;text-align:center}
+.x{background:none;color:var(--mut);min-height:32px;padding:0 6px;font-size:18px}
+#fTest{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#fTest input{max-width:260px}
+.lnav{display:flex;gap:8px;align-items:center;margin-bottom:16px}
+.lnav select{flex:1}
+.rep{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--card);margin-bottom:16px}
+.rh{background:var(--hb);color:#fff;padding:20px}
+.rh small{color:var(--lime);font-weight:700;font-size:14px}
+.rh h3{margin:4px 0;font-size:clamp(24px,3.4vw,32px);line-height:1.1}
+.rh span{opacity:.85;font-size:15px}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.rgrid>div{padding:18px 20px;border-top:1px solid var(--line)}
+.rgrid small{color:var(--mut);font-weight:700;font-size:14px}
+.rgrid>div>b{display:block;font-size:34px;line-height:1.15;font-weight:800}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dot{font-size:13px;padding:4px 8px;border-radius:8px;background:var(--soft);font-weight:700}
+.dot.h{background:#d9f7e4;color:#0b6b35}.dot.t{background:#ffe0e6;color:#a8102d}
+.sb{display:grid;grid-template-columns:minmax(0,1fr) 80px 44px;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+.sb .bar-t{margin:0}.sb .bar-t i{background:var(--acc2)}.sb em{font-style:normal;font-weight:700;text-align:right}
+#note{min-height:96px;resize:vertical}
+.rnote{padding:16px 20px;border-top:1px solid var(--line)}.rnote small{color:var(--mut);font-weight:700;font-size:14px}.rnote p{margin:4px 0 0;white-space:pre-wrap}
+.rpay{padding:16px 20px;border-top:1px solid var(--line);background:var(--soft);display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.rpay b{font-size:22px}
+.rres{padding:6px 20px 14px;border-top:1px solid var(--line)}
+.linkb{background:none;color:var(--acc2);padding:0 4px;text-decoration:underline}
+.manual{white-space:pre-wrap;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px;margin-top:8px;font-size:15px}
+
+.modal{position:fixed;inset:0;background:rgb(5 8 30/.6);display:grid;place-items:center;padding:16px;z-index:9}
+.box{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;width:min(540px,100%);max-height:90vh;overflow:auto}
+.box h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.box form{display:grid;gap:12px}
+.box textarea{min-height:200px}
+.hist{font-size:14px;margin-top:14px}
+.opts{display:grid;gap:8px}
+.opt{display:flex!important;align-items:center;gap:10px!important;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px!important}
+.opt input{width:20px;min-height:20px;margin:0}
+.gw{border:2px dashed var(--line);border-radius:14px;padding:16px;text-align:center}
+.gw b{font-size:32px;display:block}
+.sim{background:#fff1c7;color:#5c4100;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;margin:10px 0}
+.rc{border:1px solid var(--line);border-radius:14px;padding:16px}
+.rc .row{font-size:15px}
+.ok-big{font-size:24px;font-weight:800;color:var(--ok);margin:0 0 8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0d1440;color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:10;max-width:calc(100% - 32px)}
+.loading{padding:40px 0;text-align:center;color:var(--mut);font-weight:700}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <div class="brand">
+      <span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1d2f9e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/></svg></span>
+      <div><b id="pusat">Tuition Centre Command Center™</b><small id="pusatSub">Sistem pengurusan pusat tuisyen</small></div>
+    </div>
+    <div class="ctl">
+      <div class="who" id="who"></div>
+      <select id="tukarPusat" aria-label="Tukar pusat" hidden></select>
+      <select id="bulan" aria-label="Bulan" hidden></select>
+      <button class="ghost" id="logout" data-a="logout" hidden>Log keluar</button>
+    </div>
+  </div>
+  <div class="hero">
+    <h1 id="heroT">Memuatkan…</h1>
+    <p id="heroS"></p>
+    <span class="trial" id="trial" hidden></span>
+  </div>
+  <nav class="scroll" id="nav"></nav>
+</header>
+
+<main>
+<div class="loading" id="loading">Memuatkan…</div>
+
+<section class="view" id="v-login" hidden>
+  <div class="gate">
+    <div class="panel">
+      <h2>Log masuk</h2>
+      <form class="f" id="fLogin">
+        <label>E-mel (pemilik / guru) atau no. telefon (ibu bapa)<input id="lid" autocomplete="username" required></label>
+        <label>Kata laluan<input id="lpw" type="password" autocomplete="current-password" required></label>
+        <p class="err" id="lerr" hidden></p>
+        <button class="lime">Log masuk</button>
+      </form>
+    </div>
+    <div class="panel">
+      <h2>Ibu bapa kali pertama?</h2>
+      <p class="mut" style="margin-top:0">Pusat tuisyen anak anda akan beri kod akses 6 digit melalui WhatsApp. Guna kod itu untuk cipta kata laluan. Lupa kata laluan? Guna cara yang sama.</p>
+      <a class="btn" href="#aktif">Aktifkan akaun ibu bapa</a>
+    </div>
+    <div class="panel">
+      <h2>Pemilik pusat tuisyen?</h2>
+      <p class="mut" style="margin-top:0">Daftar pusat anda dan cuba percuma 14 hari. Yuran, kehadiran, prestasi dan laporan ibu bapa dalam satu skrin.</p>
+      <a class="btn lime" href="#mula">Daftar pusat baru</a>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-mula" hidden>
+  <div class="panel" style="max-width:640px">
+    <h2>Maklumat pusat dan akaun pemilik</h2>
+    <form class="f" id="fMula">
+      <label>Nama pusat tuisyen<input id="mPusat" required placeholder="Cth. Pusat Tuisyen Cemerlang"></label>
+      <label>Nama anda<input id="mNama" required></label>
+      <label>No. telefon / WhatsApp pusat<input id="mTel" type="tel" inputmode="tel" required></label>
+      <label>E-mel (untuk log masuk)<input id="mEmail" type="email" autocomplete="email" required></label>
+      <label>Kata laluan (minimum 8 aksara)<input id="mPw" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="err" id="merr" hidden></p>
+      <button class="lime">Daftar dan mula percubaan 14 hari</button>
+      <a href="#login" class="sm">Sudah ada akaun? Log masuk</a>
+    </form>
+  </div>
+</section>
+
+<section class="view" id="v-aktif" hidden>
+  <div class="panel" style="max-width:640px">
+    <h2>Aktifkan akaun ibu bapa</h2>
+    <form class="f" id="fAktif">
+      <label>No. telefon yang didaftarkan di pusat<input id="aTel" type="tel" inputmode="tel" autocomplete="tel" required></label>
+      <label>Kod akses 6 digit<input id="aKod" inputmode="numeric" maxlength="6" required></label>
+      <label>Kata laluan baru (minimum 8 aksara)<input id="aPw" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="err" id="aerr" hidden></p>
+      <button class="lime">Aktifkan dan log masuk</button>
+      <a href="#login" class="sm">Kembali ke log masuk</a>
+    </form>
+  </div>
+</section>
+
+<section class="view" id="v-daftar" hidden>
+  <div class="panel" id="dForm">
+    <h2>Maklumat pelajar dan ibu bapa</h2>
+    <form class="grid-f" id="fDaftar">
+      <label>Nama penuh pelajar<input id="dn" required></label>
+      <label>Sekolah dan tahun / tingkatan<input id="ds" placeholder="Cth. SK Taman Melati, Tahun 6" required></label>
+      <label class="full">Kelas yang dipohon<select id="dk"></select></label>
+      <label>Nama ibu bapa / penjaga<input id="dw" required></label>
+      <label>No. telefon WhatsApp<input id="dt" type="tel" inputmode="tel" required></label>
+      <label>E-mel (pilihan)<input id="de" type="email"></label>
+      <label class="full">Catatan untuk pusat (pilihan)<textarea id="dc" rows="3" placeholder="Cth. anak lemah dalam pecahan"></textarea></label>
+      <p class="err full" id="derr" hidden></p>
+      <div class="full"><button class="lime">Hantar permohonan</button></div>
+    </form>
+  </div>
+  <div class="panel done-box" id="dDone" hidden>
+    <b>Permohonan dihantar</b>
+    <p class="mut" id="dDoneT"></p>
+    <div class="acts" style="justify-content:center"><button class="ghost" data-a="daftarLagi">Daftar anak lain</button></div>
+  </div>
+  <div class="panel" id="dNone" hidden><p>Pautan borang ini tidak sah. Sila minta pautan terbaru daripada pusat tuisyen.</p></div>
+</section>
+
+<section class="view" id="v-papan" hidden>
+  <div class="panel" id="mulaHint" hidden></div>
+  <div class="note" id="pnote" hidden></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="panel">
+    <h2>Sesi bulan ini</h2>
+    <div id="tl"></div>
+    <p class="mut sm">Tekan mana-mana sesi untuk tanda kehadiran. Tarikh merah = sesi sudah lepas tapi belum ditanda.</p>
+  </div>
+  <div class="grid2">
+    <div class="panel">
+      <div class="ph"><h2>Belum bayar</h2><button class="ghost" data-a="remindAll">Salin semua peringatan</button></div>
+      <div id="owe"></div>
+    </div>
+    <div class="panel">
+      <div class="ph"><h2>Perlu perhatian</h2></div>
+      <div id="risk"></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-yuran" hidden>
+  <div class="sumrow" id="ysum"></div>
+  <div class="tools">
+    <input id="yq" type="search" placeholder="Cari pelajar atau ibu bapa" aria-label="Cari">
+    <div class="chips">
+      <button class="chip" data-a="yf" data-yf="semua">Semua</button>
+      <button class="chip" data-a="yf" data-yf="belum">Belum bayar</button>
+      <button class="chip" data-a="yf" data-yf="selesai">Selesai</button>
+    </div>
+    <button class="ghost" data-a="remindAll">Salin semua peringatan</button>
+  </div>
+  <div class="panel">
+    <table class="stack">
+      <thead><tr><th>Pelajar</th><th>Kelas</th><th class="num">Yuran</th><th class="num">Dibayar</th><th class="num">Baki</th><th>Status</th><th>Tindakan</th></tr></thead>
+      <tbody id="ytb"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="view" id="v-kehadiran" hidden>
+  <div class="lbl">Kelas</div>
+  <div class="chips" id="kcls"></div>
+  <div class="lbl">Sesi</div>
+  <div class="chips" id="kses"></div>
+  <p class="warn" id="kwarn" hidden>Sesi ini belum berlangsung.</p>
+  <div class="panel" style="margin-top:16px">
+    <div class="ph"><h2 id="ksum"></h2><button class="lime" data-a="allH" id="allH">Tanda semua hadir</button></div>
+    <div id="klist"></div>
+  </div>
+</section>
+
+<section class="view" id="v-prestasi" hidden>
+  <div class="lbl">Kelas</div>
+  <div class="chips" id="pcls"></div>
+  <div class="panel" style="margin-top:16px">
+    <div class="scroll"><table><thead id="pth"></thead><tbody id="ptb"></tbody></table></div>
+    <form id="fTest"><input id="tName" placeholder="Nama ujian baru, cth. Kuiz 2" aria-label="Nama ujian baru" required><button>Tambah ujian</button></form>
+  </div>
+</section>
+
+<section class="view" id="v-laporan" hidden>
+  <div class="lnav">
+    <button class="ghost" data-a="lmove" data-d="-1" aria-label="Pelajar sebelum">‹</button>
+    <select id="lsel" aria-label="Pilih pelajar"></select>
+    <button class="ghost" data-a="lmove" data-d="1" aria-label="Pelajar seterusnya">›</button>
+  </div>
+  <div class="rep" id="rep"></div>
+  <div class="panel">
+    <h2>Ulasan guru</h2>
+    <textarea id="note" placeholder="Cth. semakin yakin dalam pecahan. Perlu lebih latihan soalan KBAT."></textarea>
+    <p class="mut sm" id="noteSt">Disimpan automatik.</p>
+    <div class="acts" style="margin-top:12px">
+      <button data-a="copyRep">Salin laporan</button>
+      <a class="btn lime" id="lwa" href="#" target="_blank" rel="noopener">Hantar ke WhatsApp ibu bapa</a>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-portal" hidden>
+  <div id="kids"></div>
+</section>
+
+<section class="view" id="v-pelajar" hidden>
+  <div class="panel">
+    <h2 id="fsTitle">Tambah pelajar</h2>
+    <form class="grid-f" id="fStu">
+      <label>Nama pelajar<input id="fpn" required></label>
+      <label>Kelas<select id="fpk"></select></label>
+      <label>Nama ibu bapa / penjaga<input id="fpw" required></label>
+      <label>No. telefon (WhatsApp)<input id="fpt" type="tel" inputmode="tel" required></label>
+      <label>Sekolah (pilihan)<input id="fps"></label>
+      <label>Mula bulan<input id="fpm" type="month" required></label>
+      <div class="acts"><button id="fsBtn">Tambah</button><button type="button" class="ghost" data-a="cancelEdit" id="fsCancel" hidden>Batal</button></div>
+    </form>
+  </div>
+  <div class="tools"><input id="pq" type="search" placeholder="Cari pelajar" aria-label="Cari pelajar"></div>
+  <div class="panel">
+    <table class="stack">
+      <thead><tr><th>Pelajar</th><th>Kelas</th><th>Ibu bapa</th><th>Telefon</th><th>Status</th><th>Tindakan</th></tr></thead>
+      <tbody id="ptb2"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="view" id="v-pendaftaran" hidden>
+  <div class="panel">
+    <div class="ph"><h2>Menunggu kelulusan</h2><button class="ghost" data-a="copyBorang">Salin pautan borang</button></div>
+    <div id="dbaru"></div>
+  </div>
+  <div class="panel">
+    <h2>Sudah diproses</h2>
+    <div id="dlama"></div>
+  </div>
+</section>
+
+<section class="view" id="v-tetapan" hidden>
+  <div class="panel">
+    <h2>Pautan borang pendaftaran</h2>
+    <p class="mut sm" style="margin-top:0">Kongsi pautan ini di WhatsApp, Facebook atau bio Instagram. Permohonan masuk ke tab Pendaftaran.</p>
+    <div class="linkbox"><input id="borangUrl" readonly aria-label="Pautan borang"><button data-a="copyBorang">Salin</button></div>
+  </div>
+  <div class="panel">
+    <div class="ph"><h2>Kelas</h2></div>
+    <form class="grid-f" id="fKelas">
+      <label>Nama kelas<input id="kn" required placeholder="Cth. Tahun 6 · Matematik"></label>
+      <label>Hari<select id="kh"></select></label>
+      <label>Masa<input id="km" placeholder="Cth. 9:00 – 11:00 pagi"></label>
+      <label>Yuran sebulan (RM)<input id="ky" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+      <label>Guru<select id="kg"></select></label>
+      <label>Pautan kelas online (pilihan)<input id="kp" type="url" placeholder="https://meet.google.com/…"></label>
+      <div class="acts"><button id="kBtn">Tambah kelas</button><button type="button" class="ghost" data-a="cancelKelas" id="kCancel" hidden>Batal</button></div>
+    </form>
+    <div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Kelas</th><th>Hari</th><th class="num">Yuran</th><th>Guru</th><th>Pelajar</th><th>Tindakan</th></tr></thead><tbody id="ktb"></tbody></table></div>
+  </div>
+  <div class="panel">
+    <h2>Guru</h2>
+    <form class="grid-f" id="fGuru">
+      <label>Nama guru<input id="gn" required></label>
+      <label>E-mel (untuk log masuk)<input id="ge" type="email" required></label>
+      <label>Kata laluan sementara (min. 8)<input id="gp" minlength="8" required></label>
+      <div class="acts"><button>Tambah guru</button></div>
+    </form>
+    <div id="glist" style="margin-top:12px"></div>
+  </div>
+  <div class="panel">
+    <h2>Akses ibu bapa</h2>
+    <p class="mut sm" style="margin-top:0">Setiap nombor telefon ibu bapa ada kod akses 6 digit. Hantar kod melalui WhatsApp; ibu bapa aktifkan akaun di halaman log masuk.</p>
+    <div id="alist"></div>
+  </div>
+  <div class="panel">
+    <h2>Bayaran yuran oleh ibu bapa</h2>
+    <form class="f" id="fBayar">
+      <label>Cara ibu bapa bayar
+        <select id="bMod"><option value="manual">Pindahan bank / DuitNow manual (ibu bapa hantar bukti di WhatsApp)</option><option value="simulasi">Bayar online — mod demo (tiada wang sebenar)</option></select>
+      </label>
+      <label>Maklumat bayaran untuk ibu bapa<textarea id="bInfo" rows="4" placeholder="Cth. Maybank 5123 4567 8901 (Pusat Tuisyen Cemerlang). Hantar resit ke WhatsApp 012-345 6789."></textarea></label>
+      <p class="mut sm" style="margin:0">Bayaran online sebenar (FPX / DuitNow QR terus ke akaun pusat) akan disambung kemudian melalui ToyyibPay.</p>
+      <div><button>Simpan</button></div>
+    </form>
+  </div>
+  <div class="panel">
+    <h2>Maklumat pusat</h2>
+    <form class="grid-f" id="fPusat">
+      <label>Nama pusat<input id="tpN" required></label>
+      <label>Telefon / WhatsApp<input id="tpT" type="tel"></label>
+      <label class="full">Alamat<input id="tpA"></label>
+      <div><button>Simpan</button></div>
+    </form>
+    <p class="mut sm" id="pakejInfo"></p>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <h2><span id="mtitle"></span><button class="x" data-a="close" aria-label="Tutup">×</button></h2>
+    <div id="mbody"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});
+</script>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const sb=window.__TU_SB__||createClient('https://abqrgiebeoyzowvxeggj.supabase.co','sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B',{auth:{storageKey:'tu-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+
+const BLN=['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
+const HARI=['Ahad','Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu'];
+const PERANAN={pemilik:'Pemilik',guru:'Guru',ibubapa:'Ibu bapa'};
+const BANKS=['Maybank2u','CIMB Clicks','Bank Islam','RHB Now','Public Bank','BSN','Bank Rakyat','AmOnline'];
+const NAV=[['papan','Papan utama',['pemilik']],['yuran','Yuran',['pemilik']],['kehadiran','Kehadiran',['pemilik','guru']],['prestasi','Prestasi',['pemilik','guru']],['laporan','Laporan',['pemilik','guru']],['pelajar','Pelajar',['pemilik']],['pendaftaran','Pendaftaran',['pemilik']],['tetapan','Tetapan',['pemilik']],['portal','Anak saya',['ibubapa']]];
+const PUBLIK=['login','mula','aktif','daftar'];
+const SITE=location.origin+location.pathname.replace(/index\.html$/,'');
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const TODAY=ds(new Date()),THISM=TODAY.slice(0,7);
+const r2=n=>Math.round((+n)*100)/100;
+const rm=n=>'RM'+r2(n).toLocaleString('en-MY');
+const mName=m=>BLN[+m.slice(5,7)-1]+' '+m.slice(0,4);
+const mShort=m=>BLN[+m.slice(5,7)-1];
+const dLab=s=>(+s.slice(8,10))+'/'+(+s.slice(5,7));
+const fmtD=s=>(+s.slice(8,10))+' '+BLN[+s.slice(5,7)-1]+' '+s.slice(0,4);
+const addM=(m,n)=>{const d=new Date(+m.slice(0,4),+m.slice(5,7)-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+const digits=t=>{let d=String(t||'').replace(/\D/g,'');if(d.startsWith('60'))d=d.slice(1);return d};
+const emailIbu=d=>`ib${d}@ibubapa.tuisyen.abedinauto.my`;
+const noResit=()=>'R'+TODAY.slice(2).replace(/-/g,'')+Math.random().toString(36).slice(2,6).toUpperCase();
+const PARAMS=new URLSearchParams(location.search);
+
+let ME=null,AHLI=[],CUR=null,S=null,MONTHS=[THISM],BORANG=null,P=null,busy=false,noteT=null,ready=false;
+const F={m:THISM,yf:'semua',q:'',pq:'',kc:'',kd:'',pc:'',ls:'',edit:'',kedit:''};
+
+/* ---------- data ---------- */
+const chk=r=>{if(r.error)throw r.error;return r.data};
+async function all(build){let out=[],from=0;for(;;){const d=chk(await build().range(from,from+999));out=out.concat(d);if(d.length<1000)break;from+=1000}return out}
+async function fn(body){const{data,error}=await sb.functions.invoke('tu-akaun',{body});if(error){let m=error.message;try{const j=await error.context.json();m=j.error||m}catch(e){}throw new Error(m)}if(data&&data.error)throw new Error(data.error);return data}
+
+async function loadMe(){
+  const{data:{session}}=await sb.auth.getSession();ME=session?.user||null;
+  if(!ME){AHLI=[];CUR=null;S=null;return}
+  AHLI=chk(await sb.from('tu_ahli').select('*, tu_pusat(*)').eq('user_id',ME.id).eq('aktif',true));
+  let saved=null;try{saved=localStorage.getItem('tu-pusat')}catch(e){}
+  CUR=AHLI.find(a=>a.pusat_id===saved)||AHLI[0]||null;
+  if(CUR)await loadPusat();else S=null;
+}
+async function loadPusat(){
+  const p=CUR.pusat_id,r=CUR.peranan,q=t=>sb.from(t).select('*').eq('pusat_id',p);
+  const[pusat,kelas,pelajar,bayaran,ahli,daftar,akses]=await Promise.all([
+    sb.from('tu_pusat').select('*').eq('id',p).single().then(chk),
+    all(()=>q('tu_kelas').order('nama')),
+    all(()=>q('tu_pelajar').order('nama')),
+    r==='guru'?[]:all(()=>q('tu_bayaran').order('tarikh')),
+    r==='ibubapa'?[]:all(()=>q('tu_ahli').order('nama')),
+    r==='pemilik'?all(()=>q('tu_pendaftaran').order('dicipta',{ascending:false})):[],
+    r==='pemilik'?all(()=>q('tu_akses')):[]]);
+  S={pusat,users:ahli,daftar,akses,pay:{},att:{},tests:{},notes:{},
+    classes:kelas.map(k=>({id:k.id,nama:k.nama,hari:k.hari,masa:k.masa||'',yuran:+k.yuran,guru:k.guru_id,pautan:k.pautan_online||'',aktif:k.aktif})),
+    students:pelajar.map(s=>({id:s.id,nama:s.nama,kelas:s.kelas_id,wali:s.wali,tel:s.tel,mula:s.mula,sekolah:s.sekolah||'',aktif:s.aktif}))};
+  bayaran.forEach(b=>{const P2=S.pay[b.bulan]||(S.pay[b.bulan]={});(P2[b.pelajar_id]||(P2[b.pelajar_id]=[])).push({id:b.id,amt:+b.amaun,tarikh:b.tarikh,cara:b.cara,no:b.no_resit,ref:b.rujukan||''})});
+  let start=(pusat.dicipta||TODAY).slice(0,7);
+  S.students.forEach(s=>{if(s.mula<start)start=s.mula});
+  MONTHS=[];for(let m=start;m<=THISM&&MONTHS.length<240;m=addM(m,1))MONTHS.push(m);
+  if(MONTHS.length>24)MONTHS=MONTHS.slice(-24);
+  if(!MONTHS.includes(F.m))F.m=THISM;
+  await loadBulan();
+}
+async function loadBulan(){
+  const p=CUR.pusat_id,m=F.m,last=ds(new Date(+m.slice(0,4),+m.slice(5,7),0));
+  const[hadir,ujian,ulasan]=await Promise.all([
+    all(()=>sb.from('tu_kehadiran').select('*').eq('pusat_id',p).gte('tarikh',m+'-01').lte('tarikh',last)),
+    all(()=>sb.from('tu_ujian').select('*').eq('pusat_id',p).eq('bulan',m).order('dicipta')),
+    all(()=>sb.from('tu_ulasan').select('*').eq('pusat_id',p).eq('bulan',m))]);
+  const ids=ujian.map(u=>u.id);
+  const markah=ids.length?await all(()=>sb.from('tu_markah').select('*').in('ujian_id',ids)):[];
+  S.att={};hadir.forEach(h=>{const k=h.kelas_id+'|'+h.tarikh;(S.att[k]||(S.att[k]={}))[h.pelajar_id]=h.status});
+  S.tests={};const byId={};ujian.forEach(u=>{const t={id:u.id,nama:u.nama,skor:{}};byId[u.id]=t;(S.tests[u.kelas_id+'|'+m]||(S.tests[u.kelas_id+'|'+m]=[])).push(t)});
+  markah.forEach(x=>{if(byId[x.ujian_id])byId[x.ujian_id].skor[x.pelajar_id]=x.skor});
+  S.notes={};ulasan.forEach(u=>S.notes[u.pelajar_id+'|'+m]=u.teks);
+}
+
+/* ---------- kiraan ---------- */
+const NOKELAS={id:null,nama:'Tiada kelas',hari:-1,yuran:0,guru:null,masa:'',pautan:''};
+const C=id=>S.classes.find(c=>c.id===id)||NOKELAS;
+const userOf=id=>S.users.find(u=>u.id===id);
+const aktifS=()=>S.students.filter(s=>s.aktif);
+function sessions(c,m){if(!c||c.hari<0)return[];const y=+m.slice(0,4),mo=+m.slice(5,7),out=[],d=new Date(y,mo-1,1);while(d.getMonth()===mo-1){if(d.getDay()===c.hari)out.push(ds(d));d.setDate(d.getDate()+1)}return out}
+const fee=(st,m)=>(!st.aktif||m<st.mula)?0:C(st.kelas).yuran;
+const paid=(st,m)=>(S.pay[m]?.[st.id]||[]).reduce((a,p)=>a+p.amt,0);
+const baki=(st,m)=>Math.max(0,r2(fee(st,m)-paid(st,m)));
+const lama=(st,m)=>r2(MONTHS.filter(x=>x<m).reduce((a,x)=>a+baki(st,x),0));
+const owes=m=>aktifS().filter(x=>baki(x,m)+lama(x,m)>0);
+const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+ +y,0)/a.length):null;
+function attOf(st,m){const list=sessions(C(st.kelas),m).map(d=>({d,v:S.att[st.kelas+'|'+d]?.[st.id]||''}));const h=list.filter(x=>x.v==='H').length,t=list.filter(x=>x.v==='T').length;return{list,h,t,pct:h+t?Math.round(h/(h+t)*100):null}}
+const scoresOf=(st,m)=>(S.tests[st.kelas+'|'+m]||[]).map(t=>({nama:t.nama,s:t.skor[st.id]})).filter(x=>x.s!=null&&x.s!=='');
+function stat(st,m){if(!st.aktif)return['Berhenti','t-off'];if(!fee(st,m))return['Belum mula','t-off'];const b=baki(st,m),l=lama(st,m);if(!b&&l)return['Tunggakan lama','t-part'];if(!b)return['Selesai','t-ok'];return paid(st,m)?['Separuh','t-part']:['Belum bayar','t-bad']}
+const wa=(tel,t)=>{let d=String(tel).replace(/\D/g,'');if(d[0]==='0')d='6'+d;return'https://wa.me/'+d+'?text='+encodeURIComponent(t)};
+const kodOf=tel=>S.akses.find(a=>a.tel_digits===digits(tel));
+const online=()=>S.pusat.mod_bayaran==='simulasi'||S.pusat.mod_bayaran==='toyyibpay';
+function caraBayar(){return online()?`Anda boleh bayar online di portal ibu bapa: ${SITE}`:(S.pusat.maklumat_bayaran?`Cara bayaran:\n${S.pusat.maklumat_bayaran}`:'')}
+function remind(st,m){const b=baki(st,m),l=lama(st,m),cb=caraBayar();return`Salam sejahtera ${st.wali},\n\nIni peringatan mesra daripada ${S.pusat.nama}. Yuran ${mName(m)} untuk ${st.nama} (${C(st.kelas).nama}) ialah ${rm(fee(st,m))}.`+(b?`\nBaki belum dijelaskan: ${rm(b)}.`:'')+(l?`\nTunggakan bulan sebelumnya: ${rm(l)}.`:'')+`\nJumlah perlu dibayar: ${rm(b+l)}.`+(cb?`\n\n${cb}`:'')+`\n\nTerima kasih atas kerjasama.`}
+function repText(st,m){const a=attOf(st,m),sc=scoresOf(st,m),n=S.notes[st.id+'|'+m]||'';return`*Laporan Perkembangan ${mName(m)}*\n${S.pusat.nama}\n\nNama: ${st.nama}\nKelas: ${C(st.kelas).nama}\n\nKehadiran: ${a.h}/${a.h+a.t} sesi`+(a.pct!=null?` (${a.pct}%)`:'')+'\n'+(sc.length?'Markah:\n'+sc.map(x=>`- ${x.nama}: ${x.s}%`).join('\n')+`\nPurata: ${avg(sc.map(x=>x.s))}%\n`:'Markah: belum ada ujian\n')+(CUR.peranan==='pemilik'?`Yuran: ${baki(st,m)?'baki '+rm(baki(st,m)):'selesai'}\n`:'')+(n?`\nUlasan guru:\n${n}\n`:'')+`\nLaporan penuh di portal ibu bapa: ${SITE}`}
+function kodMsg(tel){const k=kodOf(tel),anak=S.students.filter(s=>digits(s.tel)===digits(tel));return`Salam sejahtera ${anak[0]?.wali||''},\n\n${S.pusat.nama} kini guna portal ibu bapa untuk semak kehadiran, markah, laporan dan yuran ${anak.map(a=>a.nama).join(', ')}.\n\n1. Buka ${SITE}#aktif\n2. Masukkan nombor telefon ini\n3. Kod akses: ${k?.kod||'-'}\n4. Cipta kata laluan anda\n\nTerima kasih.`}
+function welcome(d,st){const c=C(d.kelas_id);return`Salam sejahtera ${d.wali},\n\nPendaftaran ${d.nama} untuk kelas ${c.nama} di ${S.pusat.nama} telah diluluskan.`+(c.hari>=0?`\nKelas: setiap ${HARI[c.hari]}${c.masa?', '+c.masa:''}`:'')+`\nYuran: ${rm(c.yuran)} sebulan\n\nPortal ibu bapa: ${SITE}#aktif\nKod akses: ${kodOf(d.tel)?.kod||'(akan dihantar)'}\n\nSelamat datang!`}
+const borangUrl=()=>S?`${SITE}?p=${encodeURIComponent(S.pusat.slug)}#daftar`:'';
+
+/* ---------- UI asas ---------- */
+const tEl=$('#toast');let tH;
+function toast(t){tEl.textContent=t;tEl.hidden=false;clearTimeout(tH);tH=setTimeout(()=>tEl.hidden=true,3200)}
+const md=$('#modal');
+function openM(t,h){$('#mtitle').textContent=t;$('#mbody').innerHTML=h;md.hidden=false;const f=$('#mbody').querySelector('input:not([type=radio]),textarea,button');if(f)f.focus()}
+const closeM=()=>{md.hidden=true;P=null};
+async function copy(text,ta){try{await navigator.clipboard.writeText(text);toast('Disalin')}catch(e){if(ta){ta.focus();ta.select()}toast('Teks dipilih — tekan lama untuk salin')}}
+async function run(work,msg,reload){
+  if(busy)return false;busy=true;document.body.classList.add('busy');
+  try{await work();if(reload==='pusat')await loadPusat();else if(reload==='bulan')await loadBulan();else if(reload==='me')await loadMe();render();if(msg)toast(msg);return true}
+  catch(e){console.error(e);toast('Ralat: '+(e.message||e));return false}
+  finally{busy=false;document.body.classList.remove('busy')}
+}
+function classChips(cur,a){return myClasses().map(id=>{const x=C(id);return`<button class="chip ${x.id===cur?'on':''}" data-a="${a}" data-c="${x.id}">${esc(x.nama)}</button>`}).join('')}
+function myClasses(){if(!CUR||!S)return[];const k=S.classes.filter(c=>c.aktif);if(CUR.peranan==='pemilik')return k.map(c=>c.id);if(CUR.peranan==='guru')return k.filter(c=>c.guru===CUR.id).map(c=>c.id);return[]}
+const myStudents=()=>{const k=myClasses();return aktifS().filter(x=>k.includes(x.kelas))};
+const myKids=()=>CUR&&CUR.peranan==='ibubapa'?aktifS().filter(x=>digits(x.tel)===CUR.tel):[];
+
+function repCard(st,m,parent){
+  const a=attOf(st,m),sc=scoresOf(st,m),v=avg(sc.map(y=>y.s)),[s,cl]=stat(st,m),n=S.notes[st.id+'|'+m],c=C(st.kelas),g=userOf(c.guru);
+  let h=`<div class="rh"><small>Laporan Perkembangan · ${mName(m)}</small><h3>${esc(st.nama)}</h3><span>${esc(c.nama)}${g?' · '+esc(g.nama):''}${c.hari>=0?' · setiap '+HARI[c.hari]+(c.masa?', '+esc(c.masa):''):''}</span></div><div class="rgrid"><div><small>Kehadiran</small><b>${a.pct!=null?a.pct+'%':'–'}</b><span class="mut">${a.h} daripada ${a.h+a.t} sesi</span><div class="dots">${a.list.map(o=>`<span class="dot ${o.v==='H'?'h':o.v==='T'?'t':''}">${dLab(o.d)}</span>`).join('')}</div></div><div><small>Purata markah</small><b>${v!=null?v+'%':'–'}</b>${sc.map(o=>`<div class="sb"><span>${esc(o.nama)}</span><div class="bar-t"><i style="width:${Math.min(100,+o.s)}%"></i></div><em>${esc(o.s)}%</em></div>`).join('')||'<span class="mut">Belum ada ujian</span>'}</div>${CUR.peranan!=='guru'?`<div><small>Yuran ${mShort(m)}</small><b>${rm(paid(st,m))}</b><span class="mut">daripada ${rm(fee(st,m))}</span> <span class="tag ${cl}">${s}</span></div>`:''}</div>`;
+  if(parent){
+    if(c.pautan)h+=`<div class="rnote"><small>Kelas online</small><p><a href="${esc(c.pautan)}" target="_blank" rel="noopener">Masuk kelas online</a></p></div>`;
+    if(n)h+=`<div class="rnote"><small>Ulasan guru</small><p>${esc(n)}</p></div>`;
+    const due=baki(st,m)+lama(st,m);
+    if(due){
+      h+=`<div class="rpay"><div><span class="mut sm">Perlu dibayar${lama(st,m)?' (termasuk tunggakan lama)':''}</span><br><b class="red">${rm(due)}</b></div>${online()?`<button class="lime" data-a="payOnline" data-s="${st.id}">Bayar online sekarang</button>`:''}</div>`;
+      if(!online())h+=`<div class="rnote"><small>Cara bayaran</small>${S.pusat.maklumat_bayaran?`<div class="manual">${esc(S.pusat.maklumat_bayaran)}</div>`:'<p>Sila hubungi pusat untuk cara bayaran.</p>'}${S.pusat.telefon?`<p><a class="btn ghost" href="${esc(wa(S.pusat.telefon,`Salam, saya ${st.wali}. Saya dah bayar yuran ${st.nama} sebanyak ${rm(due)}. Bukti bayaran saya lampirkan.`))}" target="_blank" rel="noopener">Hantar bukti bayaran di WhatsApp</a></p>`:''}</div>`;
+    }else h+=`<div class="rpay"><div><span class="mut sm">Yuran</span><br><b>Semua sudah dijelaskan</b></div></div>`;
+    const nos=[...new Set(MONTHS.flatMap(x=>(S.pay[x]?.[st.id]||[]).map(p=>p.no)))].reverse().slice(0,6);
+    h+=`<div class="rres"><div class="lbl" style="margin-top:8px">Resit terkini</div>${nos.map(no=>{const it=MONTHS.flatMap(x=>(S.pay[x]?.[st.id]||[]).filter(p=>p.no===no));return`<div class="row"><span>${esc(fmtD(it[0].tarikh))} · ${esc(it[0].cara)}</span><span class="rt"><b>${rm(it.reduce((a,p)=>a+p.amt,0))}</b><button class="linkb" data-a="resit" data-s="${st.id}" data-n="${esc(no)}">Resit</button></span></div>`}).join('')||'<p class="mut sm">Belum ada bayaran.</p>'}</div>`;
+  }
+  return h;
+}
+function receiptItems(st,no){return MONTHS.flatMap(x=>(S.pay[x]?.[st.id]||[]).filter(p=>p.no===no).map(p=>({...p,x})))}
+function receiptOf(st,no){const items=receiptItems(st,no);if(!items.length)return'<p class="mut">Resit tidak dijumpai.</p>';const f=items[0],tot=items.reduce((a,p)=>a+p.amt,0);
+  return`<div class="rc"><div class="row" style="border:0"><span class="mut">No. resit</span><b>${esc(no)}</b></div><div class="row"><span class="mut">Tarikh</span><b>${esc(fmtD(f.tarikh))}</b></div><div class="row"><span class="mut">Pelajar</span><b>${esc(st.nama)}</b></div>${items.map(p=>`<div class="row"><span class="mut">Yuran ${mName(p.x)}</span><b>${rm(p.amt)}</b></div>`).join('')}<div class="row"><span class="mut">Cara</span><b>${esc(f.cara)}</b></div>${f.ref?`<div class="row"><span class="mut">Rujukan</span><b>${esc(f.ref)}</b></div>`:''}<div class="row"><span>Jumlah</span><b style="font-size:22px">${rm(tot)}</b></div><p class="mut sm" style="margin:8px 0 0">${esc(S.pusat.nama)} · resit dijana komputer</p></div>`}
+function receiptText(st,no){const items=receiptItems(st,no);if(!items.length)return'';const f=items[0];return`RESIT ${no}\n${S.pusat.nama}\nTarikh: ${fmtD(f.tarikh)}\nPelajar: ${st.nama}\n`+items.map(p=>`Yuran ${mName(p.x)}: ${rm(p.amt)}`).join('\n')+`\nCara: ${f.cara}${f.ref?'\nRujukan: '+f.ref:''}\nJumlah: ${rm(items.reduce((a,p)=>a+p.amt,0))}`}
+
+/* ---------- paparan ---------- */
+const VIEWS={
+login(){return['Log masuk','Pemilik, guru dan ibu bapa guna satu sistem yang sama.']},
+mula(){return['Daftar pusat tuisyen anda','Percubaan percuma 14 hari. Yuran, kehadiran, prestasi dan laporan ibu bapa dalam satu skrin.']},
+aktif(){return['Aktifkan akaun ibu bapa','Guna kod akses 6 digit daripada pusat tuisyen anak anda.']},
+daftar(){
+  const ok=!!BORANG;$('#dNone').hidden=ok;$('#dForm').hidden=!ok||!$('#dDone').hidden;
+  if(!ok)return['Borang pendaftaran','Pautan tidak sah.'];
+  const sel=$('#dk'),keep=sel.value;
+  sel.innerHTML=BORANG.kelas.map(c=>`<option value="${esc(c.id)}">${esc(c.nama)}${c.hari!=null?' · setiap '+HARI[c.hari]:''}${c.masa?', '+esc(c.masa):''} · ${rm(c.yuran)}/bulan</option>`).join('')||'<option value="">Belum ada kelas</option>';
+  if(keep)sel.value=keep;
+  return[`Daftar di ${BORANG.pusat.nama}`,'Isi borang di bawah. Pusat akan semak dan hubungi anda melalui WhatsApp.'];
+},
+papan(){
+  const m=F.m,st=aktifS();
+  const exp=st.reduce((a,x)=>a+fee(x,m),0),got=st.reduce((a,x)=>a+Math.min(paid(x,m),fee(x,m)),0);
+  const ow=owes(m),tung=ow.reduce((a,x)=>a+baki(x,m)+lama(x,m),0);
+  let H=0,T=0;st.forEach(x=>{const a=attOf(x,m);H+=a.h;T+=a.t});
+  const pr=avg(st.map(x=>avg(scoresOf(x,m).map(y=>y.s))).filter(v=>v!=null));
+  const pc=exp?Math.round(got/exp*100):0,ap=H+T?Math.round(H/(H+T)*100):null;
+  const nb=S.daftar.filter(d=>d.status==='baru').length;
+  $('#pnote').hidden=!nb;$('#pnote').innerHTML=`<span>${nb} permohonan pendaftaran baru menunggu kelulusan.</span><a class="btn" href="#pendaftaran">Semak sekarang</a>`;
+  const langkah=[[S.classes.length>0,'Tambah kelas pertama di Tetapan','#tetapan'],[S.students.length>0,'Tambah pelajar atau kongsi borang pendaftaran','#pelajar'],[!!S.pusat.maklumat_bayaran||online(),'Tetapkan cara bayaran yuran untuk ibu bapa','#tetapan'],[S.akses.some(a=>a.digunakan_oleh),'Hantar kod akses portal kepada ibu bapa','#tetapan']];
+  const siap=langkah.every(l=>l[0]);
+  $('#mulaHint').hidden=siap;
+  $('#mulaHint').innerHTML=`<h2>Mula di sini</h2><ol class="steps">${langkah.map(l=>`<li class="${l[0]?'ok':''}">${l[0]?esc(l[1]):`<a href="${l[2]}">${esc(l[1])}</a>`}</li>`).join('')}</ol>`;
+  const kp=[['Kutipan yuran',rm(got),`daripada ${rm(exp)} · ${pc}%`,pc,'var(--ok)'],['Kehadiran',ap!=null?ap+'%':'–',`${H} hadir · ${T} tidak hadir`,ap||0,'var(--acc2)'],['Prestasi purata',pr!=null?pr+'%':'–','ujian & kuiz bulan ini',pr||0,'#e0a100'],['Tertunggak',rm(tung),`${ow.length} pelajar`,null]];
+  $('#kpis').innerHTML=kp.map(k=>`<div class="kpi"><small>${k[0]}</small><b${k[3]==null&&tung?' class="red"':''}>${k[1]}</b><span class="mut">${k[2]}</span>${k[3]!=null?`<div class="bar-t"><i style="width:${k[3]}%;background:${k[4]}"></i></div>`:''}</div>`).join('');
+  const kls=S.classes.filter(c=>c.aktif);
+  $('#tl').innerHTML=kls.map(c=>`<div class="tlc"><div class="tlh"><b>${esc(c.nama)}</b><span class="mut">${esc(userOf(c.guru)?.nama||'Tiada guru')} · setiap ${HARI[c.hari]} · ${rm(c.yuran)}/bulan</span></div><div class="tl">${sessions(c,m).map(d=>{const rec=S.att[c.id+'|'+d];const cl=rec?'done':d>TODAY?'next':'miss';return`<button class="st ${cl}" data-a="goatt" data-c="${c.id}" data-d="${d}" aria-label="Sesi ${fmtD(d)}"><i>${rec?'✓':''}</i><span>${dLab(d)}</span></button>`}).join('')}</div></div>`).join('')||'<p class="mut">Belum ada kelas. <a href="#tetapan">Tambah kelas</a>.</p>';
+  $('#owe').innerHTML=ow.length?ow.map(x=>`<div class="row"><div><b>${esc(x.nama)}</b><div class="mut">${esc(C(x.kelas).nama)}${lama(x,m)?' · ada tunggakan lama':''}</div></div><div class="rt"><b class="red">${rm(baki(x,m)+lama(x,m))}</b><button class="lime" data-a="remind" data-s="${x.id}">Ingatkan</button></div></div>`).join(''):'<p class="mut">Tiada tunggakan untuk bulan ini.</p>';
+  const risk=st.map(x=>{const a=attOf(x,m),v=avg(scoresOf(x,m).map(y=>y.s)),why=[];if(a.pct!=null&&a.pct<75)why.push(`Hadir ${a.pct}%`);if(v!=null&&v<50)why.push(`Purata ${v}%`);return{x,why}}).filter(o=>o.why.length);
+  $('#risk').innerHTML=risk.length?risk.map(o=>`<div class="row"><div><b>${esc(o.x.nama)}</b><div>${o.why.map(w=>`<span class="tag t-bad">${w}</span>`).join(' ')}</div></div><button class="ghost" data-a="gorep" data-s="${o.x.id}">Lihat laporan</button></div>`).join(''):'<p class="mut">Tiada pelajar yang ketinggalan bulan ini.</p>';
+  return[ow.length?`${ow.length} pelajar belum habis bayar yuran ${mShort(m)}`:st.length?`Semua yuran ${mShort(m)} sudah dijelaskan`:`Selamat datang ke ${S.pusat.nama}`,`Siapa dah bayar, siapa tak hadir, siapa makin ketinggalan — ${mName(m)} dalam satu skrin.`];
+},
+yuran(){
+  const m=F.m,q=F.q.toLowerCase();
+  let L=aktifS().filter(x=>!q||x.nama.toLowerCase().includes(q)||x.wali.toLowerCase().includes(q));
+  if(F.yf==='belum')L=L.filter(x=>baki(x,m)+lama(x,m)>0);
+  if(F.yf==='selesai')L=L.filter(x=>baki(x,m)+lama(x,m)===0);
+  document.querySelectorAll('[data-yf]').forEach(b=>b.classList.toggle('on',b.dataset.yf===F.yf));
+  $('#ytb').innerHTML=L.map(x=>{const[s,c]=stat(x,m),l=lama(x,m),b=baki(x,m),p=S.pay[m]?.[x.id]||[],lp=p[p.length-1];return`<tr><td><b>${esc(x.nama)}</b><div class="mut">${esc(x.wali)}</div></td><td>${esc(C(x.kelas).nama)}</td><td class="num">${rm(fee(x,m))}</td><td class="num">${rm(paid(x,m))}${lp?`<div class="mut">${esc(dLab(lp.tarikh))} · ${esc(lp.cara)}</div>`:''}</td><td class="num"><b${b?' class="red"':''}>${rm(b)}</b>${l?`<div class="red sm">+${rm(l)} lama</div>`:''}</td><td><span class="tag ${c}">${s}</span></td><td><div class="acts">${b+l?`<button data-a="pay" data-s="${x.id}">Terima bayaran</button><button class="ghost" data-a="remind" data-s="${x.id}">Peringatan</button>`:`<button class="ghost" data-a="pay" data-s="${x.id}">Sejarah</button>`}</div></td></tr>`}).join('')||'<tr><td colspan="7" class="mut">Tiada pelajar sepadan.</td></tr>';
+  const st=aktifS(),exp=st.reduce((a,x)=>a+fee(x,m),0),got=st.reduce((a,x)=>a+Math.min(paid(x,m),fee(x,m)),0),ow=owes(m);
+  const onl=st.reduce((a,x)=>a+(S.pay[m]?.[x.id]||[]).filter(p=>p.ref).reduce((b,p)=>b+p.amt,0),0);
+  $('#ysum').innerHTML=`<div><span class="mut">Diterima</span><b>${rm(got)}</b></div><div><span class="mut">Melalui online</span><b>${rm(onl)}</b></div><div><span class="mut">Dijangka</span><b>${rm(exp)}</b></div><div><span class="mut">Tertunggak</span><b class="red">${rm(ow.reduce((a,x)=>a+baki(x,m)+lama(x,m),0))}</b></div>`;
+  return['Yuran & kutipan',`${mName(m)} · ${ow.length} pelajar masih ada baki.`];
+},
+kehadiran(){
+  const ks=myClasses();if(!ks.includes(F.kc))F.kc=ks[0]||'';
+  if(!F.kc){$('#kcls').innerHTML='<p class="mut">Tiada kelas ditugaskan.</p>';$('#kses').innerHTML='';$('#klist').innerHTML='';$('#ksum').textContent='';$('#allH').hidden=true;$('#kwarn').hidden=true;return['Kehadiran setiap sesi','Tiada kelas.']}
+  $('#allH').hidden=false;
+  const c=C(F.kc),ss=sessions(c,F.m);
+  if(!ss.includes(F.kd)){const past=ss.filter(d=>d<=TODAY);F.kd=past.length?past[past.length-1]:ss[0]||''}
+  $('#kcls').innerHTML=classChips(c.id,'kc');
+  $('#kses').innerHTML=ss.map(d=>`<button class="chip ${d===F.kd?'on':''}" data-a="kd" data-d="${d}">${dLab(d)}${S.att[c.id+'|'+d]?' ✓':''}</button>`).join('');
+  const mem=aktifS().filter(x=>x.kelas===c.id&&x.mula<=F.m),rec=S.att[c.id+'|'+F.kd]||{};
+  const h=mem.filter(x=>rec[x.id]==='H').length,t=mem.filter(x=>rec[x.id]==='T').length;
+  $('#ksum').textContent=`${h} hadir · ${t} tidak hadir · ${mem.length-h-t} belum ditanda`;
+  $('#klist').innerHTML=mem.map(x=>`<div class="row"><b>${esc(x.nama)}</b><div class="seg"><button class="h ${rec[x.id]==='H'?'on':''}" data-a="mark" data-s="${x.id}" data-v="H">Hadir</button><button class="t ${rec[x.id]==='T'?'on':''}" data-a="mark" data-s="${x.id}" data-v="T">Tidak hadir</button></div></div>`).join('')||'<p class="mut">Tiada pelajar dalam kelas ini.</p>';
+  $('#kwarn').hidden=!(F.kd>TODAY);
+  return['Kehadiran setiap sesi',`${c.nama} · ${F.kd?HARI[c.hari]+', '+fmtD(F.kd):''}`];
+},
+prestasi(){
+  const ks=myClasses();if(!ks.includes(F.pc))F.pc=ks[0]||'';
+  $('#fTest').hidden=!F.pc;
+  if(!F.pc){$('#pcls').innerHTML='<p class="mut">Tiada kelas ditugaskan.</p>';$('#pth').innerHTML='';$('#ptb').innerHTML='';return['Prestasi & markah','Tiada kelas.']}
+  const c=C(F.pc),k=c.id+'|'+F.m,TS=S.tests[k]||[],mem=aktifS().filter(x=>x.kelas===c.id&&x.mula<=F.m);
+  $('#pcls').innerHTML=classChips(c.id,'pc');
+  $('#pth').innerHTML=`<tr><th>Pelajar</th>${TS.map(t=>`<th>${esc(t.nama)} <button class="x" data-a="deltest" data-t="${esc(t.id)}" aria-label="Padam ${esc(t.nama)}">×</button></th>`).join('')}<th>Purata</th></tr>`;
+  $('#ptb').innerHTML=mem.map(x=>{const v=avg(TS.map(t=>t.skor[x.id]).filter(s=>s!=null&&s!==''));return`<tr><td><b>${esc(x.nama)}</b></td>${TS.map(t=>`<td><input class="sc" type="number" min="0" max="100" inputmode="numeric" data-t="${esc(t.id)}" data-s="${x.id}" value="${t.skor[x.id]??''}" aria-label="${esc(t.nama)} ${esc(x.nama)}"></td>`).join('')}<td><b class="${v!=null&&v<50?'red':''}">${v!=null?v+'%':'–'}</b></td></tr>`}).join('')||'<tr><td class="mut">Tiada pelajar.</td></tr>';
+  return['Prestasi & markah',`${c.nama} · ${mName(F.m)} · ${TS.length} ujian direkod`];
+},
+laporan(){
+  const m=F.m,list=myStudents(),st=list.find(x=>x.id===F.ls)||list[0];
+  if(!st){$('#lsel').innerHTML='';$('#rep').innerHTML='<p class="mut" style="padding:20px">Tiada pelajar lagi.</p>';return['Laporan hujung bulan','Tiada pelajar.']}
+  F.ls=st.id;
+  $('#lsel').innerHTML=list.map(x=>`<option value="${x.id}"${x.id===st.id?' selected':''}>${esc(x.nama)}</option>`).join('');
+  $('#rep').innerHTML=repCard(st,m,false);
+  const n=$('#note');if(document.activeElement!==n)n.value=S.notes[st.id+'|'+m]||'';
+  $('#lwa').href=wa(st.tel,repText(st,m));
+  return['Laporan hujung bulan',`${st.nama} · untuk ${st.wali} · ibu bapa juga nampak laporan ini dalam portal`];
+},
+portal(){
+  const m=F.m,kids=myKids();
+  $('#kids').innerHTML=kids.map(st=>`<div class="rep">${repCard(st,m,true)}</div>`).join('')||'<div class="panel"><p class="mut">Tiada anak aktif berdaftar dengan nombor ini. Sila hubungi pusat.</p></div>';
+  const tot=kids.reduce((a,x)=>a+baki(x,m)+lama(x,m),0);
+  return[tot?`${rm(tot)} yuran perlu dibayar`:`Yuran ${mShort(m)} sudah selesai`,`${CUR.nama} · ${kids.length} anak · kehadiran, markah dan yuran ${mName(m)}`];
+},
+pelajar(){
+  const sel=$('#fpk'),keep=sel.value;
+  sel.innerHTML=S.classes.filter(c=>c.aktif).map(c=>`<option value="${c.id}">${esc(c.nama)} (${rm(c.yuran)})</option>`).join('')||'<option value="">Tambah kelas dahulu di Tetapan</option>';
+  if(keep)sel.value=keep;
+  if(!$('#fpm').value)$('#fpm').value=THISM;
+  const q=F.pq.toLowerCase();
+  const L=S.students.filter(x=>!q||x.nama.toLowerCase().includes(q)||x.wali.toLowerCase().includes(q)||digits(x.tel).includes(digits(q)||'#'));
+  $('#ptb2').innerHTML=L.map(x=>`<tr class="${x.aktif?'':'off'}"><td><b>${esc(x.nama)}</b>${x.sekolah?`<div class="mut">${esc(x.sekolah)}</div>`:''}</td><td>${esc(C(x.kelas).nama)}</td><td>${esc(x.wali)}</td><td>${esc(x.tel)}</td><td><span class="tag ${x.aktif?'t-ok':'t-off'}">${x.aktif?'Aktif':'Berhenti'}</span></td><td><div class="acts"><button class="ghost" data-a="edit" data-s="${x.id}">Ubah</button><button class="ghost" data-a="toggleStu" data-s="${x.id}">${x.aktif?'Berhenti':'Aktifkan'}</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Belum ada pelajar.</td></tr>';
+  return['Senarai pelajar',`${aktifS().length} pelajar aktif dalam ${S.classes.filter(c=>c.aktif).length} kelas`];
+},
+pendaftaran(){
+  const baru=S.daftar.filter(d=>d.status==='baru'),lain=S.daftar.filter(d=>d.status!=='baru');
+  $('#dbaru').innerHTML=baru.map(d=>`<div class="row"><div><b>${esc(d.nama)}</b><div class="mut">${esc(C(d.kelas_id).nama)}${d.sekolah?' · '+esc(d.sekolah):''}</div><div class="mut">${esc(d.wali)} · ${esc(d.tel)}${d.emel?' · '+esc(d.emel):''}</div>${d.catatan?`<div class="sm">Catatan: ${esc(d.catatan)}</div>`:''}<div class="mut sm">Dihantar ${esc(fmtD(d.dicipta.slice(0,10)))}</div></div><div class="acts"><button class="lime" data-a="lulus" data-i="${esc(d.id)}">Luluskan</button><button class="ghost" data-a="tolak" data-i="${esc(d.id)}">Tolak</button></div></div>`).join('')||'<p class="mut">Tiada permohonan baru.</p>';
+  $('#dlama').innerHTML=lain.slice(0,50).map(d=>`<div class="row"><div><b>${esc(d.nama)}</b><div class="mut">${esc(C(d.kelas_id).nama)} · ${esc(d.wali)}</div></div><div class="acts"><span class="tag ${d.status==='lulus'?'t-ok':'t-bad'}">${d.status==='lulus'?'Diluluskan':'Ditolak'}</span>${d.status==='lulus'?`<a class="btn ghost" href="${esc(wa(d.tel,welcome(d)))}" target="_blank" rel="noopener">Mesej alu-aluan</a>`:''}</div></div>`).join('')||'<p class="mut">Belum ada.</p>';
+  return[baru.length?`${baru.length} permohonan baru menunggu`:'Tiada permohonan baru','Ibu bapa isi borang pendaftaran online, anda luluskan di sini dan pelajar terus masuk senarai.'];
+},
+tetapan(){
+  $('#borangUrl').value=borangUrl();
+  const gurus=S.users.filter(u=>u.peranan==='guru');
+  if(!$('#kh').options.length)$('#kh').innerHTML=HARI.map((h,i)=>`<option value="${i}">${h}</option>`).join('');
+  const kg=$('#kg'),kgKeep=kg.value;
+  kg.innerHTML='<option value="">Tiada guru (pemilik ajar)</option>'+gurus.filter(g=>g.aktif).map(g=>`<option value="${g.id}">${esc(g.nama)}</option>`).join('');
+  if(kgKeep)kg.value=kgKeep;
+  $('#ktb').innerHTML=S.classes.map(c=>`<tr class="${c.aktif?'':'off'}"><td><b>${esc(c.nama)}</b>${c.pautan?'<div class="mut">ada pautan online</div>':''}</td><td>${HARI[c.hari]}${c.masa?`<div class="mut">${esc(c.masa)}</div>`:''}</td><td class="num">${rm(c.yuran)}</td><td>${esc(userOf(c.guru)?.nama||'–')}</td><td>${aktifS().filter(s=>s.kelas===c.id).length}</td><td><div class="acts"><button class="ghost" data-a="editKelas" data-c="${c.id}">Ubah</button><button class="ghost" data-a="toggleKelas" data-c="${c.id}">${c.aktif?'Tutup':'Buka'}</button></div></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Belum ada kelas.</td></tr>';
+  $('#glist').innerHTML=gurus.map(g=>`<div class="row"><div><b>${esc(g.nama)}</b><div class="mut">${esc(g.email||'')} · ${S.classes.filter(c=>c.guru===g.id&&c.aktif).map(c=>esc(c.nama)).join(', ')||'tiada kelas'}</div></div><div class="acts"><span class="tag ${g.aktif?'t-ok':'t-off'}">${g.aktif?'Aktif':'Tidak aktif'}</span><button class="ghost" data-a="toggleGuru" data-g="${g.id}">${g.aktif?'Nyahaktif':'Aktifkan'}</button></div></div>`).join('')||'<p class="mut">Belum ada guru. Guru log masuk guna e-mel dan kata laluan yang anda tetapkan.</p>';
+  const tels=[...new Set(aktifS().map(s=>digits(s.tel)))];
+  $('#alist').innerHTML=tels.map(t=>{const k=S.akses.find(a=>a.tel_digits===t),anak=aktifS().filter(s=>digits(s.tel)===t),s0=anak[0];return`<div class="row"><div><b>${esc(s0.wali)}</b><div class="mut">${esc(s0.tel)} · ${anak.map(a=>esc(a.nama)).join(', ')}</div></div><div class="acts"><span class="tag ${k?.digunakan_oleh?'t-ok':'t-part'}">${k?.digunakan_oleh?'Sudah aktif':'Kod '+esc(k?.kod||'-')}</span><a class="btn ghost" href="${esc(wa(s0.tel,kodMsg(s0.tel)))}" target="_blank" rel="noopener">Hantar kod</a></div></div>`}).join('')||'<p class="mut">Tambah pelajar dahulu.</p>';
+  const fb=$('#fBayar');if(!fb.contains(document.activeElement)){$('#bMod').value=S.pusat.mod_bayaran==='toyyibpay'?'manual':S.pusat.mod_bayaran;$('#bInfo').value=S.pusat.maklumat_bayaran||''}
+  const fp=$('#fPusat');if(!fp.contains(document.activeElement)){$('#tpN').value=S.pusat.nama;$('#tpT').value=S.pusat.telefon||'';$('#tpA').value=S.pusat.alamat||''}
+  $('#pakejInfo').textContent=S.pusat.pakej==='percubaan'?`Pakej: percubaan percuma sehingga ${fmtD(S.pusat.tamat_percubaan)}.`:`Pakej: ${S.pusat.pakej}.`;
+  return['Tetapan pusat','Kelas, guru, akses ibu bapa, cara bayaran dan pautan borang.'];
+}};
+
+function render(){
+  const h=location.hash.slice(1);
+  $('#loading').hidden=true;
+  let v,allowed=[];
+  if(!CUR){v=PUBLIK.includes(h)?h:'login';if(h&&!PUBLIK.includes(h))history.replaceState(null,'','#login')}
+  else{allowed=NAV.filter(n=>n[2].includes(CUR.peranan));v=h==='daftar'?'daftar':allowed.some(n=>n[0]===h)?h:allowed[0][0]}
+  const nb=S?S.daftar.filter(d=>d.status==='baru').length:0;
+  $('#nav').innerHTML=allowed.map(n=>`<a href="#${n[0]}" class="${n[0]===v?'on':''}">${n[1]}${n[0]==='pendaftaran'&&nb?`<i>${nb}</i>`:''}</a>`).join('');
+  const ae=document.activeElement,fk=ae&&ae.classList&&ae.classList.contains('sc')?ae.dataset.t+'|'+ae.dataset.s:'';
+  document.querySelectorAll('.view').forEach(s=>s.hidden=s.id!=='v-'+v);
+  const nm=v==='daftar'&&BORANG?BORANG.pusat.nama:S?S.pusat.nama:'Tuition Centre Command Center™';
+  $('#pusat').textContent=nm;$('#pusatSub').textContent=S||BORANG?'Tuition Centre Command Center™':'Sistem pengurusan pusat tuisyen';
+  $('#who').innerHTML=CUR?`${esc(CUR.nama)}<span>${PERANAN[CUR.peranan]}</span>`:'';
+  $('#logout').hidden=!ME;
+  const tp=$('#tukarPusat');tp.hidden=AHLI.length<2;
+  if(AHLI.length>1)tp.innerHTML=AHLI.map(a=>`<option value="${a.pusat_id}"${a.pusat_id===CUR?.pusat_id?' selected':''}>${esc(a.tu_pusat?.nama||'Pusat')} · ${PERANAN[a.peranan]}</option>`).join('');
+  const bl=$('#bulan');bl.hidden=!S||PUBLIK.includes(v)||v==='tetapan'||v==='pelajar'||v==='pendaftaran';
+  if(S)bl.innerHTML=MONTHS.slice().reverse().map(m=>`<option value="${m}"${m===F.m?' selected':''}>${mName(m)}</option>`).join('');
+  const tr=$('#trial');
+  if(S&&CUR.peranan==='pemilik'&&S.pusat.pakej==='percubaan'){const left=Math.ceil((new Date(S.pusat.tamat_percubaan)-new Date(TODAY))/864e5);tr.hidden=false;tr.textContent=left>=0?`Percubaan percuma: ${left} hari lagi`:'Tempoh percubaan tamat — hubungi kami untuk melanggan'}else tr.hidden=true;
+  if(ME&&!CUR&&!PUBLIK.includes(v)){$('#heroT').textContent='Akaun tiada akses';$('#heroS').textContent='Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen.';return}
+  if(ME&&!CUR&&v==='login'){$('#heroT').textContent='Akaun tiada akses';$('#heroS').textContent='Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen. Log keluar dan cuba akaun lain.';document.querySelectorAll('.view').forEach(s=>s.hidden=true);return}
+  const[t,sub]=VIEWS[v]();
+  $('#heroT').textContent=t;$('#heroS').textContent=sub;
+  document.title=(S?S.pusat.nama+' · ':'')+'Tuition Centre Command Center';
+  if(fk){const el=[...document.querySelectorAll('.sc')].find(e=>e.dataset.t+'|'+e.dataset.s===fk);if(el)el.focus()}
+}
+
+/* ---------- bayaran ---------- */
+function allocate(st,amt){const rows=[];let left=r2(amt);for(const x of MONTHS.filter(y=>y<F.m)){const b=baki(st,x);if(b>0&&left>0){const p=r2(Math.min(b,left));rows.push({bulan:x,amaun:p});left=r2(left-p)}}if(left>0)rows.push({bulan:F.m,amaun:left});return rows}
+function payForm(st){
+  const m=F.m,all2=MONTHS.flatMap(x=>(S.pay[x]?.[st.id]||[]).map(p=>({...p,x}))).reverse();
+  const due=r2(baki(st,m)+lama(st,m));
+  return`<p class="mut">${esc(st.nama)} · baki ${mName(m)} ${rm(baki(st,m))}${lama(st,m)?` + tunggakan lama ${rm(lama(st,m))}`:''}</p><form id="fPay" data-s="${st.id}"><label>Jumlah diterima (RM)<input id="payAmt" type="number" step="0.01" min="0" inputmode="decimal" value="${due||''}"></label><label>Cara bayaran<select id="payCara"><option>Tunai</option><option>Pindahan bank</option><option>DuitNow QR</option></select></label><label>Tarikh<input id="payDate" type="date" value="${TODAY}"></label><button class="lime">Simpan bayaran</button></form><div class="hist"><b>Sejarah bayaran</b>${all2.length?all2.map(p=>`<div class="row"><span>${esc(fmtD(p.tarikh))} · ${esc(p.cara)}${p.ref?' · '+esc(p.ref):''}</span><span class="rt"><b>${rm(p.amt)} <span class="mut">(${mShort(p.x)})</span></b><button class="linkb" data-a="resit" data-s="${st.id}" data-n="${esc(p.no)}">Resit</button><button class="x" data-a="delPay" data-p="${esc(p.id)}" aria-label="Padam bayaran">×</button></span></div>`).join(''):'<p class="mut">Belum ada bayaran.</p>'}</div>`;
+}
+function payStep(){
+  const st=S.students.find(x=>x.id===P.sid);if(!st)return closeM();
+  const due=r2(baki(st,F.m)+lama(st,F.m));
+  if(P.step===1)openM('Bayar yuran online',`<p class="mut">${esc(st.nama)} · ${esc(C(st.kelas).nama)}</p><div class="gw" style="margin-bottom:14px"><span class="mut">Jumlah perlu dibayar</span><b>${rm(due)}</b>${lama(st,F.m)?`<span class="mut sm">termasuk tunggakan lama ${rm(lama(st,F.m))}</span>`:''}</div><form id="fOnline"><div class="opts"><label class="opt"><input type="radio" name="cara" value="FPX" ${P.cara!=='QR'?'checked':''}> Perbankan online (FPX)</label><label class="opt"><input type="radio" name="cara" value="QR" ${P.cara==='QR'?'checked':''}> DuitNow QR</label></div><label>Bank (untuk FPX)<select id="oBank">${BANKS.map(b=>`<option${b===P.bank?' selected':''}>${b}</option>`).join('')}</select></label><button class="lime">Teruskan ke pembayaran</button></form><p class="sim">Mod demo — tiada wang sebenar. Bayaran sebenar akan disambung ke ToyyibPay.</p>`);
+  else if(P.step===2)openM(P.cara==='QR'?'DuitNow QR':'FPX · '+P.bank,`<div class="gw"><span class="mut">${esc(S.pusat.nama)}</span><b>${rm(due)}</b><span class="mut sm">Rujukan ${esc(P.ref)}</span><p class="sm">${P.cara==='QR'?'Imbas kod QR dengan aplikasi bank atau e-dompet.':`Anda akan dibawa ke laman ${esc(P.bank)} untuk log masuk dan sahkan.`}</p></div><p class="sim">Mod demo — tekan "Bayaran berjaya" untuk lihat apa yang berlaku selepas bank sahkan.</p><div class="acts"><button class="lime" data-a="payOk">Bayaran berjaya</button><button class="ghost" data-a="payBack">Kembali</button></div>`);
+  else openM('Bayaran berjaya',`<p class="ok-big">Terima kasih!</p><p class="mut" style="margin-top:0">Status yuran dikemas kini secara automatik.</p>${receiptOf(st,P.no)}<div class="acts" style="margin-top:12px"><button data-a="copyResit" data-s="${st.id}" data-n="${esc(P.no)}">Salin resit</button><button class="ghost" data-a="close">Tutup</button></div>`);
+}
+
+/* ---------- tindakan ---------- */
+function resetStu(){F.edit='';$('#fStu').reset();$('#fpm').value=THISM;$('#fsTitle').textContent='Tambah pelajar';$('#fsBtn').textContent='Tambah';$('#fsCancel').hidden=true}
+function resetKelas(){F.kedit='';$('#fKelas').reset();$('#kBtn').textContent='Tambah kelas';$('#kCancel').hidden=true}
+const showErr=(el,m)=>{const e=$(el);e.textContent=m;e.hidden=!m};
+
+async function masuk(id,pw){
+  const email=id.includes('@')?id.trim().toLowerCase():emailIbu(digits(id));
+  const{error}=await sb.auth.signInWithPassword({email,password:pw});
+  if(error)throw new Error(/invalid/i.test(error.message)?'E-mel / nombor telefon atau kata laluan salah.':error.message);
+  await loadMe();
+  if(!CUR)throw new Error('Akaun ini belum dikaitkan dengan mana-mana pusat tuisyen.');
+  location.hash='#'+NAV.find(n=>n[2].includes(CUR.peranan))[0];
+}
+
+document.addEventListener('click',async e=>{
+  if(e.target===md){closeM();return}
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,sid=b.dataset.s,st=S?.students.find(x=>x.id===sid),m=F.m;
+  if(a==='close')closeM();
+  else if(a==='logout'){await sb.auth.signOut();ME=null;AHLI=[];CUR=null;S=null;location.hash='#login';render()}
+  else if(a==='remind'&&st){const t=remind(st,m);openM('Peringatan yuran',`<p class="mut">Kepada ${esc(st.wali)} · ${esc(st.tel)}</p><textarea id="msg" readonly>${esc(t)}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin mesej</button><a class="btn lime" href="${esc(wa(st.tel,t))}" target="_blank" rel="noopener">Buka WhatsApp</a></div>`)}
+  else if(a==='remindAll'){const ow=owes(m);if(!ow.length)return toast('Tiada tunggakan');openM(`Peringatan untuk ${ow.length} ibu bapa`,`<textarea id="msg" readonly>${esc(ow.map(x=>x.tel+'\n'+remind(x,m)).join('\n\n— — —\n\n'))}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin semua</button></div>`)}
+  else if(a==='copy')copy($('#msg').value,$('#msg'));
+  else if(a==='copyBorang')copy(borangUrl(),$('#borangUrl'));
+  else if(a==='pay'&&st)openM('Terima bayaran',payForm(st));
+  else if(a==='delPay'){const id=b.dataset.p;const pr=Object.values(S.pay).flatMap(o=>Object.entries(o).flatMap(([k,v])=>v.map(p=>({...p,sid:k})))).find(p=>p.id===id);if(!pr)return;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Padam?';b.style.color='var(--red)';return}const ok=await run(async()=>chk(await sb.from('tu_bayaran').delete().eq('id',id)),'Bayaran dipadam','pusat');const s2=S.students.find(x=>x.id===pr.sid);if(ok&&s2)openM('Terima bayaran',payForm(s2))}
+  else if(a==='payOnline'&&st){P={sid:st.id,step:1,cara:'FPX',bank:BANKS[0]};payStep()}
+  else if(a==='payBack'&&P){P.step=1;payStep()}
+  else if(a==='payOk'&&P){const x=S.students.find(y=>y.id===P.sid),amt=r2(baki(x,m)+lama(x,m));if(!(amt>0)){closeM();return}const cara=P.cara==='QR'?'DuitNow QR (online)':'FPX · '+P.bank,ref=P.ref;let no='';const ok=await run(async()=>{no=chk(await sb.rpc('tu_ibubapa_bayar',{p_pelajar:x.id,p_baris:allocate(x,amt),p_cara:cara,p_rujukan:ref}))},'','pusat');if(ok&&P){P.no=no;P.step=3;payStep()}}
+  else if(a==='resit'&&st)openM('Resit bayaran',receiptOf(st,b.dataset.n)+`<div class="acts" style="margin-top:12px"><button data-a="copyResit" data-s="${st.id}" data-n="${esc(b.dataset.n)}">Salin resit</button><a class="btn lime" href="${esc(wa(st.tel,receiptText(st,b.dataset.n)))}" target="_blank" rel="noopener">WhatsApp</a></div>`);
+  else if(a==='copyResit'&&st)copy(receiptText(st,b.dataset.n));
+  else if(a==='goatt'){F.kc=b.dataset.c;F.kd=b.dataset.d;location.hash='#kehadiran';render()}
+  else if(a==='gorep'){F.ls=sid;location.hash='#laporan';render()}
+  else if(a==='kc'){F.kc=b.dataset.c;F.kd='';render()}
+  else if(a==='kd'){F.kd=b.dataset.d;render()}
+  else if(a==='mark'){
+    const k=F.kc+'|'+F.kd,v=b.dataset.v,r=S.att[k]||(S.att[k]={}),prev=r[sid];
+    if(prev===v)delete r[sid];else r[sid]=v;render();
+    const q=prev===v?sb.from('tu_kehadiran').delete().eq('kelas_id',F.kc).eq('tarikh',F.kd).eq('pelajar_id',sid):sb.from('tu_kehadiran').upsert({pusat_id:CUR.pusat_id,kelas_id:F.kc,tarikh:F.kd,pelajar_id:sid,status:v},{onConflict:'kelas_id,tarikh,pelajar_id'});
+    const{error}=await q;if(error){toast('Ralat: '+error.message);if(prev)r[sid]=prev;else delete r[sid];render()}
+  }
+  else if(a==='allH'){const rows=aktifS().filter(x=>x.kelas===F.kc&&x.mula<=F.m).map(x=>({pusat_id:CUR.pusat_id,kelas_id:F.kc,tarikh:F.kd,pelajar_id:x.id,status:'H'}));if(!rows.length)return;run(async()=>chk(await sb.from('tu_kehadiran').upsert(rows,{onConflict:'kelas_id,tarikh,pelajar_id'})),'Semua ditanda hadir','bulan')}
+  else if(a==='pc'){F.pc=b.dataset.c;render()}
+  else if(a==='deltest'){if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Padam?';b.style.color='var(--red)';return}run(async()=>chk(await sb.from('tu_ujian').delete().eq('id',b.dataset.t)),'Ujian dipadam','bulan')}
+  else if(a==='yf'){F.yf=b.dataset.yf;render()}
+  else if(a==='lmove'){const L=myStudents(),i=L.findIndex(x=>x.id===F.ls),n=L.length;if(n){F.ls=L[(i+ +b.dataset.d+n)%n].id;render()}}
+  else if(a==='copyRep'){const x=S.students.find(y=>y.id===F.ls);if(x)copy(repText(x,m))}
+  else if(a==='edit'&&st){F.edit=st.id;$('#fpn').value=st.nama;$('#fpk').value=st.kelas||'';$('#fpw').value=st.wali;$('#fpt').value=st.tel;$('#fps').value=st.sekolah;$('#fpm').value=st.mula;$('#fsTitle').textContent='Ubah maklumat pelajar';$('#fsBtn').textContent='Simpan perubahan';$('#fsCancel').hidden=false;$('#fpn').focus();window.scrollTo({top:0,behavior:'smooth'})}
+  else if(a==='cancelEdit')resetStu();
+  else if(a==='toggleStu'&&st)run(async()=>chk(await sb.from('tu_pelajar').update({aktif:!st.aktif}).eq('id',st.id)),st.aktif?`${st.nama} ditanda berhenti`:`${st.nama} diaktifkan semula`,'pusat');
+  else if(a==='lulus'||a==='tolak'){const d=S.daftar.find(x=>x.id===b.dataset.i);if(!d)return;
+    if(a==='tolak')return run(async()=>chk(await sb.from('tu_pendaftaran').update({status:'tolak'}).eq('id',d.id)),`Permohonan ${d.nama} ditolak`,'pusat');
+    run(async()=>{const s2=chk(await sb.from('tu_pelajar').insert({pusat_id:CUR.pusat_id,kelas_id:d.kelas_id,nama:d.nama,sekolah:d.sekolah,wali:d.wali,tel:d.tel,mula:THISM}).select().single());chk(await sb.from('tu_pendaftaran').update({status:'lulus',pelajar_id:s2.id}).eq('id',d.id))},`${d.nama} diluluskan — hantar mesej alu-aluan di bawah`,'pusat')}
+  else if(a==='daftarLagi'){$('#dDone').hidden=true;$('#dForm').hidden=false;$('#fDaftar').reset();$('#dn').focus()}
+  else if(a==='editKelas'){const c=C(b.dataset.c);F.kedit=c.id;$('#kn').value=c.nama;$('#kh').value=c.hari;$('#km').value=c.masa;$('#ky').value=c.yuran;$('#kg').value=c.guru||'';$('#kp').value=c.pautan;$('#kBtn').textContent='Simpan kelas';$('#kCancel').hidden=false;$('#kn').focus()}
+  else if(a==='cancelKelas')resetKelas();
+  else if(a==='toggleKelas'){const c=C(b.dataset.c);run(async()=>chk(await sb.from('tu_kelas').update({aktif:!c.aktif}).eq('id',c.id)),c.aktif?`${c.nama} ditutup`:`${c.nama} dibuka semula`,'pusat')}
+  else if(a==='toggleGuru'){const g=S.users.find(u=>u.id===b.dataset.g);if(g)run(async()=>chk(await sb.from('tu_ahli').update({aktif:!g.aktif}).eq('id',g.id)),g.aktif?`${g.nama} dinyahaktifkan`:`${g.nama} diaktifkan`,'pusat')}
+});
+
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,btn=f.querySelector('button:not([type=button])');
+  const lock=async work=>{if(btn)btn.disabled=true;try{await work()}finally{if(btn)btn.disabled=false}};
+  if(f.id==='fLogin')lock(async()=>{showErr('#lerr','');try{await masuk($('#lid').value,$('#lpw').value);f.reset();render()}catch(x){showErr('#lerr',x.message)}});
+  else if(f.id==='fMula')lock(async()=>{showErr('#merr','');try{const email=$('#mEmail').value.trim().toLowerCase(),pw=$('#mPw').value;await fn({action:'daftar_pusat',nama_pusat:$('#mPusat').value,nama:$('#mNama').value,tel:$('#mTel').value,email,password:pw});await masuk(email,pw);location.hash='#papan';f.reset();render();toast('Pusat berjaya didaftarkan. Mula dengan tambah kelas di Tetapan.')}catch(x){showErr('#merr',x.message)}});
+  else if(f.id==='fAktif')lock(async()=>{showErr('#aerr','');try{const tel=$('#aTel').value,pw=$('#aPw').value;await fn({action:'aktif_ibubapa',tel,kod:$('#aKod').value,password:pw});await masuk(tel,pw);f.reset();render();toast('Akaun ibu bapa aktif')}catch(x){showErr('#aerr',x.message)}});
+  else if(f.id==='fDaftar')lock(async()=>{showErr('#derr','');try{chk(await sb.rpc('tu_hantar_daftar',{p_slug:PARAMS.get('p'),p_nama:$('#dn').value,p_sekolah:$('#ds').value,p_kelas:$('#dk').value||null,p_wali:$('#dw').value,p_tel:$('#dt').value,p_emel:$('#de').value,p_catatan:$('#dc').value}));$('#dDoneT').textContent=`Permohonan ${$('#dn').value.trim()} telah diterima. ${BORANG.pusat.nama} akan hubungi ${$('#dw').value.trim()} di ${$('#dt').value.trim()} melalui WhatsApp selepas disemak.`;$('#dForm').hidden=true;$('#dDone').hidden=false}catch(x){showErr('#derr',x.message)}});
+  else if(f.id==='fOnline'&&P){P.cara=f.querySelector('input[name=cara]:checked')?.value||'FPX';P.bank=$('#oBank').value;P.ref='TP'+Date.now().toString().slice(-8);P.step=2;payStep()}
+  else if(f.id==='fPay'){const st=S.students.find(x=>x.id===f.dataset.s),amt=r2(+$('#payAmt').value);if(!st)return;if(!(amt>0)){toast('Masukkan jumlah bayaran');return}const cara=$('#payCara').value,tarikh=$('#payDate').value||TODAY,no=noResit();
+    const ok=await run(async()=>chk(await sb.from('tu_bayaran').insert(allocate(st,amt).map(r=>({...r,pusat_id:CUR.pusat_id,pelajar_id:st.id,tarikh,cara,no_resit:no})))),`Bayaran ${rm(amt)} daripada ${st.nama} direkod`,'pusat');
+    if(ok){const s2=S.students.find(x=>x.id===st.id);openM('Resit bayaran',receiptOf(s2,no)+`<div class="acts" style="margin-top:12px"><button data-a="copyResit" data-s="${s2.id}" data-n="${esc(no)}">Salin resit</button><a class="btn lime" href="${esc(wa(s2.tel,receiptText(s2,no)))}" target="_blank" rel="noopener">Hantar resit ke WhatsApp</a></div>`)}}
+  else if(f.id==='fTest'){const n=$('#tName').value.trim();if(!n||!F.pc)return;run(async()=>chk(await sb.from('tu_ujian').insert({pusat_id:CUR.pusat_id,kelas_id:F.pc,bulan:F.m,nama:n})),`${n} ditambah`,'bulan').then(ok=>{if(ok)$('#tName').value=''})}
+  else if(f.id==='fStu'){
+    const d={nama:$('#fpn').value.trim(),kelas_id:$('#fpk').value||null,wali:$('#fpw').value.trim(),tel:$('#fpt').value.trim(),sekolah:$('#fps').value.trim()||null,mula:$('#fpm').value||THISM};
+    if(!d.nama||!d.wali)return;if(digits(d.tel).length<9){toast('Nombor telefon tidak sah');return}
+    const id=F.edit;
+    run(async()=>{if(id)chk(await sb.from('tu_pelajar').update(d).eq('id',id));else chk(await sb.from('tu_pelajar').insert({...d,pusat_id:CUR.pusat_id}))},id?'Maklumat dikemas kini':`${d.nama} ditambah`,'pusat').then(ok=>{if(ok)resetStu()})}
+  else if(f.id==='fKelas'){
+    const d={nama:$('#kn').value.trim(),hari:+$('#kh').value,masa:$('#km').value.trim()||null,yuran:r2(+$('#ky').value||0),guru_id:$('#kg').value||null,pautan_online:$('#kp').value.trim()||null};
+    if(!d.nama)return;const id=F.kedit;
+    run(async()=>{if(id)chk(await sb.from('tu_kelas').update(d).eq('id',id));else chk(await sb.from('tu_kelas').insert({...d,pusat_id:CUR.pusat_id}))},id?'Kelas dikemas kini':`${d.nama} ditambah`,'pusat').then(ok=>{if(ok)resetKelas()})}
+  else if(f.id==='fGuru')lock(async()=>{try{await fn({action:'tambah_guru',pusat_id:CUR.pusat_id,nama:$('#gn').value,email:$('#ge').value,password:$('#gp').value});const em=$('#ge').value.trim(),pw=$('#gp').value;f.reset();await run(async()=>{},'Guru ditambah','pusat');openM('Maklumat log masuk guru',`<p>Hantar maklumat ini kepada guru:</p><textarea id="msg" readonly>${esc(`Log masuk sistem ${S.pusat.nama}:\n${SITE}\nE-mel: ${em}\nKata laluan: ${pw}`)}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin</button></div><p class="mut sm">Jika guru sudah ada akaun dengan e-mel ini, kata laluan lama kekal.</p>`)}catch(x){toast('Ralat: '+x.message)}});
+  else if(f.id==='fBayar')run(async()=>chk(await sb.from('tu_pusat').update({mod_bayaran:$('#bMod').value,maklumat_bayaran:$('#bInfo').value.trim()||null}).eq('id',CUR.pusat_id)),'Tetapan bayaran disimpan','pusat');
+  else if(f.id==='fPusat')run(async()=>chk(await sb.from('tu_pusat').update({nama:$('#tpN').value.trim(),telefon:$('#tpT').value.trim()||null,alamat:$('#tpA').value.trim()||null}).eq('id',CUR.pusat_id)),'Maklumat pusat disimpan','pusat');
+});
+
+document.addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.id==='bulan'){F.m=t.value;run(async()=>{},'', 'bulan')}
+  else if(t.id==='tukarPusat'){try{localStorage.setItem('tu-pusat',t.value)}catch(x){}CUR=AHLI.find(a=>a.pusat_id===t.value);F.kc=F.pc=F.ls='';run(async()=>{},'Pusat ditukar','pusat')}
+  else if(t.id==='lsel'){F.ls=t.value;render()}
+  else if(t.name==='cara'&&P){P.cara=t.value}
+  else if(t.classList.contains('sc')){
+    const T=(S.tests[F.pc+'|'+F.m]||[]).find(x=>x.id===t.dataset.t);if(!T)return;
+    const sid=t.dataset.s,v=t.value===''?null:Math.max(0,Math.min(100,Math.round(+t.value))),prev=T.skor[sid];
+    if(v==null)delete T.skor[sid];else T.skor[sid]=v;render();
+    const q=v==null?sb.from('tu_markah').delete().eq('ujian_id',T.id).eq('pelajar_id',sid):sb.from('tu_markah').upsert({ujian_id:T.id,pelajar_id:sid,pusat_id:CUR.pusat_id,skor:v},{onConflict:'ujian_id,pelajar_id'});
+    const{error}=await q;if(error){toast('Ralat: '+error.message);if(prev==null)delete T.skor[sid];else T.skor[sid]=prev;render()}
+  }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='yq'){F.q=e.target.value;render()}
+  else if(e.target.id==='pq'){F.pq=e.target.value;render()}
+  else if(e.target.id==='note'){
+    const st=S.students.find(x=>x.id===F.ls);if(!st)return;const k=st.id+'|'+F.m,val=e.target.value,mo=F.m;
+    if(val)S.notes[k]=val;else delete S.notes[k];
+    $('#lwa').href=wa(st.tel,repText(st,F.m));$('#noteSt').textContent='Menyimpan…';
+    clearTimeout(noteT);noteT=setTimeout(async()=>{const q=val.trim()?sb.from('tu_ulasan').upsert({pelajar_id:st.id,bulan:mo,pusat_id:CUR.pusat_id,teks:val,dikemas:new Date().toISOString()},{onConflict:'pelajar_id,bulan'}):sb.from('tu_ulasan').delete().eq('pelajar_id',st.id).eq('bulan',mo);const{error}=await q;$('#noteSt').textContent=error?'Gagal simpan: '+error.message:'Disimpan.'},800);
+  }
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!md.hidden)closeM()});
+window.addEventListener('hashchange',()=>{if(location.hash==='#daftar'){$('#dDone').hidden=true}if(ready)render()});
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&ready&&ME){ME=null;AHLI=[];CUR=null;S=null;render()}});
+
+(async()=>{
+  try{
+    const slug=PARAMS.get('p');
+    if(slug){const d=chk(await sb.rpc('tu_borang',{p_slug:slug}));BORANG=d||null;if(!location.hash)history.replaceState(null,'','#daftar')}
+    await loadMe();
+  }catch(e){console.error(e);toast('Ralat memuatkan: '+(e.message||e))}
+  ready=true;render();
+})();
+</script>
+</body>
+</html>
