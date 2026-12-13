@@ -406,11 +406,8 @@ tr.off td{opacity:.55}
   <div class="panel">
     <h2>Bayaran yuran oleh ibu bapa</h2>
     <form class="f" id="fBayar">
-      <label>Cara ibu bapa bayar
-        <select id="bMod"><option value="manual">Pindahan bank / DuitNow manual (ibu bapa hantar bukti di WhatsApp)</option><option value="simulasi">Bayar online — mod demo (tiada wang sebenar)</option></select>
-      </label>
+      <p class="mut sm" style="margin:0">Ibu bapa bayar terus ke akaun pusat (pindahan bank / DuitNow), kemudian hantar bukti di WhatsApp. Anda rekod bayaran di tab Yuran.</p>
       <label>Maklumat bayaran untuk ibu bapa<textarea id="bInfo" rows="4" placeholder="Cth. Maybank 5123 4567 8901 (Pusat Tuisyen Cemerlang). Hantar resit ke WhatsApp 012-345 6789."></textarea></label>
-      <p class="mut sm" style="margin:0">Bayaran online sebenar (FPX / DuitNow QR terus ke akaun pusat) akan disambung kemudian melalui ToyyibPay.</p>
       <div><button>Simpan</button></div>
     </form>
   </div>
@@ -696,7 +693,7 @@ tetapan(){
   $('#glist').innerHTML=gurus.map(g=>`<div class="row"><div><b>${esc(g.nama)}</b><div class="mut">${esc(g.email||'')} · ${S.classes.filter(c=>c.guru===g.id&&c.aktif).map(c=>esc(c.nama)).join(', ')||'tiada kelas'}</div></div><div class="acts"><span class="tag ${g.aktif?'t-ok':'t-off'}">${g.aktif?'Aktif':'Tidak aktif'}</span><button class="ghost" data-a="toggleGuru" data-g="${g.id}">${g.aktif?'Nyahaktif':'Aktifkan'}</button></div></div>`).join('')||'<p class="mut">Belum ada guru. Guru log masuk guna e-mel dan kata laluan yang anda tetapkan.</p>';
   const tels=[...new Set(aktifS().map(s=>digits(s.tel)))];
   $('#alist').innerHTML=tels.map(t=>{const k=S.akses.find(a=>a.tel_digits===t),anak=aktifS().filter(s=>digits(s.tel)===t),s0=anak[0];return`<div class="row"><div><b>${esc(s0.wali)}</b><div class="mut">${esc(s0.tel)} · ${anak.map(a=>esc(a.nama)).join(', ')}</div></div><div class="acts"><span class="tag ${k?.digunakan_oleh?'t-ok':'t-part'}">${k?.digunakan_oleh?'Sudah aktif':'Kod '+esc(k?.kod||'-')}</span><a class="btn ghost" href="${esc(wa(s0.tel,kodMsg(s0.tel)))}" target="_blank" rel="noopener">Hantar kod</a></div></div>`}).join('')||'<p class="mut">Tambah pelajar dahulu.</p>';
-  const fb=$('#fBayar');if(!fb.contains(document.activeElement)){$('#bMod').value=S.pusat.mod_bayaran==='toyyibpay'?'manual':S.pusat.mod_bayaran;$('#bInfo').value=S.pusat.maklumat_bayaran||''}
+  const fb=$('#fBayar');if(!fb.contains(document.activeElement)){$('#bInfo').value=S.pusat.maklumat_bayaran||''}
   const fp=$('#fPusat');if(!fp.contains(document.activeElement)){$('#tpN').value=S.pusat.nama;$('#tpT').value=S.pusat.telefon||'';$('#tpA').value=S.pusat.alamat||''}
   $('#pakejInfo').textContent=S.pusat.pakej==='percubaan'?`Pakej: percubaan percuma sehingga ${fmtD(S.pusat.tamat_percubaan)}.`:`Pakej: ${S.pusat.pakej}.`;
   return['Tetapan pusat','Kelas, guru, akses ibu bapa, cara bayaran dan pautan borang.'];
@@ -827,7 +824,7 @@ document.addEventListener('submit',async e=>{
     if(!d.nama)return;const id=F.kedit;
     run(async()=>{if(id)chk(await sb.from('tu_kelas').update(d).eq('id',id));else chk(await sb.from('tu_kelas').insert({...d,pusat_id:CUR.pusat_id}))},id?'Kelas dikemas kini':`${d.nama} ditambah`,'pusat').then(ok=>{if(ok)resetKelas()})}
   else if(f.id==='fGuru')lock(async()=>{try{await fn({action:'tambah_guru',pusat_id:CUR.pusat_id,nama:$('#gn').value,email:$('#ge').value,password:$('#gp').value});const em=$('#ge').value.trim(),pw=$('#gp').value;f.reset();await run(async()=>{},'Guru ditambah','pusat');openM('Maklumat log masuk guru',`<p>Hantar maklumat ini kepada guru:</p><textarea id="msg" readonly>${esc(`Log masuk sistem ${S.pusat.nama}:\n${SITE}\nE-mel: ${em}\nKata laluan: ${pw}`)}</textarea><div class="acts" style="margin-top:12px"><button data-a="copy">Salin</button></div><p class="mut sm">Jika guru sudah ada akaun dengan e-mel ini, kata laluan lama kekal.</p>`)}catch(x){toast('Ralat: '+x.message)}});
-  else if(f.id==='fBayar')run(async()=>chk(await sb.from('tu_pusat').update({mod_bayaran:$('#bMod').value,maklumat_bayaran:$('#bInfo').value.trim()||null}).eq('id',CUR.pusat_id)),'Tetapan bayaran disimpan','pusat');
+  else if(f.id==='fBayar')run(async()=>chk(await sb.from('tu_pusat').update({mod_bayaran:'manual',maklumat_bayaran:$('#bInfo').value.trim()||null}).eq('id',CUR.pusat_id)),'Tetapan bayaran disimpan','pusat');
   else if(f.id==='fPusat')run(async()=>chk(await sb.from('tu_pusat').update({nama:$('#tpN').value.trim(),telefon:$('#tpT').value.trim()||null,alamat:$('#tpA').value.trim()||null}).eq('id',CUR.pusat_id)),'Maklumat pusat disimpan','pusat');
 });
 
