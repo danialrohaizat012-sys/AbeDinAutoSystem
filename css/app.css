@@ -2814,3 +2814,17 @@ html.pl-printing .ada-r-scroll{overflow:visible!important}html.pl-printing .pl s
 #ada-public-catalogue .abx-kalk-host{display:block}
 html #ada-public-catalogue .abx-calc.abx-calc-full{grid-template-columns:1fr!important;align-items:start!important;gap:14px!important}
 html #ada-public-catalogue .abx-calc.abx-calc-full .abx-calc-copy{display:none!important}
+/* V182: kad harga butiran kereta - lajur Cash dan Loan */
+html #ada-public-catalogue.abx-home .abx-d-split{padding:0!important;gap:0!important;grid-template-columns:1fr 1fr!important;overflow:hidden!important;align-items:stretch!important}
+html #ada-public-catalogue.abx-home .abx-d-split.abx-d-solo{grid-template-columns:1fr!important}
+html #ada-public-catalogue.abx-home .abx-pc{display:flex!important;flex-direction:column!important;gap:6px!important;padding:14px 14px 16px!important;min-width:0!important}
+html #ada-public-catalogue.abx-home .abx-pc-loan{background:#fff4c7!important;border-left:1px solid #efe3a8!important}
+html #ada-public-catalogue.abx-home .abx-pl{align-self:flex-start!important;font-size:11px!important;font-weight:800!important;letter-spacing:.05em!important;text-transform:uppercase!important;padding:3px 9px!important;border-radius:6px!important;background:#dcf5e3!important;color:#14693a!important}
+html #ada-public-catalogue.abx-home .abx-pc-loan .abx-pl{background:#fff!important;color:#7a5a00!important}
+html #ada-public-catalogue.abx-home .abx-pc em{font-style:normal!important;font-size:12.5px!important;color:#7a5a00!important;margin-top:2px!important}
+html #ada-public-catalogue.abx-home .abx-d-split strong{font-size:clamp(22px,6.2vw,30px)!important;font-weight:900!important;color:#111!important;line-height:1.05!important}
+html #ada-public-catalogue.abx-home .abx-d-split strong span{font-size:12px!important;font-weight:600!important;color:#5f6670!important;margin-left:3px!important}
+html #ada-public-catalogue.abx-home .abx-pc small{font-size:11.5px!important;line-height:1.4!important;color:#5f6670!important}
+html #ada-public-catalogue.abx-home .abx-pc-loan small{color:#5c4400!important}
+@media (max-width:340px){html #ada-public-catalogue.abx-home .abx-d-split{grid-template-columns:1fr!important}html #ada-public-catalogue.abx-home .abx-pc-loan{border-left:0!important;border-top:1px solid #efe3a8!important}}
+html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail,html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail:visited{background:#126d4c!important;color:#fff!important;-webkit-text-fill-color:#fff!important}

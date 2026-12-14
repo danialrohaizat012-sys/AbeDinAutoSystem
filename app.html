@@ -87,7 +87,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=57.4">
+<link rel="stylesheet" href="css/app.css?v=57.6">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -2321,7 +2321,7 @@ async function openPublicCatalogue(vehicleId=null){
           <span class="abx-status abx-status-${safe(st)}"><i></i>${stText}</span>
           <h1>${t}</h1>
           <div class="abx-sub"><span>${ico.cal}${safe(v.model_year||'—')}</span><span>${ico.gauge}${km} km</span>${v.plate?`<span>${ico.car}${safe(v.plate)}</span>`:''}</div>
-          <div class="abx-d-price">${disc>0?`<div class="abx-d-was"><span class="abx-old">${money(Number(v.asking_price||0))}</span><span class="abx-off">${disc}% OFF</span></div>`:''}<strong>${money(publicOfferPrice(v))}</strong>${inst>0?`<span class="abx-inst">${ico.coins}Ansuran dari <b>RM${inst.toLocaleString('en-MY')}</b> / bulan</span>`:''}</div>
+          <div class="abx-d-price abx-d-split${inst>0?'':' abx-d-solo'}"><div class="abx-pc abx-pc-cash"><span class="abx-pl">Harga cash</span>${disc>0?`<div class="abx-d-was"><span class="abx-old">${money(Number(v.asking_price||0))}</span><span class="abx-off">${disc}% OFF</span></div>`:''}<strong>${money(publicOfferPrice(v))}</strong><small>Harga kereta sahaja</small></div>${inst>0?`<div class="abx-pc abx-pc-loan"><span class="abx-pl">Loan</span><em>Ansuran dari</em><strong>RM${inst.toLocaleString('en-MY')}<span>/ bulan</span></strong><small>Termasuk roadtax, insurans, Puspakom, tukar nama dan processing fees</small></div>`:''}</div>
           <div class="abx-d-actions">
             ${st==='sold'?`<div class="abx-sold-note">Kereta ini telah dijual. Hubungi kami untuk unit yang serupa.</div>`:''}
             <a class="abx-btn abx-btn-wa" href="${safe(waCar)}" target="_blank" rel="noopener">${ico.wa}WhatsApp Tanya Kereta Ini</a>
