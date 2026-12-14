@@ -2243,6 +2243,7 @@ async function openPublicCatalogue(vehicleId=null){
       ${makes.length?`<div class="abx-brands"><strong>Cari Mengikut <br>Jenama</strong><div class="abx-brand-row"><button class="abx-brand is-active" type="button" data-cat-brand=""><span>${catAllBrandIcon()}</span><small>Semua</small></button>${makes.map(x=>`<button class="abx-brand" type="button" data-cat-brand="${safe(x)}"><span>${catBrandLogo(x)}</span><small>${safe(x)}</small></button>`).join('')}</div></div>`:''}
     </div>
     ${hot.length?`<section class="abx-section abx-wrap"><div class="abx-head"><h2><span class="abx-fire">🔥</span>Hot Deals Minggu Ini</h2><a href="#abx-stok">Lihat Semua Kereta ${ico.arrow}</a></div><div class="abx-hot">${hot.map(v=>card(v,'abx-hot-card')).join('')}</div></section>`:''}
+    <section class="abx-section abx-wrap abx-testi" id="abx-testi" hidden></section>
     <section class="abx-promo"><div class="abx-wrap abx-promo-in">
       <a class="abx-promo-item" href="#abx-kira"><span class="abx-promo-ico">${ico.calc}</span><div><h3>Kira Anggaran Ansuran Bulanan</h3><p>Ketahui anggaran bayaran bulanan anda dengan mudah.</p><span class="abx-pill-btn">Kira Sekarang ${ico.arrow}</span></div></a>
       <a class="abx-promo-item" href="${safe(waTrade)}" target="_blank" rel="noopener"><span class="abx-promo-ico abx-promo-ico-line">${ico.swap}</span><div><h3>Tukar Kereta Lama (Trade-In)</h3><p>Dapatkan nilai terbaik untuk kereta anda.</p><span class="abx-pill-btn abx-pill-ghost">Nilai Kereta Saya ${ico.arrow}</span></div></a>
@@ -2294,7 +2295,7 @@ async function openPublicCatalogue(vehicleId=null){
     abxBindCalc();
 
     
-    abxBindCommon();syncModels(false);renderCards();
+    abxBindCommon();syncModels(false);renderCards();{const th=box.querySelector('#abx-testi');if(th)import('./js/testimoni.js?v=2').then(m=>m.mountTestimoni(th)).catch(()=>{})}
   }else{
     const v=rows[0];
     box.classList.add('abx-detail');
