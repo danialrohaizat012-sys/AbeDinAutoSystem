@@ -2828,3 +2828,4 @@ html #ada-public-catalogue.abx-home .abx-pc small{font-size:11.5px!important;lin
 html #ada-public-catalogue.abx-home .abx-pc-loan small{color:#5c4400!important}
 @media (max-width:340px){html #ada-public-catalogue.abx-home .abx-d-split{grid-template-columns:1fr!important}html #ada-public-catalogue.abx-home .abx-pc-loan{border-left:0!important;border-top:1px solid #efe3a8!important}}
 html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail,html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail:visited{background:#126d4c!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+html #ada-public-catalogue.abx-home a.ada-agent-enquiry-card,html #ada-public-catalogue.abx-home a.ada-agent-enquiry-card:visited,html #ada-public-catalogue.abx-home .abx-card a.ada-agent-enquiry-card{color:#fff!important;-webkit-text-fill-color:#fff!important;background:#126d4c!important}
