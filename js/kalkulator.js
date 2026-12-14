@@ -81,6 +81,10 @@ tr.on td{color:var(--y-ink);font-weight:800}
 .btn.wa{background:#25d366;border-color:#25d366;color:#fff;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;font-size:16px;min-height:52px}
 .carline{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-weight:700;font-size:14px}
 .note{color:var(--mute);font-size:12.5px;line-height:1.5;margin:4px 2px 0}
+.note.warn{color:#d4101c;font-size:13.5px;font-weight:600;line-height:1.55;margin:10px 2px 6px;padding:10px 12px;border:1.5px solid #d4101c;border-radius:12px;background:rgba(212,16,28,.06);animation:warnBlink 1.1s ease-in-out infinite}
+.note.warn b{font-weight:800}
+@keyframes warnBlink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(212,16,28,.35)}50%{opacity:.35;box-shadow:0 0 0 5px rgba(212,16,28,0)}}
+@media (prefers-reduced-motion:reduce){.note.warn{animation:none}}
 .toast{font-family:var(--f);position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000;color:#fff;border:1px solid var(--y);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;display:none;z-index:50}
 .toast.show{display:block}
 @media(min-width:760px){.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.grid2 .card,.grid2 .res{margin-bottom:0}}
@@ -300,7 +304,7 @@ function renderOut() {
       </div></div>
       <div class="card"><span class="lbl" style="margin-top:10px">Banding tempoh</span><table><thead><tr><th>Tempoh</th><th>Ansuran / bulan</th></tr></thead><tbody>${rows.map(([y, m]) => `<tr class="${num(S.loan.years) === y ? "on" : ""}"><td>${y} tahun</td><td>${rm(m)}</td></tr>`).join("")}</tbody></table></div>
       ${saleBtn()}${actions()}
-      <p class="note">* Anggaran sahaja, ikut kaedah faedah rata (flat) sewa beli. Ansuran sebenar tertakluk kelulusan bank / syarikat kredit, kadar faedah, insurans dan caj lain.</p>`;
+      ${S.public ? `<p class="note warn" role="note"><b>⚠ PENTING:</b> Bagi pembelian secara <b>LOAN</b>, ansuran bulanan di atas <b>sudah termasuk</b> roadtax, insurans, Puspakom, tukar nama dan processing fees. Bagi pembelian secara <b>CASH</b>, harga adalah <b>harga kereta sahaja</b>.</p><p class="note">* Anggaran sahaja, ikut kaedah faedah rata (flat) sewa beli. Ansuran sebenar tertakluk kelulusan bank / syarikat kredit dan kadar faedah.</p>` : `<p class="note">* Anggaran sahaja, ikut kaedah faedah rata (flat) sewa beli. Ansuran sebenar tertakluk kelulusan bank / syarikat kredit, kadar faedah, insurans dan caj lain.</p>`}`;
   } else if (S.tab === "ins") {
     const r = calcInsurance(S.ins);
     o.innerHTML = `<div class="res"><div class="kick">Anggaran Premium Setahun</div><div class="big">${rm(r.total)}</div>
