@@ -186,7 +186,7 @@ export function mountKalkulator(host, ctx = {}) {
 }
 
 // ---------- Mod katalog awam ----------
-// ctx: { mode:"public", car:{title, price, cashPrice, cc, link}, defaults:{rate, deposit_pct, tenure_years}, waUrl(text), agentRef }
+// ctx: { mode:"public", car:{title, price, cashPrice, cc, year, link}, defaults:{rate, deposit_pct, tenure_years}, waUrl(text), agentRef }
 function mountPublic(root, ctx) {
   const css = CSS + PUBLIC_CSS;
   let styled = false;
@@ -196,7 +196,7 @@ function mountPublic(root, ctx) {
   const price = num(car?.price), cash = num(car?.cashPrice) || price, cc = num(car?.cc);
   DEF = {
     tab: "loan", carId: "",
-    loan: { price: price || "", down: num(d.deposit_pct ?? 10), downMode: "pct", years: num(d.tenure_years) || 9, rate: d.rate == null ? 3.5 : num(d.rate), lender: "" },
+    loan: { price: price || "", down: num(d.deposit_pct ?? 0), downMode: "pct", years: parseInt(car?.year, 10) ? tenureForYear(car.year) : (num(d.tenure_years) || 9), rate: d.rate == null ? 6 : num(d.rate), lender: "" },
     ins: { value: cash || "", cover: "comp", region: "sm", cc: cc ? (INS_BANDS[insBandIdx(cc)][0] === Infinity ? 99999 : INS_BANDS[insBandIdx(cc)][0]) : 1400, ncd: 0 },
     rt: { fuel: "petrol", cc: cc || "", kw: "", region: "sm", type: "saloon" },
   };
