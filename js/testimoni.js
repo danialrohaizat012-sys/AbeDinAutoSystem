@@ -1,5 +1,5 @@
 // Slideshow testimoni pelanggan untuk muka depan katalog awam.
-// Senarai gambar: assets/testimoni/senarai.json  ->  [{ "src": "assets/testimoni/nama.jpg", "alt": "Nama pelanggan / kereta" }, ...]
+// Senarai gambar dibaca dari jadual catalogue_testimonials (diurus Owner di Tetapan > Testimoni, lihat testimoni-admin.js).
 // Jika senarai kosong atau tidak dapat dimuat, bahagian ini disembunyikan.
 const CSS = `
 .abx-testi{position:relative}
@@ -26,8 +26,12 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 export async function mountTestimoni(host, opts = {}) {
   if (!host) return;
   let list = opts.items;
-  if (!list) {
-    try { const r = await fetch("assets/testimoni/senarai.json?v=" + Date.now().toString(36).slice(0, 6), { cache: "no-cache" }); list = r.ok ? await r.json() : []; } catch (_) { list = []; }
+  if (!list && opts.client) {
+    try {
+      const { data, error } = await opts.client.from("catalogue_testimonials").select("image_path,caption").eq("visible", true).order("sort_order", { ascending: true }).order("created_at", { ascending: true }).limit(40);
+      if (error) throw error;
+      list = (data || []).map(r => ({ src: opts.client.storage.from("testimoni").getPublicUrl(r.image_path).data.publicUrl, alt: r.caption || "" }));
+    } catch (_) { list = []; }
   }
   list = (Array.isArray(list) ? list : []).filter(x => x && typeof x.src === "string" && /^(assets\/|\/assets\/|https:\/\/)/.test(x.src));
   if (!list.length) { host.hidden = true; return; }
