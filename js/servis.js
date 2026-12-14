@@ -75,7 +75,7 @@ iframe.doc{display:block;width:100%;max-width:860px;height:calc(100vh - 62px);ma
 .empty{padding:30px 10px;text-align:center;color:var(--mute)}
 `;
 
-const COMPANY = {
+export const COMPANY = {
   name: "ABE DIN AUTO",
   reg: "202603102643 (003842956-V)",
   addr: "926-D, Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan",
@@ -373,7 +373,7 @@ async function onEdClick2(e) {
 }
 
 /* ---------- Dokumen (invois / resit) ---------- */
-function docHtml(r, kind) {
+export function docHtml(r, kind) {
   const t = totals(r), isR = kind === "resit";
   const origin = location.origin;
   const items = (r.items || []).map((i, n) => `<tr><td class="c">${n + 1}.</td><td>${esc(i.part)}</td><td>${esc(i.desc)}</td><td class="c">${num(i.qty).toFixed(2)} PC</td><td class="r">${rm(i.price)}</td><td class="r">${rm(num(i.qty) * num(i.price))}</td></tr>`).join("");
@@ -428,12 +428,14 @@ ${!isR && t.bal > 0 ? `<div class="pay"><img src="${origin}${COMPANY.qr}" alt="D
 </div><script>(function(){var z=Math.min(1,(window.innerWidth||794)/794);if(z<1)document.body.style.zoom=z;var p=document.querySelector('.page');addEventListener('beforeprint',function(){document.body.style.zoom=1;p.style.zoom=1;var h=p.scrollHeight;if(h>1040)p.style.zoom=1040/h});addEventListener('afterprint',function(){p.style.zoom='';if(z<1)document.body.style.zoom=z})})();</script></body></html>`;
 }
 
+export function docLink(r, kind) { return r.share_token ? `${location.origin}/servis-dokumen.html?t=${r.share_token}&k=${kind}` : ""; }
 function waText(r, kind) {
-  const t = totals(r);
+  const t = totals(r), link = docLink(r, kind);
   const head = kind === "resit" ? `*RESIT BAYARAN ${r.job_no}*` : `*INVOIS SERVIS ${r.job_no}*`;
   return [`Assalamualaikum ${r.cust_name},`, "", head, `Kenderaan : ${r.plate}${r.model ? " (" + [r.make, r.model].filter(Boolean).join(" ") + ")" : ""}`,
     `Tarikh servis : ${dmy(r.job_date)}`, `Jumlah : RM ${rm(t.total)}`, `Telah dibayar : RM ${rm(t.paid)}`, t.bal > 0 ? `*Baki : RM ${rm(t.bal)}*` : "*Status : LUNAS*",
     r.next_date ? `\nServis seterusnya dijangka ${dmy(r.next_date)}${r.odo_next ? " / " + Number(r.odo_next).toLocaleString("en-MY") + " km" : ""}.` : "",
+    link ? `\n📄 ${kind === "resit" ? "Resit" : "Invois"} (lihat & muat turun PDF):\n${link}` : "",
     "", `Terima kasih kerana memilih ${COMPANY.name}.`].filter((x, i, a) => x !== "" || a[i - 1] !== "").join("\n");
 }
 

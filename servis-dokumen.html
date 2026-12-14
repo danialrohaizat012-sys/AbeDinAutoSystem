@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Dokumen Servis · Abe Din Auto</title>
+<link rel="icon" href="/icon-32.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a0a09;color:#f4efe2;font:15px/1.45 Inter,-apple-system,"Segoe UI",system-ui,sans-serif}
+.bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#0a0a09;border-bottom:1px solid #2e2a20}
+.bar img{width:34px;height:34px;border-radius:8px;object-fit:contain;background:#000}
+.bar b{flex:1 1 150px;font-size:14px;line-height:1.2}.bar b small{display:block;color:#a69f8c;font-weight:500;font-size:12px}
+.btn{border:1px solid #2e2a20;background:#1e1c17;color:#f4efe2;border-radius:12px;padding:0 14px;min-height:42px;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.btn.pri{background:#f5c400;border-color:#f5c400;color:#0b0b0b}
+.btn:disabled{opacity:.55}
+#msg{flex-basis:100%;color:#a69f8c;font-size:13px}
+iframe{display:block;width:100%;max-width:860px;height:calc(100vh - 64px);margin:0 auto;border:0;background:#fff}
+.box{max-width:520px;margin:60px auto;padding:24px;text-align:center;color:#a69f8c}
+.box h1{color:#f4efe2;font-size:20px}
+</style>
+</head>
+<body>
+<div class="bar"><img src="/assets/embedded-300045c966fa.png" alt=""><b id="ttl">Abe Din Auto<small>Memuatkan dokumen…</small></b>
+  <button class="btn pri" id="dl" disabled>⬇ Muat turun PDF</button>
+  <button class="btn" id="sw" hidden></button>
+  <div id="msg"></div></div>
+<div id="main"></div>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { docHtml, COMPANY } from './js/servis.js?v=5';
+import { buildServicePdf } from './js/servis-pdf.js?v=2';
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const tok = q.get('t') || '';
+let kind = q.get('k') === 'resit' ? 'resit' : 'invois', r = null;
+const fail = t => { $('dl').hidden = true; $('ttl').innerHTML = 'Abe Din Auto<small>Dokumen tidak tersedia</small>'; $('main').innerHTML = `<div class="box"><h1>Dokumen tidak dijumpai</h1><p>${t}</p><p>Sila hubungi Abe Din Auto di ${COMPANY.tel}.</p></div>`; };
+function show() {
+  if (kind === 'resit' && !(r.payments || []).length) kind = 'invois';
+  const label = kind === 'resit' ? 'Resit Bayaran' : 'Invois Servis';
+  $('ttl').innerHTML = `${label} ${r.job_no}<small>${r.plate} · ${r.cust_name}</small>`;
+  document.title = `${label} ${r.job_no} · Abe Din Auto`;
+  const other = kind === 'resit' ? 'invois' : 'resit';
+  $('sw').hidden = other === 'resit' && !(r.payments || []).length;
+  $('sw').textContent = other === 'resit' ? 'Lihat resit' : 'Lihat invois';
+  $('main').innerHTML = '<iframe id="doc" title="Dokumen"></iframe>';
+  $('doc').srcdoc = docHtml(r, kind);
+  $('dl').disabled = false; $('msg').textContent = '';
+}
+$('sw').onclick = () => { kind = kind === 'resit' ? 'invois' : 'resit'; history.replaceState(null, '', `?t=${encodeURIComponent(tok)}&k=${kind}`); show(); };
+$('dl').onclick = async () => {
+  const b = $('dl'); b.disabled = true; $('msg').textContent = 'Menjana PDF…';
+  try {
+    const p = await buildServicePdf(r, kind, { ...COMPANY, logo: location.origin + COMPANY.logo, qr: location.origin + COMPANY.qr });
+    const u = URL.createObjectURL(p.file), a = document.createElement('a');
+    a.href = u; a.download = p.fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+    $('msg').textContent = 'PDF dimuat turun: ' + p.fname;
+  } catch (e) { $('msg').textContent = 'Gagal jana PDF. Cuba lagi.'; }
+  b.disabled = false;
+};
+(async () => {
+  if (!/^[0-9a-f-]{36}$/i.test(tok)) return fail('Pautan tidak sah.');
+  try {
+    const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0', { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data, error } = await client.rpc('get_service_doc', { p_token: tok });
+    if (error) throw error;
+    if (!data) return fail('Pautan ini tidak sah atau dokumen telah dibatalkan.');
+    r = data; show();
+  } catch (e) { fail('Tidak dapat memuatkan dokumen. Cuba lagi sebentar.'); }
+})();
+</script>
+</body>
+</html>

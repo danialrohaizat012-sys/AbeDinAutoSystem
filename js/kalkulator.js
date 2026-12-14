@@ -10,7 +10,7 @@
 //  - Cukai jalan: jadual JPJ ikut cc (Semenanjung: saloon individu / saloon syarikat / bukan saloon;
 //    Sabah & Sarawak: saloon / bukan saloon) dan jadual EV ikut kW berkuat kuasa 1 Jan 2026.
 
-const LS_KEY = "ada-kalkulator-v1";
+const LS_KEY = "ada-kalkulator-v2";
 const WA_NO = "011-56366925";
 
 // Katalog awam (latar putih): palet cerah. Dipasang melalui adoptedStyleSheets supaya shadow-theme.js tidak menukarnya.
@@ -147,7 +147,7 @@ export function calcRoadTax({ fuel, cc, kw, region, type }) {
 // ---------- UI ----------
 let DEF = {
   tab: "loan", carId: "",
-  loan: { price: "", down: "", downMode: "rm", years: 7, rate: 3.5, lender: "" },
+  loan: { price: "", down: "", downMode: "rm", years: 9, rate: 6, lender: "" },
   ins: { value: "", cover: "comp", region: "sm", cc: 1000, ncd: 0 },
   rt: { fuel: "petrol", cc: "", kw: "", region: "sm", type: "saloon" },
 };
@@ -211,6 +211,12 @@ function mountPublic(root, ctx) {
 
 const $ = id => S.root.getElementById(id);
 function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 2200); }
+// Tempoh loan lalai ikut tahun kereta: 2016 ke atas = 9 tahun; setiap tahun lebih lama, tempoh turun 1 tahun (minimum 5).
+export function tenureForYear(y) {
+  y = parseInt(y, 10);
+  if (!y) return 9;
+  return Math.max(5, Math.min(9, 9 - (2016 - y)));
+}
 const carLabel = v => [v.make, v.model, v.model_year].filter(Boolean).join(" ") + (v.plate ? " · " + v.plate : "");
 const selCar = () => S.vehicles.find(v => String(v.id) === String(S.carId));
 
@@ -366,9 +372,10 @@ function applyCar(id) {
     const cash = num(c.promo_price) || num(c.asking_price) || loanPrice;
     const cc = num(c.details?.engine_cc);
     if (loanPrice) S.loan.price = loanPrice;
+    if (parseInt(c.model_year, 10)) S.loan.years = tenureForYear(c.model_year);
     if (cash) S.ins.value = cash;
     if (cc) { S.ins.cc = INS_BANDS[insBandIdx(cc)][0] === Infinity ? 99999 : INS_BANDS[insBandIdx(cc)][0]; S.rt.cc = cc; S.rt.fuel = "petrol"; }
-    toast(cc ? "Harga & cc diisi dari stok" : "Harga diisi dari stok");
+    toast((cc ? "Harga & cc diisi dari stok" : "Harga diisi dari stok") + (parseInt(c.model_year, 10) ? " · tempoh " + S.loan.years + " tahun" : ""));
   }
   saveState(); render();
 }
