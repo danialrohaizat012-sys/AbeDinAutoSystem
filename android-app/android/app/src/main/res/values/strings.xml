@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ADA Sistem</string>
+    <string name="title_activity_main">ADA Sistem</string>
+    <string name="package_name">my.abedinauto.staff</string>
+    <string name="custom_url_scheme">my.abedinauto.staff</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Jejak lokasi waktu kerja</string>
+    <string name="capacitor_background_geolocation_notification_color">#E5B93B</string>
+</resources>

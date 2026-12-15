@@ -1,0 +1,12 @@
+{
+  "appId": "my.abedinauto.staff",
+  "appName": "ADA Sistem",
+  "webDir": "www",
+  "server": {
+    "url": "https://abedinauto.my/app.html?admin=1",
+    "allowNavigation": ["abedinauto.my", "*.abedinauto.my"],
+    "androidScheme": "https"
+  },
+  "android": { "useLegacyBridge": true, "allowMixedContent": false },
+  "plugins": { "CapacitorHttp": { "enabled": false } }
+}

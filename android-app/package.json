@@ -1,0 +1,19 @@
+{
+  "name": "abedinauto-staff-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "App Android Abe Din Auto (Staff): bungkus sistem web + jejak lokasi latar belakang",
+  "scripts": {
+    "sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/background-geolocation": "^2.0.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  }
+}
