@@ -72,7 +72,7 @@ export const CONTRACT = { active: "Aktif", notice: "Notis berhenti", resigned: "
 const GENDER = { male: "Lelaki", female: "Perempuan" };
 const MARITAL = { single: "Bujang", married: "Berkahwin", divorced: "Bercerai", widowed: "Balu / Duda" };
 const PAY = { daily: "Harian", hourly: "Sejam", monthly: "Bulanan" };
-const SOCSO = { jenis1: "Jenis Pertama (Bencana + Ilat)", jenis2: "Jenis Kedua (Bencana sahaja, umur 60+)" };
+const SOCSO = { tiada: "Tiada (tidak ambil PERKESO)", jenis1: "Jenis Pertama (Bencana + Ilat)", jenis2: "Jenis Kedua (Bencana sahaja, umur 60+)" };
 const STAT = { default: "Auto / Lalai", custom: "Custom (pilih potongan)" };
 const CHRONO = { lantikan: "Lantikan", pengesahan: "Pengesahan jawatan", kenaikan_gaji: "Kenaikan gaji", naik_pangkat: "Naik pangkat", tukar_jawatan: "Tukar jawatan", tukar_lokasi: "Tukar lokasi", amaran: "Surat amaran", disiplin: "Tindakan disiplin", penghargaan: "Penghargaan", berhenti: "Berhenti", lain: "Lain-lain" };
 export const LEAVE = { annual: "Cuti Tahunan", mc: "Cuti Sakit (MC)", hosp: "Hospitalisasi", unpaid: "Cuti Tanpa Gaji", paternity: "Cuti Paterniti", maternity: "Cuti Bersalin", emergency: "Cuti Kecemasan", other: "Lain-lain" };
@@ -494,7 +494,7 @@ export function mountProfile(app, ctx, staff, onBack) {
         if (["children", "dependents", "al_extra", "al_carry"].includes(k) && v == null) v = 0;
         (src === "pay" ? pay : hr)[k] = v; });
       if (hr.category === null) hr.category = "staff_biasa"; if (hr.employment_type === null) hr.employment_type = "permanent"; if (hr.contract_status === null) hr.contract_status = "active";
-      if (hr.statutory_mode === null) hr.statutory_mode = "default"; if (hr.socso_type === null) hr.socso_type = "jenis1";
+      if (hr.statutory_mode === null) hr.statutory_mode = "default"; if (hr.socso_type === null) hr.socso_type = "jenis1"; if (hr.socso_type === "tiada") hr.deduct_socso = false;
       run(async () => {
         if (Object.keys(pay).length) {
           const base = P.pay || { pay_type: "monthly", rate: 0, ot_rate: 0, late_mode: "none", late_rate: 0, monthly_workdays: 26, allowance: 0 };
