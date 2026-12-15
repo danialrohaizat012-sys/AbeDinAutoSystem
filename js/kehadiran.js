@@ -526,7 +526,7 @@ const KIND = { in:"MASUK", out:"BALIK", rest_start:"REHAT", rest_end:"HABIS REHA
 const KIND_LABEL = { in:"Masuk", out:"Balik", rest_start:"Mula rehat", rest_end:"Habis rehat" };
 function tabs() {
   const n = (S.requests || []).filter(r => r.status === "pending").length;
-  const t = S.owner ? [["papan","Papan"],["grafik","Grafik"],["punch","Punch"],["today","Harian"],["lulus",`Kelulusan${n ? ` <span class="badge">${n}</span>` : ""}`],["kalendar","Kalendar"],["gaji","Gaji & Laporan"],["tetapan","Tetapan"]]
+  const t = S.owner ? [["papan","Papan"],["jejak","📍 Jejak"],["grafik","Grafik"],["punch","Punch"],["today","Harian"],["lulus",`Kelulusan${n ? ` <span class="badge">${n}</span>` : ""}`],["kalendar","Kalendar"],["gaji","Gaji & Laporan"],["tetapan","Tetapan"]]
     : [["punch","Punch"],["rekod","Rekod Saya"]];
   return `<div class="tabs">${t.map(([k, l]) => `<button data-tab="${k}" aria-pressed="${S.tab === k}">${l}</button>`).join("")}</div>`;
 }
@@ -535,13 +535,15 @@ function render() {
   let h = `<div class="r"><h1>Kehadiran</h1><button class="sm" data-act="reload" title="Muat semula">↻</button></div>${tabs()}`;
   if (S.err) h += `<div class="notice err">${esc(S.err)}</div>`;
   if (!S.loaded) h += `<div class="card"><p class="mute">Memuatkan…</p></div>`;
-  else { const v = ({ papan:viewPapan, grafik:viewGrafik, today:viewToday, gaji:viewGaji, tetapan:viewTetapan, rekod:viewRekod, lulus:viewLulus, kalendar:viewKalendar }[S.tab] || viewPunch)();
+  else { const v = ({ papan:viewPapan, grafik:viewGrafik, today:viewToday, gaji:viewGaji, tetapan:viewTetapan, rekod:viewRekod, lulus:viewLulus, kalendar:viewKalendar, jejak:viewJejak }[S.tab] || viewPunch)();
     h += v; }
   app.innerHTML = h;
   if (S.tab === "gaji") gjSearch();
+  if (S.tab === "jejak" && S.loaded) { const jh = app.querySelector("#jejak-host"); if (jh) import("./jejak-peta.js?v=1").then(m => m.mountJejak(jh, { client:S.client, staff:S.staff, locs:S.locs, settings:S.settings })).catch(e => { jh.textContent = e.message; }); }
   signPhotos(S.punches);
   tickClock();
 }
+function viewJejak() { return `<div id="jejak-host"></div>`; }
 function punchRow(p, showName) {
   const loc = p.inside == null ? (p.manual ? `<span class="chip blue">Manual</span>` : p.location_name==="Bebas lokasi"?`<span class="chip blue">Bebas lokasi · GPS direkod</span>`:`<span class="chip">Tiada lokasi tag</span>`)
     : p.inside ? `<span class="chip ok">✓ ${esc(p.location_name || "Lokasi")} · ${p.distance_m}m</span>` : `<span class="chip bad">✗ Luar kawasan · ${p.distance_m}m</span>`;
@@ -1264,7 +1266,7 @@ async function startPunch(kind) {
       }
       const { data, error } = await S.client.rpc("attendance_punch", { p_kind:kind, p_lat:pos.lat, p_lng:pos.lng, p_accuracy:pos.acc, p_photo:path, p_device:navigator.userAgent.slice(0, 200) });
       if (error) throw error;
-      const row = Array.isArray(data) ? data[0] : data; if (row) S.punches.push(row);
+      const row = Array.isArray(data) ? data[0] : data; if (row) S.punches.push(row); window.dispatchEvent(new CustomEvent("ada-punch", { detail:{ kind:row?.kind } }));
       if (path && blob) S.urls[path] = URL.createObjectURL(blob);
       closeSheet(o); toast(`${label} berjaya · ${hm(row?.punched_at || Date.now())}`); render();
     } catch (e) { b.disabled = false; b.textContent = `Hantar ${label}`; toast(errMsg(e)); }
@@ -1278,7 +1280,7 @@ function restPunch(kind, btn) {
   navigator.geolocation.getCurrentPosition(async p => {
     const { data, error } = await S.client.rpc("attendance_punch", { p_kind:kind, p_lat:p.coords.latitude, p_lng:p.coords.longitude, p_accuracy:p.coords.accuracy, p_photo:null, p_device:navigator.userAgent.slice(0, 200) });
     if (error) { btn.disabled = false; btn.textContent = `☕ ${lab}`; return toast(errMsg(error)); }
-    const row = Array.isArray(data) ? data[0] : data; if (row) S.punches.push(row);
+    const row = Array.isArray(data) ? data[0] : data; if (row) S.punches.push(row); window.dispatchEvent(new CustomEvent("ada-punch", { detail:{ kind:row?.kind } }));
     toast(`${lab} · ${hm(row?.punched_at || Date.now())}`); render();
   }, e => { btn.disabled = false; btn.textContent = `☕ ${lab}`; toast(e.code === 1 ? "Akses lokasi ditolak." : "Lokasi tidak dapat dikesan."); }, { enableHighAccuracy:true, timeout:20000, maximumAge:0 });
 }
@@ -1561,7 +1563,7 @@ function onInput(e) {
   if (e.target.matches?.("[data-gjq]")) { S.gjQ = e.target.value; gjSearch(); return; } if (e.target.name === "coord") locPreview(); }
 function onToggle(e) { const d = e.target.closest?.("details[data-pd]"); if (d) S.payOpen["f" + d.dataset.pd] = d.open; }
 async function onSubmit(e) {
-  const f = e.target; if (f.id === "f-day" || f.id === "f-req") return;
+  const f = e.target; if (f.id === "f-day" || f.id === "f-req" || f.matches?.("[data-jform]")) return;
   e.preventDefault();
   const btn = f.querySelector("[type=submit]"); const fd = new FormData(f); btn && (btn.disabled = true);
   try {
@@ -1669,5 +1671,5 @@ export function mountKehadiran(host, ctx) {
   clockTimer = setInterval(() => { if (!host.isConnected) return clearInterval(clockTimer); tickClock();
     if (++tickN % 4 === 0 && S.tab === "papan" && S.loaded && document.visibilityState === "visible" && !root.querySelector(".ov")) loadTab(true); }, 15000);
   S.settings = null; S.loaded = false; render(); loadTab();
-  window.__adaLive?.(host, ["attendance_punches","attendance_requests","attendance_day_flags","staff_leaves"], () => loadTab(true), () => !!root.querySelector(".ov"));
+  window.__adaLive?.(host, ["attendance_punches","attendance_requests","attendance_day_flags","staff_leaves"], () => { if (S.tab !== "jejak") loadTab(true); }, () => !!root.querySelector(".ov"));
 }
