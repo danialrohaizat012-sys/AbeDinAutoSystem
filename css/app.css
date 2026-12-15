@@ -2829,3 +2829,11 @@ html #ada-public-catalogue.abx-home .abx-pc-loan small{color:#5c4400!important}
 @media (max-width:340px){html #ada-public-catalogue.abx-home .abx-d-split{grid-template-columns:1fr!important}html #ada-public-catalogue.abx-home .abx-pc-loan{border-left:0!important;border-top:1px solid #efe3a8!important}}
 html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail,html #ada-public-catalogue.abx-home .abx-btn.ada-agent-enquiry-detail:visited{background:#126d4c!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
 html #ada-public-catalogue.abx-home a.ada-agent-enquiry-card,html #ada-public-catalogue.abx-home a.ada-agent-enquiry-card:visited,html #ada-public-catalogue.abx-home .abx-card a.ada-agent-enquiry-card{color:#fff!important;-webkit-text-fill-color:#fff!important;background:#126d4c!important}
+/* V183: skrin memuat katalog awam - ganti latar log masuk staff (hitam + tulisan pudar) sebelum katalog siap */
+html.ada-public-route:not(.ada-staff-embed) #ada-cloud-gate>.wrap:before{content:none!important;display:none!important}
+html.ada-public-route:not(.ada-staff-embed):not(:has(#ada-public-catalogue)) #ada-cloud-gate{background:#f4f5f7!important}
+html.ada-public-route:not(.ada-staff-embed):not(:has(#ada-public-catalogue)) #ada-cloud-gate:before{content:"";position:fixed;left:0;right:0;top:0;height:96px;z-index:5;pointer-events:none;background:#121417 url("../assets/embedded-300045c966fa.png") no-repeat left max(20px,calc((100vw - 1180px)/2)) center/auto 62px;border-bottom:1px solid #ffffff12}
+html.ada-public-route:not(.ada-staff-embed):not(:has(#ada-public-catalogue)) #ada-cloud-gate:after{content:"";position:fixed;left:50%;top:calc(50% + 48px);width:34px;height:34px;margin:-17px 0 0 -17px;z-index:5;pointer-events:none;border-radius:50%;border:3px solid #e2e4e8;border-top-color:#f4c430;opacity:0;animation:adaLoaderIn .2s ease .35s forwards,adaSpin .8s linear infinite}
+@keyframes adaLoaderIn{to{opacity:1}}
+@media (max-width:700px){html.ada-public-route:not(.ada-staff-embed):not(:has(#ada-public-catalogue)) #ada-cloud-gate:before{height:72px;background-size:auto 46px;background-position:16px center}}
+@media (prefers-reduced-motion:reduce){html.ada-public-route:not(.ada-staff-embed):not(:has(#ada-public-catalogue)) #ada-cloud-gate:after{animation:adaLoaderIn .2s ease .35s forwards}}

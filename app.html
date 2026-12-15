@@ -87,7 +87,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=57.7">
+<link rel="stylesheet" href="css/app.css?v=57.8">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -2117,9 +2117,12 @@ async function openPublicCatalogue(vehicleId=null){
       .then(({data,error})=>{if(error)console.warn('Tetapan promosi tidak dapat dibaca',error);else window.adaSetYearEndPromoConfig?.(data)})
       .catch(e=>console.warn('Tetapan promosi tidak dapat dibaca',e));
   }
+  // V183: senarai kereta diminta serentak dengan tetapan promosi (bukan selepasnya).
+  const cacheKey=vehicleId||'__list__',cached=publicCatalogueCache.get(cacheKey);
+  const catalogueP=cached&&Date.now()-cached.at<60000?Promise.resolve({data:cached.data,error:null,cached:true}):Promise.resolve(client.rpc('get_public_catalogue',{p_vehicle_id:vehicleId}));
   await window.__adaPromotionRequest;
   document.getElementById('ada-public-catalogue')?.remove();
-  const cacheKey=vehicleId||'__list__',cached=publicCatalogueCache.get(cacheKey);let data,error;if(cached&&Date.now()-cached.at<60000){data=cached.data;error=null}else{const res=await client.rpc('get_public_catalogue',{p_vehicle_id:vehicleId});data=res.data;error=res.error;if(!error)publicCatalogueCache.set(cacheKey,{data,at:Date.now()})}
+  let data,error;{const res=await catalogueP;data=res.data;error=res.error;if(!error&&!res.cached)publicCatalogueCache.set(cacheKey,{data,at:Date.now()})}
   await settingsP;await loanCalcP;
   const visibilityResult=await interestVisibilityP;
   // Preserve current behavior on network errors, never silently disable lead capture.
