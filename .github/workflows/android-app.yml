@@ -39,6 +39,11 @@ jobs:
       - name: Pasang & sync Capacitor
         run: |
           npm install --no-audit --no-fund
+          if [ -f google-services.json ]; then
+            echo "Firebase dijumpai: aktifkan notifikasi push"
+            cp google-services.json android/app/google-services.json
+            npm install --no-audit --no-fund --no-save @capacitor/push-notifications@^9.0.2
+          fi
           npx cap sync android
 
       - name: Bina APK debug
