@@ -94,7 +94,7 @@ const F = {
   contract: [["employment_type", "Jenis pekerjaan", "sel", EMP_TYPE], ["contract_status", "Status kontrak", "sel", CONTRACT], ["probation_months", "Tempoh percubaan (bulan)", "num"], ["contract_end", "Tarikh tamat kontrak", "date"]],
   payroll: [["pay_type", "Jenis gaji", "sel", PAY, "pay"], ["rate", "Kadar gaji (RM)", "money", null, "pay"], ["allowance", "Elaun tetap sebulan (RM)", "money", null, "pay"],
     ["bank_name", "Nama bank", "list", BANKS], ["bank_account", "No. akaun bank", "text"], ["epf_no", "No. KWSP", "text"], ["socso_no", "No. PERKESO", "text"], ["sip_no", "No. SIP / EIS", "text"], ["tax_no", "No. cukai (LHDN)", "text"],
-    ["statutory_mode", "Potongan statutori", "sel", STAT], ["socso_type", "Jenis caruman PERKESO", "sel", SOCSO], ["deduct_epf", "Potong KWSP", "bool"], ["deduct_socso", "Potong PERKESO", "bool"], ["deduct_sip", "Potong SIP / EIS", "bool"]],
+    ["statutory_mode", "Potongan statutori", "sel", STAT], ["socso_type", "Jenis caruman PERKESO", "sel", SOCSO], ["deduct_epf", "KWSP", "yesno", { 1: "Ambil KWSP (potong)", 0: "Tak ambil KWSP" }], ["deduct_socso", "Potong PERKESO", "bool"], ["deduct_sip", "Potong SIP / EIS", "bool"]],
   leave: [["al_days", "Cuti tahunan asas (isi selepas pendaftaran)", "dec"], ["al_extra", "Cuti tahunan tambahan", "dec"], ["al_carry", "Bawa ke hadapan (CF)", "dec"], ["mc_days", "Cuti sakit (kosong = ikut Akta)", "dec"],
     ["hosp_days", "Hospitalisasi (kosong = 60)", "dec"], ["paternity_days", "Paterniti (kosong = 7)", "dec"], ["maternity_days", "Bersalin (kosong = 98)", "dec"], ["unpaid_days", "Had cuti tanpa gaji", "dec"]],
   docs: [["education", "Pendidikan tertinggi", "list", EDU], ["pledge_signer", "Nama penandatangan ikrar", "text"], ["pledge_signer_ic", "IC penandatangan", "text"], ["notes", "Catatan dalaman", "area"]],
@@ -224,6 +224,7 @@ export function mountProfile(app, ctx, staff, onBack) {
   function show(f) {
     const [k, , type, opt, src] = f, v = type === "attendance" ? P.attendance?.[k] : val(k, src);
     if (type === "bool") return v === false ? "Tidak" : "Ya";
+    if (type === "yesno") return v === false ? "Tak ambil" : "Ambil (potong)";
     if (v == null || v === "") return "-";
     if (type === "sel") return opt[v] || v;
     if (type === "date") return dmy(v);
@@ -258,6 +259,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (type === "sel") h = `<select ${cls} ${n}><option value="">-</option>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${v === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
     else if (type === "list") h = `<input ${cls} ${n} list="dl_${k}" value="${esc(v)}"><datalist id="dl_${k}">${opt.map(o => `<option value="${esc(o)}">`).join("")}</datalist>`;
     else if (type === "area") h = `<textarea ${cls} ${n} rows="2">${esc(v)}</textarea>`;
+    else if (type === "yesno") h = `<select ${cls} ${n}>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${(v === false ? "0" : "1") === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
     else if (type === "bool") return `<label class="cb"><input type="checkbox" ${n} ${v !== false ? "checked" : ""}> ${esc(label)}</label>`;
     else {
       const t = { date: "date", num: "number", dec: "number", money: "number", tel: "tel", email: "email" }[type] || "text";
@@ -271,7 +273,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     const head = `<div class="row"><h4 class="grow">${TITLE[key]}</h4>${editing ? "" : `<button class="btn sm" data-ed="${key}">✎ Edit</button>`}</div>`;
     if (editing) return `<div class="sec">${head}<form class="form" data-sf="${key}" style="border:none;padding:0;background:none">${extraTop}${f.map(input).join("")}
       <div class="full row"><button class="btn pri" type="submit">Simpan</button><button class="btn" type="button" data-a="cancel">Batal</button></div></form></div>`;
-    return `<div class="sec">${head}<div class="kv">${f.filter(x => x[2] !== "bool" || key !== "payroll" || P.hr.statutory_mode === "custom").map(x => `<div><span>${esc(x[1].replace(/ \(.*\)$/, ""))}</span><span>${esc(show(x))}</span></div>`).join("")}</div>${extraView}</div>`;
+    return `<div class="sec">${head}<div class="kv">${f.filter(x => (x[2] !== "bool" && x[2] !== "yesno") || key !== "payroll" || P.hr.statutory_mode === "custom").map(x => `<div><span>${esc(x[1].replace(/ \(.*\)$/, ""))}</span><span>${esc(show(x))}</span></div>`).join("")}</div>${extraView}</div>`;
   }
 
   function header() {
@@ -487,7 +489,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     app.querySelectorAll("[data-sf]").forEach(f => f.onsubmit = ev => {
       ev.preventDefault(); const key = f.dataset.sf, hr = {}, pay = {};
       F[key].forEach(([k, , type, , src]) => { if (type === "attendance") return; const el = f.elements[k]; if (!el) return; let v;
-        if (type === "bool") v = el.checked; else if (["num", "dec", "money"].includes(type)) v = el.value === "" ? null : +el.value; else v = el.value.trim() === "" ? null : el.value.trim();
+        if (type === "bool") v = el.checked; else if (type === "yesno") v = el.value !== "0"; else if (["num", "dec", "money"].includes(type)) v = el.value === "" ? null : +el.value; else v = el.value.trim() === "" ? null : el.value.trim();
         if (k === "ic_no" && v) v = v.replace(/[^\dA-Za-z]/g, "");
         if (["children", "dependents", "al_extra", "al_carry"].includes(k) && v == null) v = 0;
         (src === "pay" ? pay : hr)[k] = v; });
