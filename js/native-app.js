@@ -1,5 +1,5 @@
 // Abe Din Auto – jambatan app Android (android-app/, Capacitor). Tiada kesan dalam pelayar biasa.
-// 1) Kongsi fail: WebView Android tiada navigator.share, jadi kita sediakan navigator.share/canShare
+// 1) Kongsi fail & cetak/simpan PDF (lihat 1b): WebView Android tiada navigator.share, jadi kita sediakan navigator.share/canShare
 //    yang simpan fail ke cache telefon dan buka menu Kongsi native (WhatsApp, Telegram, dll).
 // 2) Notifikasi push: Firebase Cloud Messaging (aktif bila app dibina dengan google-services.json).
 //    Token disimpan melalui push_subscribe_fcm() (V185_PUSH_FCM.sql); Edge Function send-push hantar ke FCM.
@@ -43,6 +43,79 @@
   }
   installShare();
   document.addEventListener("DOMContentLoaded", installShare);
+
+  /* ---------- 1b) cetak / simpan PDF & muat turun ---------- */
+  // WebView Android tiada tetingkap baru (window.open('')) dan window.print() tidak berbuat apa-apa.
+  // * Dokumen yang ditulis ke tetingkap baru (slip gaji, surat, perjanjian, laporan) -> dialog Cetak Android
+  //   (pilih "Simpan sebagai PDF"). Gambar ditukar ke data URL dahulu supaya tidak hilang.
+  // * window.print() halaman semasa -> cetak WebView semasa.
+  // * w.location.href = url -> buka pautan seperti biasa (pelayar / WhatsApp).
+  // * <a download> dengan blob:/data: -> fail disimpan & menu Kongsi dibuka.
+  function blobToDataUrl(blob) {
+    return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); });
+  }
+  async function printHtmlDoc(html, name) {
+    const Pr = P("Printer"); if (!Pr) return;
+    let out = html;
+    try {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      doc.querySelectorAll("script").forEach(s => s.remove());
+      if (!doc.querySelector("base")) { const b = doc.createElement("base"); b.href = location.origin + "/"; doc.head.prepend(b); }
+      await Promise.all([...doc.querySelectorAll("img[src]")].map(async im => {
+        const src = im.getAttribute("src"); if (!src || src.startsWith("data:")) return;
+        try { const r = await fetch(new URL(src, location.href).href); if (r.ok) im.setAttribute("src", await blobToDataUrl(await r.blob())); } catch (_) {}
+      }));
+      name = name || doc.title;
+      out = "<!doctype html>" + doc.documentElement.outerHTML;
+    } catch (_) {}
+    try { await Pr.printHtml({ html:out, name:safeName(name || "Abe Din Auto") }); }
+    catch (e) { alert("Gagal buka cetakan: " + (e?.message || e)); }
+  }
+  function fakeWindow(origOpen) {
+    let buf = "", done = false, closed = false;
+    const flush = () => { if (done || !buf.trim()) return; done = true; const h = buf; setTimeout(() => printHtmlDoc(h), 50); };
+    const loc = { assign:u => go(u), replace:u => go(u), toString:() => "about:blank" };
+    function go(u) { closed = true; if (u) origOpen(String(u), "_blank"); }
+    Object.defineProperty(loc, "href", { get:() => "about:blank", set:go });
+    const doc = {
+      open() { buf = ""; done = false; return doc; }, write(...s) { buf += s.join(""); }, writeln(...s) { buf += s.join("") + "\n"; },
+      close() { flush(); }, title:"", images:[], body:null, addEventListener() {},
+    };
+    const w = { opener:null, document:doc, location:loc, focus() {}, blur() {}, print() { flush(); }, addEventListener() {}, removeEventListener() {},
+      close() { closed = true; }, get closed() { return closed; } };
+    Object.defineProperty(w, "location", { get:() => loc, set:go });
+    return w;
+  }
+  async function saveAndShare(href, filename) {
+    try {
+      const blob = await (await fetch(href)).blob();
+      const name = filename || "fail-" + Date.now();
+      await nativeShare({ files:[new File([blob], name, { type:blob.type || "application/octet-stream" })], title:name });
+    } catch (e) { if (e?.name !== "AbortError") alert("Gagal simpan fail: " + (e?.message || e)); }
+  }
+  function installPrint() {
+    if (!native() || window.__adaNativePrint) return;
+    window.__adaNativePrint = true;
+    if (P("Printer")) {
+      window.print = () => { P("Printer").printWebView({ name:safeName(document.title || "Abe Din Auto") }).catch(() => {}); };
+      const origOpen = window.open.bind(window);
+      window.open = function (url, target, features) {
+        if (!url || url === "about:blank") return fakeWindow(origOpen);
+        return origOpen(url, target, features);
+      };
+    }
+    const isLocal = a => a && a.hasAttribute("download") && /^(blob:|data:)/.test(a.href || "");
+    const origClick = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (isLocal(this)) { saveAndShare(this.href, this.getAttribute("download")); return; }
+      return origClick.call(this);
+    };
+    document.addEventListener("click", e => {
+      const a = e.target?.closest?.("a[download]");
+      if (isLocal(a)) { e.preventDefault(); saveAndShare(a.href, a.getAttribute("download")); }
+    }, true);
+  }
+  installPrint();
 
   /* ---------- 2) notifikasi push (FCM) ---------- */
   const N = { client:null, state:"nosupport", token:null, bound:false };
