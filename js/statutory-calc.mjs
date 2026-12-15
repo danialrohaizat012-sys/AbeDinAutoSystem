@@ -47,7 +47,7 @@ export function calcStatutory(hr, bases, now = new Date()) {
   const out = {};
   const takeEpf = !(custom && hr.deduct_epf === false);
   const takeSocso = hr.socso_type !== "tiada" && !(custom && hr.deduct_socso === false);
-  const takeSip = !(custom && hr.deduct_sip === false);
+  const takeSip = hr.socso_type !== "tiada" && !(custom && hr.deduct_sip === false);
   if (foreign) { for (const k of ["KWSP", "PERKESO", "SIP"]) out[k] = manual("Warga asing: isi manual mengikut jadual"); }
   else {
     out.KWSP = !takeEpf ? { amount: 0, ref: "Tidak ambil KWSP" }
