@@ -1,3 +1,4 @@
+import { mountAutoCalc, wageBases } from "./statutory-calc.mjs?v=1";
 import { loadPayrollSlip, recordHtml, printRecordedPayroll, reviewFormHtml, bindReviewForm } from "./payroll-slip.mjs?v=5";
 import { mountHandoffPreview, closedMonth } from "./payroll-handoff.mjs?v=2";
 import { manualFormHtml, bindManualForm } from "./payroll-manual.mjs?v=3";
@@ -260,7 +261,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     else if (type === "list") h = `<input ${cls} ${n} list="dl_${k}" value="${esc(v)}"><datalist id="dl_${k}">${opt.map(o => `<option value="${esc(o)}">`).join("")}</datalist>`;
     else if (type === "area") h = `<textarea ${cls} ${n} rows="2">${esc(v)}</textarea>`;
     else if (type === "yesno") h = `<select ${cls} ${n}>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${(v === false ? "0" : "1") === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
-    else if (type === "bool") return `<label class="cb"><input type="checkbox" ${n} ${v !== false ? "checked" : ""}> ${esc(label)}</label>`;
+    else if (type === "bool") { const off = k === "deduct_socso" && P.hr.socso_type === "tiada"; return `<label class="cb"><input type="checkbox" ${n} ${v !== false && !off ? "checked" : ""} ${off ? "disabled" : ""}> ${esc(label)}</label>`; }
     else {
       const t = { date: "date", num: "number", dec: "number", money: "number", tel: "tel", email: "email" }[type] || "text";
       const ex = type === "num" ? `min="0" step="1"` : type === "dec" ? `min="0" step="0.5"` : type === "money" ? `min="0" step="0.01"` : type === "ic" ? `inputmode="numeric" placeholder="cth 860108296019"` : "";
@@ -455,6 +456,12 @@ export function mountProfile(app, ctx, staff, onBack) {
     const ssg = app.querySelector("#sp-slip-sigs"); if (ssg && P.payroll?.kind === "recorded") bindSlipSignatures(ssg, { client, profile: me }, P.payroll.record.id, () => loadSlip());
     if (P.manual && !P.slipBusy && me.role === "owner") bindManualForm(app, { staffId: id, month: P.slipMonth, recordHtml, onCancel: () => { P.manual = false; render(); }, onPreview: (out, payload) => mountHandoffPreview(out, { client, me, staffId: id, payload, previousId: (P.payroll?.kind === "recorded" ? P.payroll.record.id : P.previousPayroll?.id) || null }) });
     else if (P.slip && !P.slipBusy && me.role === "owner") bindReviewForm(app,{staffId:id,month:P.slipMonth,slip:P.slip,onPreview:(out,payload)=>mountHandoffPreview(out,{client,me,staffId:id,payload,previousId:P.previousPayroll?.id||null})});
+    const st = app.querySelector('[data-sf="payroll"] [name=socso_type]');
+    if (st) { const cb = st.form.elements.deduct_socso, sync = () => { if (!cb) return; if (st.value === "tiada") { cb.checked = false; cb.disabled = true; } else { if (cb.disabled) cb.checked = true; cb.disabled = false; } }; st.onchange = sync; sync(); }
+    const mf = app.querySelector("[data-payroll-manual]");
+    if (mf) mountAutoCalc(mf, { hr: P.hr, getBases: () => { const g = k => +mf.elements[k]?.value || 0, e = g("base") + g("allowance") + g("bonus") + g("other_in"); return { epf: e, socso: e + g("ot") }; } });
+    const rf = app.querySelector("[data-payroll-review]");
+    if (rf && P.slip) mountAutoCalc(rf, { hr: P.hr, getBases: () => wageBases(P.slip.lines) });
     app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
       const a = b.dataset.a;
       if (a === "back") return onBack();
