@@ -7,6 +7,7 @@ const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const fmt = (d) => d ? new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
 const STATUS = { WORKING: ['Online', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', ''], STARTING: ['Memulakan…', ''], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
 const autoSynced = new Set();
+let hooksChecked = false;
 let me = null, isOwner = false, tab = 'sesi', sessions = [], cur = null, timer = null, qrTimer = null;
 
 async function api(action, body = {}) {
@@ -49,6 +50,7 @@ async function renderSesi() {
     b.onclick = guard(async () => { b.disabled = true; try { await api('session_add', { session: n.value.trim().toLowerCase(), label: l.value.trim() }); renderSesi(); } finally { b.disabled = false; } });
     r.append(n, l, b); c.append(r); v.append(c);
   }
+  if (isOwner && !hooksChecked) { hooksChecked = true; api('hooks_fix').catch(() => {}); }
   try { await api('status'); await loadSessions(); } catch (e) { v.append(mk('p', 'mut', 'Status WAHA: ' + e.message)); }
   if (!sessions.length) v.append(mk('p', 'mut', 'Belum ada nombor.'));
   for (const s of sessions) {
@@ -286,7 +288,7 @@ async function show(t) {
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
   for (const k of Object.keys(RENDER)) $('v-' + k).hidden = k !== t;
   await RENDER[t]().catch((e) => $('v-' + t).append(mk('p', 'mut', 'Ralat: ' + e.message)));
-  if (t === 'inbox') timer = setInterval(() => { loadContacts(); if (selChat) openChat(selChat); }, 8000);
+  if (t === 'inbox') timer = setInterval(() => { loadContacts(); if (selChat) openChat(selChat); }, 4000);
 }
 $('tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
 

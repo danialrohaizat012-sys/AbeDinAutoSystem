@@ -31,7 +31,7 @@ async function waha() {
 const phoneOf = (chatId: string) => (chatId.match(/^(\d+)@/)?.[1]) || "";
 const hookConfig = async () => {
   const { data } = await admin.from("wa_settings").select("hook_token").eq("id", 1).single();
-  return { url: `${SELF}?hook=${data!.hook_token}`, events: ["message", "session.status"] };
+  return { url: `${SELF}?hook=${data!.hook_token}`, events: ["message.any", "session.status"] };
 };
 async function syncStatus(call: any, session: string) {
   const r = await call("GET", "/api/sessions/" + encodeURIComponent(session));
@@ -68,7 +68,7 @@ async function handleHook(ev: any) {
     await admin.from("wa_sessions").update({ status: String(ev.payload?.status || "UNKNOWN"), checked_at: new Date().toISOString() }).eq("session", session);
     return json({ ok: true });
   }
-  if (ev.event !== "message") return json({ ok: true });
+  if (ev.event !== "message" && ev.event !== "message.any") return json({ ok: true });
   const m = ev.payload || {};
   const chatId = String(m.fromMe ? m.to : m.from || "");
   if (!/^\d+@c\.us$/.test(chatId)) return json({ ok: true }); // abaikan kumpulan, status, channel
@@ -77,7 +77,8 @@ async function handleHook(ev: any) {
   const body = String(m.body || "").slice(0, 4000);
   const now = new Date().toISOString();
   if (m.fromMe) { // mesej dihantar dari telefon sendiri
-    await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
+    const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
+    if (!same) await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
     await admin.from("wa_contacts").update({ last_msg_at: now }).eq("session", session).eq("chat_id", chatId);
     return json({ ok: true });
   }
@@ -172,6 +173,18 @@ Deno.serve(async (req) => {
       case "session_start": { ownerOnly(); const s = sess(); const r = await call("POST", `/api/sessions/${s}/start`); if (!r.ok && r.status !== 422) return json({ error: `WAHA ${r.status}: ${r.text}` }, 502); await sleep(1500); return json({ ok: true, ...(await syncStatus(call, s)) }); }
       case "session_logout": { ownerOnly(); const s = sess(); await call("POST", `/api/sessions/${s}/logout`); await sleep(1000); return json({ ok: true, ...(await syncStatus(call, s)) }); }
       case "session_remove": { ownerOnly(); const s = sess(); await call("DELETE", `/api/sessions/${s}`); await admin.from("wa_sessions").delete().eq("session", s); return json({ ok: true }); }
+      case "hooks_fix": { // pastikan webhook WAHA dengar message.any (termasuk mesej dari telefon); PUT hanya jika perlu
+        ownerOnly(); const want = await hookConfig(); const fixed: string[] = [];
+        const { data: all } = await admin.from("wa_sessions").select("session");
+        for (const x of all || []) {
+          const g = await call("GET", "/api/sessions/" + x.session);
+          const hooks: any[] = g.json?.config?.webhooks || [];
+          if (hooks.some((h) => h.url === want.url && (h.events || []).includes("message.any"))) continue;
+          const r = await call("PUT", "/api/sessions/" + x.session, { name: x.session, config: { ...(g.json?.config || {}), webhooks: [want] } });
+          if (r.ok) fixed.push(x.session);
+        }
+        return json({ ok: true, fixed });
+      }
       case "status": { // segar semula semua sesi
         const { data: all } = await admin.from("wa_sessions").select("session");
         const out: Record<string, unknown> = {};
