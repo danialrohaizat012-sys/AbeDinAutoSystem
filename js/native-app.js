@@ -117,6 +117,21 @@
   }
   installPrint();
 
+  /* ---------- 1c) butang Back Android ---------- */
+  // Tanpa ini, butang/gerak Back terus menutup app (dan memberhentikan jejak lokasi).
+  // Urutan: tutup dialog yang terbuka -> kembali ke halaman sebelum -> kecilkan app (tidak ditutup).
+  function installBack() {
+    const A = P("App"); if (!native() || !A || window.__adaBack) return;
+    window.__adaBack = true;
+    A.addListener("backButton", ({ canGoBack }) => {
+      const dlg = [...document.querySelectorAll("dialog[open]")].pop();
+      if (dlg) { dlg.close(); return; }
+      if (canGoBack) { history.back(); return; }
+      A.minimizeApp();
+    });
+  }
+  installBack();
+
   /* ---------- 2) notifikasi push (FCM) ---------- */
   const N = { client:null, state:"nosupport", token:null, bound:false };
   const pushAvail = () => native() && !!P("PushNotifications");

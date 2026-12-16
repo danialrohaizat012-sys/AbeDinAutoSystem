@@ -14,7 +14,8 @@
     "@capacitor/share": "^9.0.2",
     "@capacitor/filesystem": "^9.0.0",
     "@capgo/capacitor-printer": "^9.0.1",
-    "@capacitor/ios": "^9.2.0"
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/app": "^9.0.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
