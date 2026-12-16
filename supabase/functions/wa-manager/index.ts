@@ -13,6 +13,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+// Buang surrogate yatim (emoji terpotong akibat .slice) supaya JSON yang dihantar ke Anthropic sah.
+const wf = (v: string) => v.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+const aiJson = (o: unknown) => JSON.stringify(o, (_k, v) => (typeof v === "string" ? wf(v) : v));
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const SESSION = /^[a-z0-9_-]{1,32}$/;
@@ -180,7 +183,7 @@ ${await stockText()}`;
   }, required: ["reply", "handover", "temperature", "stage"] } };
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
-    body: JSON.stringify({ model, max_tokens: 800, temperature: 0.4, system, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+    body: aiJson({ model, max_tokens: 800, temperature: 0.4, system, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.` }] }),
   }).catch(() => null);
   if (!r?.ok) return;
@@ -202,7 +205,7 @@ async function askTool(system: string, user: string, tool: any, maxTokens = 3000
   if (!key) throw new Error("AI belum disambung (kunci API tiada).");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(120000),
-    body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.2, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: user }] }),
+    body: aiJson({ model, max_tokens: maxTokens, temperature: 0.2, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: user }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error("AI gagal: " + (j?.error?.message || r.status));
