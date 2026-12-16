@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V195: Follow-up AI – mesej susulan peribadi setiap pelanggan (pratonton dahulu, ikut had batch + rehat).
 // V193: belajar dari chat lama (sync 2 bulan + ringkasan panduan ai_guide yang owner semak dahulu).
 // V192: AI chatbot (mod penuh) – balas pelanggan guna stok sebenar; serah kepada staff bila perlu (ai_paused_until + tag perlu-staff).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -224,6 +225,32 @@ async function learnMerge(notes: string[]) {
     { name: "panduan", description: "Panduan akhir untuk AI chatbot.", input_schema: { type: "object", properties: { guide: { type: "string" } }, required: ["guide"] } }, 4000);
   return String(out.guide || "").slice(0, 12000);
 }
+// ---------- Follow-up AI ----------
+const FU_STAGES = ["baru", "berminat", "nego", "booking"];
+function followupQuery(session: string, stages: string[], silentDays: number) {
+  const st = (stages || []).filter((x) => FU_STAGES.includes(x));
+  return admin.from("wa_contacts").select("*").eq("session", session).eq("opted_out", false).not("last_in_at", "is", null)
+    .in("stage", st.length ? st : FU_STAGES).lt("last_msg_at", new Date(Date.now() - Math.max(0, silentDays) * 864e5).toISOString());
+}
+async function aiFollowup(ct: any, goal: string | null) {
+  if (["beli", "tak_jadi"].includes(ct.stage)) return { skip: true, reason: "Peringkat " + ct.stage };
+  const { data: s } = await admin.from("wa_settings").select("ai_extra,ai_guide").eq("id", 1).single();
+  const { data: ms } = await admin.from("wa_messages").select("direction,body,created_at").eq("session", ct.session).eq("chat_id", ct.chat_id).order("created_at", { ascending: false }).limit(20);
+  const hist = (ms || []).reverse();
+  if (!hist.length) return { skip: true, reason: "Tiada sejarah chat" };
+  const fmtD = (d: string) => new Date(d).toLocaleDateString("ms-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short" });
+  const transcript = hist.map((m: any) => `[${fmtD(m.created_at)}] ` + (m.direction === "in" ? "Pelanggan: " : "Kedai: ") + (String(m.body || "").trim() || "(gambar/media)").slice(0, 500)).join("\n");
+  const system = `Anda menulis SATU mesej WhatsApp susulan (follow-up) bagi pihak ABE DIN AUTO ("King Axia"), kedai kereta terpakai di Kg Kenali, Kubang Kerian, Kota Bharu, Kelantan (Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup; katalog www.abedinauto.my) kepada pelanggan yang pernah mesej kedai tetapi perbualan terhenti.
+Gaya: Bahasa Melayu Malaysia santai dan mesra, 1–3 ayat, emoji sedikit, panggil nama pertama pelanggan jika ada. Jangan guna bahasa Indonesia. Jangan sebut anda AI.
+Peribadikan: rujuk apa yang pelanggan tanya/cari dahulu. Jika ada kereta dalam STOK SEMASA yang sepadan dengan keperluan pelanggan, sebut satu dengan anggaran ansuran/harga. Akhiri dengan satu soalan mudah atau ajakan datang tengok.
+Untuk loan, ansuran sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses; untuk cash, harga kereta sahaja. Guna HANYA stok di bawah; jangan reka harga atau kereta. Jangan janji diskaun, harga akhir atau kelulusan loan.
+skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi, mesej terakhir pelanggan masih belum dijawab kedai (staff perlu jawab dahulu), perbualan spam/salah nombor/bukan pelanggan kereta, atau tiada cukup konteks untuk follow-up yang sopan.
+${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
+${await stockText()}`;
+  const out = await askTool(system, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
+    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 800);
+  return { skip: !!out.skip || !String(out.message || "").trim(), reason: String(out.reason || "").slice(0, 200), message: String(out.message || "").trim().slice(0, 1200) };
+}
 async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
   await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 24 * 3600e3).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(0, 500) }).eq("id", c.id);
@@ -294,9 +321,16 @@ async function runCampaigns() {
     if (!rec) { await admin.from("wa_campaigns").update({ status: "done" }).eq("id", c.id); continue; }
     const { data: ct } = await admin.from("wa_contacts").select("*").eq("id", rec.contact_id).single();
     if (!ct || ct.opted_out || !ct.last_in_at) { await admin.from("wa_campaign_recipients").update({ status: "skipped", error: "Tidak layak (opted out / tak pernah mesej kedai)" }).eq("id", rec.id); continue; }
-    const text = fill(c.templates[Math.floor(Math.random() * c.templates.length)], ct.name || "");
+    let text = "";
+    if (c.mode === "ai") {
+      const skip = async (why: string) => { await admin.from("wa_campaign_recipients").update({ status: "skipped", error: why.slice(0, 200) }).eq("id", rec.id); };
+      if (c.approved_at && ct.last_msg_at && new Date(ct.last_msg_at) > new Date(c.approved_at)) { await skip("Ada perbualan baharu selepas follow-up dimulakan"); continue; }
+      const g = await aiFollowup(ct, c.ai_goal).catch((e) => ({ skip: true, reason: "AI gagal: " + String(e?.message || e), message: "" }));
+      if (g.skip) { await skip("AI langkau: " + (g.reason || "tidak sesuai")); continue; }
+      text = g.message;
+    } else text = fill(c.templates[Math.floor(Math.random() * c.templates.length)], ct.name || "");
     const r = await sendText(call, c.session, ct.chat_id, text, c.created_by, "campaign");
-    await admin.from("wa_campaign_recipients").update({ status: r.ok ? "sent" : "failed", error: r.ok ? null : r.text, sent_at: new Date().toISOString() }).eq("id", rec.id);
+    await admin.from("wa_campaign_recipients").update({ status: r.ok ? "sent" : "failed", error: r.ok ? null : r.text, sent_at: new Date().toISOString(), body: text }).eq("id", rec.id);
     const sent = c.sent_in_batch + 1, restNow = sent >= c.batch_size;
     const gap = c.gap_min + Math.random() * Math.max(0, c.gap_max - c.gap_min);
     await admin.from("wa_campaigns").update({
@@ -406,17 +440,26 @@ Deno.serve(async (req) => {
       }
       case "ai_learn_batch": { ownerOnly(); return json({ ok: true, ...(await learnBatch(Math.max(0, Number(b.offset) || 0))) }); }
       case "ai_learn_merge": { ownerOnly(); return json({ ok: true, guide: await learnMerge(Array.isArray(b.notes) ? b.notes.map(String).slice(0, 40) : []) }); }
+      case "followup_preview": { // 5 draf contoh, tiada mesej dihantar
+        ownerOnly(); const s = sess();
+        const n = Math.min(Math.max(Number(b.n) || 5, 1), 8);
+        const { data: cts, error } = await followupQuery(s, b.stages || [], Number(b.silent_days) || 0).order("last_msg_at", { ascending: false }).limit(n);
+        if (error) throw error;
+        const drafts = await Promise.all((cts || []).map(async (ct: any) => ({ name: ct.name || ct.phone, phone: ct.phone, stage: ct.stage, ...(await aiFollowup(ct, String(b.goal || "").slice(0, 500) || null).catch((e) => ({ skip: true, reason: "AI gagal: " + String(e?.message || e), message: "" }))) })));
+        return json({ ok: true, drafts });
+      }
       case "campaign_start": { // owner luluskan: ambil kontak layak (pernah mesej kedai) ikut tag/peringkat, mula
         ownerOnly();
         const id = String(b.campaign_id || ""); if (!UUID.test(id)) return json({ error: "Kempen tidak sah." }, 400);
         const { data: c } = await admin.from("wa_campaigns").select("*").eq("id", id).single();
         if (!c || c.status !== "draft") return json({ error: "Hanya kempen draf boleh dimulakan." }, 409);
-        let q = admin.from("wa_contacts").select("id").eq("session", c.session).eq("opted_out", false).not("last_in_at", "is", null);
+        let q: any;
+        if (c.mode === "ai") q = followupQuery(c.session, c.stages || [], c.silent_days || 0).order("last_msg_at", { ascending: false });
+        else { q = admin.from("wa_contacts").select("id").eq("session", c.session).eq("opted_out", false).not("last_in_at", "is", null); if (c.stage) q = q.eq("stage", c.stage); }
         if (c.tag) q = q.contains("tags", [c.tag]);
-        if (c.stage) q = q.eq("stage", c.stage);
         const { data: cts } = await q.limit(1000);
         if (!cts?.length) return json({ error: "Tiada kontak layak (mesti pernah mesej kedai)." }, 409);
-        await admin.from("wa_campaign_recipients").upsert(cts.map((x) => ({ campaign_id: id, contact_id: x.id })), { onConflict: "campaign_id,contact_id", ignoreDuplicates: true });
+        await admin.from("wa_campaign_recipients").upsert(cts.map((x: any) => ({ campaign_id: id, contact_id: x.id })), { onConflict: "campaign_id,contact_id", ignoreDuplicates: true });
         await admin.from("wa_campaigns").update({ status: "running", approved_at: new Date().toISOString(), next_at: new Date(Date.now() + 60e3).toISOString() }).eq("id", id);
         return json({ ok: true, recipients: cts.length });
       }

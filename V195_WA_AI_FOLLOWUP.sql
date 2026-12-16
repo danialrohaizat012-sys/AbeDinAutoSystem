@@ -1,0 +1,2 @@
+-- V195: Follow-up AI (dijalankan pada Supabase 16 Dis 2026 melalui migration v195_wa_ai_followup)
+-- wa_campaigns: mode ('template'|'ai'), ai_goal, silent_days, stages[]; wa_campaign_recipients.body (mesej sebenar dihantar)

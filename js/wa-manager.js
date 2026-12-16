@@ -40,7 +40,7 @@ function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
 // ---------- Navigasi ----------
-const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
 function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
@@ -294,6 +294,57 @@ async function vBlaster(m) {
   }
 }
 
+// ---------- Follow-up AI ----------
+async function vFollowup(m) {
+  await loadSessions();
+  m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat.'));
+  if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
+  const c = mk('div', 'card'), ses = sessSelect(false), days = mk('input'), goal = mk('textarea'), cnt = mk('b', 'pill y'), out = mk('div');
+  days.type = 'number'; days.value = 3; days.style.width = '70px';
+  goal.rows = 2; goal.placeholder = 'Tujuan follow-up (pilihan). Cth: promosi hujung minggu deposit RM0, stok Axia baru masuk, ajak datang test drive.';
+  const boxes = {}; const st = mk('div', 'row');
+  for (const [k, t] of STAGES.slice(0, 4)) { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; b.checked = k !== 'booking'; boxes[k] = b; l.append(b, ' ' + t); st.append(l); b.onchange = () => count(); }
+  const stages = () => Object.keys(boxes).filter((k) => boxes[k].checked);
+  const count = async () => {
+    const since = new Date(Date.now() - (+days.value || 0) * 864e5).toISOString();
+    const { count: n } = await client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', ses.value).eq('opted_out', false).not('last_in_at', 'is', null).in('stage', stages().length ? stages() : ['baru', 'berminat', 'nego', 'booking']).lt('last_msg_at', since);
+    cnt.textContent = (n || 0) + ' pelanggan sasaran'; return n || 0;
+  };
+  ses.onchange = days.oninput = count;
+  const r1 = mk('div', 'row'); r1.append(mk('span', 'mut', 'Nombor'), ses, mk('span', 'mut', 'Senyap sekurang-kurangnya'), days, mk('span', 'mut', 'hari'), cnt);
+  const r2 = mk('div', 'row'); r2.style.margin = '10px 0'; r2.append(mk('span', 'mut', 'Peringkat:'), st);
+  const num = (v) => { const i = mk('input'); i.type = 'number'; i.value = v; i.style.width = '70px'; return i; };
+  const bs = num(5), rs = num(30), g1 = num(5), g2 = num(15);
+  const r3 = mk('div', 'row'); r3.style.marginTop = '10px'; r3.append(bs, mk('span', 'mut', 'mesej, rehat'), rs, mk('span', 'mut', 'minit · jarak'), g1, mk('span', 'mut', '–'), g2, mk('span', 'mut', 'minit · waktu operasi sahaja'));
+  const startB = btn('➤ Mula follow-up', 'pri', async () => {
+    const n = await count(); if (!n) throw new Error('Tiada pelanggan sasaran.');
+    if (!confirm(`Mulakan Follow-up AI kepada ${n} pelanggan melalui ${sessLabel(ses.value)}?\n\nAI tulis mesej berbeza untuk setiap orang dan langkau pelanggan yang tidak sesuai. Hantaran: ${bs.value} mesej, rehat ${rs.value} minit, jarak ${g1.value}–${g2.value} minit, dalam waktu operasi.`)) return;
+    const { data: k, error } = await client.from('wa_campaigns').insert({ name: 'Follow-up AI ' + new Date().toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' }), session: ses.value, templates: ['(AI)'], mode: 'ai', ai_goal: goal.value.trim() || null, silent_days: +days.value || 0, stages: stages(), batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g1.value, +g2.value), created_by: me.id }).select('id').single();
+    if (error) throw error;
+    const j = await api('campaign_start', { campaign_id: k.id }); alert(j.recipients + ' pelanggan dijadualkan. Pantau di menu Kempen.'); go('kempen');
+  });
+  startB.disabled = true;
+  const prevB = btn('👁 Pratonton 5 draf AI', '', async () => {
+    prevB.disabled = true; out.replaceChildren(mk('p', 'mut', 'AI sedang menulis draf… (10–30 saat)'));
+    try {
+      const j = await api('followup_preview', { session: ses.value, stages: stages(), silent_days: +days.value || 0, goal: goal.value.trim() });
+      out.replaceChildren();
+      for (const d of j.drafts || []) {
+        const x = mk('div', 'card'); x.style.background = 'var(--card2)';
+        const h = mk('div', 'row'); h.append(mk('b', '', d.name || ''), mk('span', 'mut', (d.phone || '') + ' · ' + stageName(d.stage)), mk('span', 'sp'), mk('span', 'pill ' + (d.skip ? 'warn' : 'ok'), d.skip ? 'Dilangkau' : 'Akan dihantar'));
+        x.append(h);
+        if (d.skip) x.append(mk('p', 'mut', 'Sebab: ' + (d.reason || '-'))); else { const b = mk('div', 'm out', d.message); b.style.cssText = 'margin:8px 0 0 auto;max-width:90%'; x.append(b); }
+        out.append(x);
+      }
+      if (!j.drafts?.length) out.append(mk('p', 'mut', 'Tiada pelanggan sasaran.'));
+      else { out.append(mk('p', 'mut', 'Ini contoh sahaja; setiap pelanggan akan dapat mesej berbeza ditulis semasa dihantar. Jika berpuas hati, tekan Mula follow-up.')); startB.disabled = false; }
+    } finally { prevB.disabled = false; }
+  });
+  const r4 = mk('div', 'row'); r4.style.marginTop = '12px'; r4.append(prevB, startB);
+  c.append(r1, r2, goal, r3, r4); m.append(c, out);
+  await count();
+}
+
 // ---------- Kempen ----------
 async function vKempen(m) {
   m.append(head('Kempen', 'Semua blast dan kemajuannya. Kempen berhenti sendiri jika WAHA gagal.', isOwner && btn('+ Blast baharu', 'pri', () => go('blaster'))));
@@ -314,7 +365,8 @@ async function vKempen(m) {
     top.append(mk('b', '', k.name), mk('span', 'pill ' + (SC[k.status]?.[1] || ''), SC[k.status]?.[0] || k.status), mk('span', 'mut', '📱 ' + sessLabel(k.session) + (k.tag ? ' · #' + k.tag : '') + (k.stage ? ' · ' + stageName(k.stage) : '')));
     const g2 = mk('div', 'grid'); g2.style.marginTop = '10px';
     for (const [v, l] of [[n('sent'), 'Dihantar'], [replied, 'Dibalas'], [n('pending'), 'Menunggu'], [n('failed'), 'Gagal'], [n('skipped'), 'Dilangkau']]) { const s = mk('div', 'stat box'); s.append(mk('b', '', String(v)), mk('span', '', l)); g2.append(s); }
-    c.append(top, g2, mk('p', 'mut', 'Contoh: ' + String(k.templates[0] || '').slice(0, 200)));
+    if (k.mode === 'ai') top.append(mk('span', 'pill y', '🤖 Follow-up AI'));
+    c.append(top, g2, mk('p', 'mut', k.mode === 'ai' ? 'Mesej ditulis AI untuk setiap pelanggan' + (k.ai_goal ? ' · tujuan: ' + k.ai_goal : '') : 'Contoh: ' + String(k.templates[0] || '').slice(0, 200)));
     if (k.rest_until && new Date(k.rest_until) > new Date()) c.append(mk('p', 'mut', '⏸ Rehat sehingga ' + fmt(k.rest_until)));
     if (isOwner) {
       const r = mk('div', 'row');
@@ -557,7 +609,7 @@ async function vTetapan(m) {
   m.append(t);
 }
 
-const VIEWS = { dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
+const VIEWS = { followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
 
 // ---------- Realtime: chat masuk serta-merta ----------
 let rtTimer = null;
