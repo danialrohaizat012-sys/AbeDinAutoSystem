@@ -101,11 +101,12 @@ async function renderInbox() {
     const meta = mk('div', 'row'); meta.id = 'ix-meta'; t.append(meta);
     const th = mk('div', 'thread'); th.id = 'ix-th';
     const rb = mk('div', 'row'), ta = mk('textarea'), send = mk('button', 'btn pri', 'Hantar'), as = mk('select');
-    ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan…'; as.id = 'ix-as'; as.title = 'Assign kepada staff';
+    ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)'; as.id = 'ix-as'; as.title = 'Assign kepada staff';
     send.onclick = guard(async () => {
       if (!selChat || !ta.value.trim()) return; send.disabled = true;
       try { await api('reply', { session: selChat.session, chat_id: selChat.chat_id, text: ta.value }); ta.value = ''; await openChat(selChat); } finally { send.disabled = false; }
     });
+    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (!send.disabled) send.click(); } });
     as.onchange = guard(async () => { if (selChat) await client.from('wa_contacts').update({ assigned_to: as.value || null }).eq('id', selChat.id); });
     rb.append(as); t.append(th, ta, rb); rb.append(send);
     g.append(l, t); v.append(g);
