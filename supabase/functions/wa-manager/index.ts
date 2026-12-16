@@ -127,6 +127,7 @@ async function aiConfig() {
 }
 // Stok ikut katalog awam (HANYA kereta available): cash = harga promo (jika lebih rendah) atau harga asal;
 // loan = loan_price (atau cash); anggaran bulanan = angka "Dari RM X / bulan" pada kad katalog (monthly_installment).
+// Kereta tanpa angka ansuran pada kad = jualan CASH SAHAJA.
 async function stockText() {
   const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,mileage_km,asking_price,promo_price,loan_price,monthly_installment")
     .eq("is_published", true).eq("catalogue_status", "available").order("make").order("model").order("model_year", { ascending: false }).limit(400);
@@ -136,9 +137,9 @@ async function stockText() {
     const cash = promo > 0 && base > 0 && promo < base ? promo : base;
     const loanP = Number(c.loan_price || 0) || cash;
     const card = Number(c.monthly_installment || 0);
-    return `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | LOAN ${loanP ? rm(loanP) : "-"} | ${card ? "ansuran: dari " + rm(card) + "/bulan" : "ansuran: tiada angka (staff akan kira)"} | www.abedinauto.my/k/${encodeURIComponent(c.vehicle_id || "")}/`;
+    return `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | www.abedinauto.my/k/${encodeURIComponent(c.vehicle_id || "")}/`;
   });
-  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Jika ansuran "tiada angka", beri harga LOAN dan katakan staff akan kirakan ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok available)";
+  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok available)";
 }
 async function runAi(session: string, chatId: string, myAt: string) {
   const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit,ai_guide").eq("id", 1).single();
