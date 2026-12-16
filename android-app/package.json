@@ -2,7 +2,7 @@
   "name": "abedinauto-staff-android",
   "private": true,
   "version": "1.0.0",
-  "description": "App Android Abe Din Auto (Staff): bungkus sistem web + jejak lokasi latar belakang",
+  "description": "App Android & iPhone Abe Din Auto (ADA Sistem): bungkus sistem web + jejak lokasi latar belakang",
   "scripts": {
     "sync": "cap sync android"
   },
@@ -13,7 +13,8 @@
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.2",
     "@capacitor/filesystem": "^9.0.0",
-    "@capgo/capacitor-printer": "^9.0.1"
+    "@capgo/capacitor-printer": "^9.0.1",
+    "@capacitor/ios": "^9.2.0"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

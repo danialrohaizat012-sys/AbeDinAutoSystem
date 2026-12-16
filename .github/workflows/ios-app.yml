@@ -1,0 +1,110 @@
+name: iPhone app (ADA Sistem)
+
+# Bina app iPhone dari android-app/ios (Capacitor). Tiada Mac diperlukan.
+# - Sentiasa: bina untuk simulator (semak kod & plugin berjaya dikompil).
+# - Jika secrets Apple ada, bina IPA Ad Hoc bertandatangan dan terbitkan ke release "ios-terkini":
+#     IOS_CERT_P12_BASE64   sijil "Apple Distribution" (.p12) dalam base64
+#     IOS_CERT_PASSWORD     kata laluan .p12
+#     IOS_PROFILE_BASE64    provisioning profile Ad Hoc (.mobileprovision) dalam base64
+#     IOS_TEAM_ID           Team ID akaun Apple Developer
+#   Halaman pemasangan: https://abedinauto.my/ios/
+on:
+  push:
+    branches: [main]
+    paths: ["android-app/**", ".github/workflows/ios-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: android-app
+    env:
+      VERSION_NAME: 1.0.${{ github.run_number }}
+      BUILD_NO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Pasang & sync Capacitor
+        run: |
+          npm install --no-audit --no-fund
+          npx cap sync ios
+
+      - name: Bina untuk simulator (semakan)
+        working-directory: android-app/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -25
+          test ${PIPESTATUS[0]} -eq 0
+
+      - name: Sediakan sijil & profile (jika ada)
+        id: sign
+        env:
+          P12: ${{ secrets.IOS_CERT_P12_BASE64 }}
+          P12_PW: ${{ secrets.IOS_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$PROFILE" ]; then echo "Tiada secrets Apple: langkau IPA"; exit 0; fi
+          KC="$RUNNER_TEMP/ada.keychain-db"; KPW=$(uuidgen)
+          security create-keychain -p "$KPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KPW" "$KC"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$P12_PW" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KPW" "$KC" >/dev/null
+          security list-keychain -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/ada.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/ada.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" "$RUNNER_TEMP/profile.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print Name" "$RUNNER_TEMP/profile.plist")
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$RUNNER_TEMP/ada.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          echo "uuid=$UUID" >> "$GITHUB_OUTPUT"; echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Bina IPA Ad Hoc
+        if: steps.sign.outputs.uuid != ''
+        working-directory: android-app/ios/App
+        env:
+          TEAM: ${{ secrets.IOS_TEAM_ID }}
+          PNAME: ${{ steps.sign.outputs.name }}
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PNAME" MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$BUILD_NO" \
+            archive | tail -20
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>release-testing</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>my.abedinauto.staff</key><string>$PNAME</string></dict>
+            <key>compileBitcode</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP"/out/*.ipa "$GITHUB_WORKSPACE/ADA-Sistem.ipa"
+
+      - name: Terbitkan IPA
+        if: steps.sign.outputs.uuid != ''
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ios-terkini -y --cleanup-tag || true
+          gh release create ios-terkini ADA-Sistem.ipa --title "ADA Sistem iPhone (terkini)" \
+            --notes "Versi ${VERSION_NAME}. Pasang dari https://abedinauto.my/ios/ (iPhone berdaftar sahaja)." --latest=false
+
+      - name: Buang keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/ada.keychain-db" 2>/dev/null || true

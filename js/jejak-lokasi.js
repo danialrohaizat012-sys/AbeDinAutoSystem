@@ -59,7 +59,7 @@ function webPosition() {
 async function sendPing(pos) {
   const ua = navigator.userAgent;
   const body = { p_lat:pos.lat, p_lng:pos.lng, p_accuracy:pos.acc, p_battery:await battery(),
-    p_source:(isNative() ? "android-app" : (/android/i.test(ua) ? "android" : /iphone|ipad/i.test(ua) ? "ios" : "web") + "-web") };
+    p_source:(isNative() ? (cap()?.getPlatform?.() === "ios" ? "ios-app" : "android-app") : (/android/i.test(ua) ? "android" : /iphone|ipad/i.test(ua) ? "ios" : "web") + "-web") };
   if (isNative() && cap()?.Plugins?.CapacitorHttp) {
     const { data:s } = await T.client.auth.getSession();
     const token = s?.session?.access_token; if (!token) return null;

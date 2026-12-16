@@ -480,7 +480,7 @@ async function verify(){
       return;
     }
     profile=p;
-    import('./js/jejak-lokasi.js?v=2').then(m=>m.startTracker(client,p)).catch(()=>{});
+    import('./js/jejak-lokasi.js?v=3').then(m=>m.startTracker(client,p)).catch(()=>{});
     try{window.adaNative?.startPush(client)}catch(_){}
     setRouteMode('staff');try{const ml=document.querySelector('link[rel=manifest]');if(ml)ml.href='manifest-admin.webmanifest';const u=new URL(location.href);if(!u.searchParams.has('admin')&&!/\/admin\/?$/.test(u.pathname)){u.searchParams.delete('catalogue');u.searchParams.delete('car');const qs=u.searchParams.toString();history.replaceState(history.state,'','/admin/'+(qs?'?'+qs:'')+u.hash)}document.querySelectorAll('meta[name=apple-mobile-web-app-title]').forEach(m=>m.content='ADA Sistem');document.querySelectorAll('link[rel^=apple-touch-icon]').forEach(l=>l.href='/icon-admin-180.png?v=3');document.querySelectorAll('link[rel=icon]').forEach(l=>l.href='/icon-admin-32.png?v=3')}catch(_){}
     el('ada-cloud-panel').dataset.userRole=p.role||'';
