@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fmt = (d) => d ? new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
 const STATUS = { WORKING: ['Online', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', ''], STARTING: ['Memulakan…', ''], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
+const autoSynced = new Set();
 let me = null, isOwner = false, tab = 'sesi', sessions = [], cur = null, timer = null, qrTimer = null;
 
 async function api(action, body = {}) {
@@ -16,6 +17,26 @@ async function api(action, body = {}) {
   return j;
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(e.message || e); } };
+
+// ---------- Sync sejarah chat ----------
+const syncing = new Set();
+async function syncSession(session, onProgress) {
+  if (syncing.has(session)) return; syncing.add(session);
+  try {
+    let offset = 0, chats = 0, msgs = 0;
+    for (let i = 0; i < 100; i++) {
+      const j = await api('sync', { session, offset });
+      chats += j.chats; msgs += j.msgs; offset = j.next;
+      if (onProgress) onProgress(`${chats} chat, ${msgs} mesej disalin…`);
+      if (j.done) break;
+    }
+    return { chats, msgs };
+  } finally { syncing.delete(session); }
+}
+async function syncAll(onProgress) {
+  await loadSessions();
+  for (const s of sessions.filter((x) => x.status === 'WORKING')) await syncSession(s.session, (t) => onProgress && onProgress(s.label + ': ' + t));
+}
 
 // ---------- Nombor & QR ----------
 async function loadSessions() { ({ data: sessions } = await client.from('wa_sessions').select('*').order('created_at')); sessions = sessions || []; }
@@ -42,7 +63,10 @@ async function renderSesi() {
       st.onclick = guard(async () => { await api('session_start', { session: s.session }); renderSesi(); });
       lo.onclick = guard(async () => { if (confirm('Putuskan nombor ' + s.label + '?')) { await api('session_logout', { session: s.session }); renderSesi(); } });
       rm.onclick = guard(async () => { if (confirm('Buang sesi ' + s.label + ' dan semua datanya dari dashboard?')) { await api('session_remove', { session: s.session }); renderSesi(); } });
-      r.append(q, st, lo, rm); c.append(r, box);
+      const sy = mk('button', 'btn', 'Sync chat'), sp = mk('span', 'mut');
+      sy.onclick = guard(async () => { sy.disabled = true; try { const x = await syncSession(s.session, (t) => { sp.textContent = t; }); sp.textContent = `Siap: ${x?.chats || 0} chat, ${x?.msgs || 0} mesej baharu.`; } finally { sy.disabled = false; } });
+      r.append(q, st, sy, lo, rm, sp); c.append(r, box);
+      if (s.status === 'WORKING' && !autoSynced.has(s.session)) { autoSynced.add(s.session); client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', s.session).then(({ count }) => { if (!count) { sp.textContent = 'Menyalin chat sedia ada…'; syncSession(s.session, (t) => { sp.textContent = t; }).then(() => { sp.textContent = 'Chat sedia ada telah disalin ke Inbox.'; }).catch((e) => { sp.textContent = 'Sync gagal: ' + e.message; }); } }); }
     }
     v.append(c);
   }

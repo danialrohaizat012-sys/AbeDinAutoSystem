@@ -194,6 +194,35 @@ Deno.serve(async (req) => {
         const r = await sendText(call, s, chatId, text, uid, null);
         return r.ok ? json({ ok: true }) : json({ error: `WAHA ${r.status}: ${r.text}` }, 502);
       }
+      case "sync": { // tarik sejarah chat dari WAHA secara berperingkat (UI ulang sehingga done=true). Tiada auto-reply, tiada hantaran.
+        const s = sess(); const offset = Math.max(0, Number(b.offset) || 0), LIM = 20;
+        const lr = await call("GET", `/api/${s}/chats?limit=${LIM}&offset=${offset}&sortBy=conversationTimestamp&sortOrder=desc`);
+        if (!lr.ok || !Array.isArray(lr.json)) return json({ error: `WAHA ${lr.status}: ${lr.text}` }, 502);
+        let chats = 0, msgs = 0;
+        for (const ch of lr.json) {
+          const chatId = String(ch?.id?._serialized || ch?.id || "");
+          if (!/^\d+@c\.us$/.test(chatId)) continue;
+          const mr = await call("GET", `/api/${s}/chats/${encodeURIComponent(chatId)}/messages?limit=30&downloadMedia=false`);
+          const list: any[] = mr.ok && Array.isArray(mr.json) ? mr.json : [];
+          const ids = list.map((m) => String(m.id?._serialized || m.id || "")).filter(Boolean);
+          const { data: have } = ids.length ? await admin.from("wa_messages").select("waha_id").eq("session", s).in("waha_id", ids) : { data: [] };
+          const haveSet = new Set((have || []).map((x: any) => x.waha_id));
+          const rows = list.filter((m) => { const id = String(m.id?._serialized || m.id || ""); return id && !haveSet.has(id); }).map((m) => ({
+            session: s, chat_id: chatId, direction: m.fromMe ? "out" : "in", body: String(m.body || "").slice(0, 4000),
+            waha_id: String(m.id?._serialized || m.id), created_at: new Date((Number(m.timestamp) || Date.now() / 1000) * 1000).toISOString(),
+          }));
+          if (rows.length) { await admin.from("wa_messages").insert(rows); msgs += rows.length; }
+          const ts = (m: any) => (Number(m.timestamp) || 0) * 1000;
+          const lastIn = list.filter((m) => !m.fromMe).sort((x, y) => ts(y) - ts(x))[0], last = list.sort((x, y) => ts(y) - ts(x))[0];
+          const rec: Record<string, unknown> = { session: s, chat_id: chatId, phone: "+" + phoneOf(chatId) };
+          if (ch.name) rec.name = String(ch.name).slice(0, 80);
+          if (lastIn) rec.last_in_at = new Date(ts(lastIn)).toISOString();
+          if (last) rec.last_msg_at = new Date(ts(last)).toISOString();
+          await admin.from("wa_contacts").upsert(rec, { onConflict: "session,chat_id" });
+          chats++;
+        }
+        return json({ ok: true, chats, msgs, next: offset + LIM, done: lr.json.length < LIM });
+      }
       case "campaign_start": { // owner luluskan: ambil kontak layak (pernah mesej kedai), mula
         ownerOnly();
         const id = String(b.campaign_id || ""); if (!UUID.test(id)) return json({ error: "Kempen tidak sah." }, 400);
