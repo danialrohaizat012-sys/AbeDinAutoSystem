@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V192: AI chatbot (mod penuh) – balas pelanggan guna stok sebenar; serah kepada staff bila perlu (ai_paused_until + tag perlu-staff).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -60,12 +61,15 @@ async function sendText(call: any, session: string, chatId: string, text: string
   await call("POST", "/api/startTyping", { session, chatId }).catch(() => null);
   await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
   await call("POST", "/api/stopTyping", { session, chatId }).catch(() => null);
+  await ensureContact(session, chatId);
+  // Simpan dahulu supaya webhook fromMe tahu mesej ini dari sistem (bukan staff menaip di telefon)
+  const { data: row } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body: text, sent_by: by, auto }).select("id").single();
   const r = await call("POST", "/api/sendText", { session, chatId, text });
   if (r.ok) {
-    await ensureContact(session, chatId);
-    await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body: text, waha_id: r.json?.id?._serialized || r.json?.id || null, sent_by: by, auto });
+    const wid = r.json?.id?._serialized || r.json?.id || null;
+    if (row && wid) await admin.from("wa_messages").update({ waha_id: String(wid) }).eq("id", row.id).then(() => null, () => null);
     await admin.from("wa_contacts").update({ unread: 0 }).eq("session", session).eq("chat_id", chatId);
-  }
+  } else if (row) await admin.from("wa_messages").delete().eq("id", row.id);
   return r;
 }
 const firstName = (n: string) => String(n || "").trim().split(/\s+/)[0]?.slice(0, 25) || "tuan/puan";
@@ -112,6 +116,82 @@ function findAd(m: any) {
   return out;
 }
 
+// ---------- AI chatbot ----------
+const STAGE_ORDER = ["baru", "berminat", "nego", "booking"];
+async function aiConfig() {
+  let key = Deno.env.get("ANTHROPIC_API_KEY") || "", model = Deno.env.get("ANTHROPIC_MODEL") || "";
+  if (!key || !model) { const { data: cfg } = await admin.rpc("ai_config_get"); key ||= cfg?.key || ""; model ||= cfg?.model || "claude-haiku-4-5"; }
+  return { key, model };
+}
+async function stockText() {
+  const { data: cars } = await admin.from("vehicles").select("make,model,model_year,mileage_km,asking_price,promo_price,loan_price,monthly_installment,catalogue_status")
+    .eq("is_published", true).in("catalogue_status", ["available", "reserved"]).order("model_year", { ascending: false }).limit(80);
+  const rm = (v: unknown) => v == null || v === "" ? "-" : "RM" + Number(v).toLocaleString("en-MY");
+  return (cars || []).map((c: any) => `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | cash ${rm(c.promo_price || c.asking_price)} | loan ${rm(c.loan_price)}${c.monthly_installment ? ", ansuran ~" + rm(c.monthly_installment) + "/bulan" : ""} | ${c.catalogue_status === "reserved" ? "SUDAH DITEMPAH" : "ada"}`).join("\n") || "(tiada stok diterbitkan)";
+}
+async function runAi(session: string, chatId: string, myAt: string) {
+  const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit").eq("id", 1).single();
+  if (!s?.ai_enabled) return;
+  await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
+  const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
+  if (!c || c.opted_out || (c.ai_paused_until && new Date(c.ai_paused_until) > new Date())) return;
+  const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(24);
+  // hanya pengendali mesej masuk terakhir yang membalas, dan hanya jika belum ada balasan selepasnya
+  if (!hist?.length || hist[0].direction !== "in" || new Date(hist[0].created_at).getTime() !== new Date(myAt).getTime()) return;
+  const dayStart = new Date(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
+  const [{ count: today }, { count: hour }] = await Promise.all([
+    admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").gte("created_at", dayStart),
+    admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").eq("session", session).eq("chat_id", chatId).gte("created_at", new Date(Date.now() - 3600e3).toISOString()),
+  ]);
+  if ((today || 0) >= s.ai_daily_limit) return;
+  if ((hour || 0) >= 8) { await handover(c, "AI capai had 8 balasan sejam untuk pelanggan ini"); return; }
+  const { key, model } = await aiConfig();
+  if (!key) return;
+  const transcript = hist.slice().reverse().map((m: any) => (m.direction === "in" ? "Pelanggan: " : "Kedai: ") + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
+  const system = `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
+Gaya: Bahasa Melayu Malaysia yang santai dan mesra (boleh panggil "bos" atau "tuan/puan"), ringkas 1–3 ayat sesuai WhatsApp, emoji sedikit. Jangan guna bahasa Indonesia. Jangan sebut anda AI kecuali ditanya.
+Harga: untuk loan, ansuran bulanan sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses. Untuk cash, harga ialah harga kereta sahaja. Ansuran ialah anggaran; kelulusan loan bergantung pada bank/AEON/Chailease.
+Peraturan:
+- Guna HANYA stok di bawah. Jangan reka kereta, harga, warna, tahun atau spesifikasi yang tiada. Jika tiada atau tak pasti, katakan staff akan semak.
+- Jangan janji diskaun, harga akhir, kelulusan loan, tempahan atau tarikh siap.
+- Tanya maklumat berguna satu demi satu: kereta dicari, bajet bulanan atau cash, cash atau loan, bila boleh datang.
+- Ajak datang tengok dan test drive di kedai.
+- handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta gambar/video kereta tertentu, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
+- temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
+${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}STOK SEMASA:
+${await stockText()}`;
+  const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
+    reply: { type: "string", description: "Mesej WhatsApp untuk dihantar kepada pelanggan" },
+    handover: { type: "boolean" }, handover_reason: { type: "string" },
+    temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
+    stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
+    note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
+  }, required: ["reply", "handover", "temperature", "stage"] } };
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({ model, max_tokens: 800, temperature: 0.4, system, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+      messages: [{ role: "user", content: `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.` }] }),
+  }).catch(() => null);
+  if (!r?.ok) return;
+  const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
+  if (!out) return;
+  // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
+  const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
+  if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
+  const upd: Record<string, unknown> = { ai_temp: out.temperature, ai_note: out.note ? String(out.note).slice(0, 500) : c.ai_note };
+  const cur = STAGE_ORDER.indexOf(c.stage), want = STAGE_ORDER.indexOf(out.stage);
+  if (cur >= 0 && (want > cur || (out.stage === "tak_jadi" && c.stage === "baru"))) upd.stage = out.stage;
+  await admin.from("wa_contacts").update(upd).eq("id", c.id);
+  const text = String(out.reply || "").trim().slice(0, 1500);
+  if (text) { const { call } = await waha(); await sendText(call, session, chatId, text, null, "ai"); }
+  if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
+}
+async function handover(c: any, reason: string) {
+  const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
+  await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 24 * 3600e3).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(0, 500) }).eq("id", c.id);
+}
+const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch(() => null)); else return p; };
+
 async function handleHook(ev: any) {
   const session = String(ev?.session || "");
   if (!SESSION.test(session)) return json({ ok: true });
@@ -129,12 +209,16 @@ async function handleHook(ev: any) {
   await ensureContact(session, chatId);
   if (m.fromMe) { // mesej dihantar dari telefon / sistem
     const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
-    if (!same) await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
-    await admin.from("wa_contacts").update({ unread: 0 }).eq("session", session).eq("chat_id", chatId);
+    const upd: Record<string, unknown> = { unread: 0 };
+    if (!same) { // staff menaip dari telefon: rekod & jeda AI 12 jam untuk chat ini
+      await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
+      upd.ai_paused_until = new Date(Date.now() + 12 * 3600e3).toISOString();
+    }
+    await admin.from("wa_contacts").update(upd).eq("session", session).eq("chat_id", chatId);
     return json({ ok: true });
   }
-  const { error: dup } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "in", body, waha_id: m.id || null });
-  if (dup) return json({ ok: true });
+  const { data: ins, error: dup } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "in", body, waha_id: m.id || null }).select("created_at").single();
+  if (dup || !ins) return json({ ok: true });
   const name = String(m._data?.notifyName || m.notifyName || m._data?.Info?.PushName || "").slice(0, 80) || null;
   const { data: c } = await admin.from("wa_contacts").select("id,unread,name,opted_out,ad_id").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c) return json({ ok: true });
@@ -148,9 +232,9 @@ async function handleHook(ev: any) {
   const { data: rules } = await admin.from("wa_autoreplies").select("*").eq("active", true).or(`session.is.null,session.eq.${session}`);
   const open = await inOpenHours(), low = body.toLowerCase();
   const rule = (rules || []).find((r: any) => (!r.only_outside_hours || !open) && (r.keywords.length === 0 ? r.only_outside_hours : r.keywords.some((k: string) => k && low.includes(k.toLowerCase()))));
-  if (!rule) return json({ ok: true });
+  if (!rule) { background(runAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
   const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("auto", "reply").gte("created_at", new Date(Date.now() - 6 * 3600e3).toISOString());
-  if ((count || 0) > 0) return json({ ok: true });
+  if ((count || 0) > 0) { background(runAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
   const { call } = await waha();
   await sendText(call, session, chatId, fill(rule.reply, name || c.name || ""), null, "reply");
   return json({ ok: true, replied: rule.id });
@@ -248,6 +332,7 @@ Deno.serve(async (req) => {
         const s = sess(), chatId = String(b.chat_id || ""), text = String(b.text || "").trim().slice(0, 4000);
         if (!/^\d+@c\.us$/.test(chatId) || !text) return json({ error: "Mesej atau chat tidak sah." }, 400);
         const r = await sendText(call, s, chatId, text, uid, null);
+        if (r.ok) await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("session", s).eq("chat_id", chatId);
         return r.ok ? json({ ok: true }) : json({ error: `WAHA ${r.status}: ${r.text}` }, 502);
       }
       case "sync": { // tarik sejarah chat secara berperingkat (UI ulang sehingga done=true). Tiada auto-reply, tiada hantaran.

@@ -17,6 +17,8 @@ const fillJs = (t, name) => spin(t).replace(/\{nama\}/gi, String(name || '').tri
 const insertAt = (ta, txt) => { const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + txt + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + txt.length; };
 const STATUS = { WORKING: ['Bersambung', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', 'warn'], STARTING: ['Memulakan…', 'warn'], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
 const STAGES = [['baru', 'Baharu'], ['berminat', 'Berminat'], ['nego', 'Rundingan'], ['booking', 'Tempah'], ['beli', 'Beli'], ['tak_jadi', 'Tak jadi']];
+const TEMP = { panas: ['🔥 Panas', 'bad'], suam: ['☀ Suam', 'warn'], sejuk: ['❄ Sejuk', ''] };
+const aiPaused = (c) => c.ai_paused_until && new Date(c.ai_paused_until) > new Date();
 const stageName = (k) => (STAGES.find((s) => s[0] === k) || [k, k])[1];
 
 let me = null, isOwner = false, view = 'dashboard', sessions = [], templates = [], staff = [], timer = null, qrTimer = null;
@@ -135,6 +137,8 @@ async function loadList() {
     const meta = mk('div', 'mut'); meta.style.fontSize = '12px'; meta.textContent = '📱 ' + sessLabel(c.session) + (c.stage && c.stage !== 'baru' ? ' · ' + stageName(c.stage) : '') + (c.ad_id ? ' · dari iklan' : ''); mid.append(meta);
     const tags = mk('div', 'row'); tags.style.cssText = 'gap:4px;margin-top:3px';
     if (c.last_dir === 'in' && !c.opted_out) tags.append(mk('span', 'pill bad', 'Perlu balas · ' + ago(c.last_in_at || c.last_msg_at)));
+    if (c.ai_temp && TEMP[c.ai_temp]) tags.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
+    if ((c.tags || []).includes('perlu-staff')) tags.append(mk('span', 'pill y', '🙋 Perlu staff'));
     if (c.follow_up_at) tags.append(mk('span', 'pill ' + (new Date(c.follow_up_at) <= new Date() ? 'warn' : ''), 'Follow-up ' + fmt(c.follow_up_at)));
     if (tags.childNodes.length) mid.append(tags);
     const r = mk('div', 'tm', fmtT(c.last_msg_at)); if (c.unread) { r.append(mk('br'), mk('span', 'un', String(c.unread))); }
@@ -152,7 +156,7 @@ async function openChat(id, quiet) {
   const th = $('ix-th'); if (!th) return;
   const atBottom = !same || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.replaceChildren();
-  for (const x of (msgs || []).reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : ''))); th.append(e); }
+  for (const x of (msgs || []).reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'ai' ? ' · 🤖 AI' : ''))); th.append(e); }
   if (!msgs?.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
   if (atBottom) th.scrollTop = th.scrollHeight;
   if (c.unread) await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id);
@@ -184,7 +188,14 @@ function buildChat(c) {
     if (!data?.length) return; const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
     const a = mk('a', 'btn sm', 'TikTok Lead: ' + (L[data[0].status] || data[0].status)); a.href = '/tiktok-leads.html'; r3.append(a);
   });
-  hd.append(r1, r2, r3);
+  const r5 = mk('div', 'row'), aiPill = mk('span', 'pill ' + (aiPaused(c) ? 'warn' : 'ok'), aiPaused(c) ? '🤖 AI dijeda hingga ' + fmt(c.ai_paused_until) : '🤖 AI aktif untuk chat ini');
+  r5.append(aiPill);
+  if (c.ai_temp && TEMP[c.ai_temp]) r5.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
+  r5.append(mk('span', 'sp'), aiPaused(c)
+    ? btn('Sambung AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; buildChat({ ...c, ai_paused_until: null, tags: t }); openChat(c.id, true); })
+    : btn('Jeda AI', 'sm', async () => { const u = new Date(Date.now() + 24 * 3600e3).toISOString(); const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; buildChat({ ...c, ai_paused_until: u }); openChat(c.id, true); }));
+  hd.append(r1, r2, r3, r5);
+  if (c.ai_note) { const n = mk('div', 'mut', '📝 ' + c.ai_note); n.style.fontSize = '12px'; hd.append(n); }
   const th = mk('div', 'thread'); th.id = 'ix-th';
   const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
   const tp = mk('select'); const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
@@ -493,6 +504,14 @@ async function vTetapan(m) {
   m.append(head('Tetapan', 'Waktu operasi dan templat mesej.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
   const { data: s } = await client.rpc('wa_settings_get');
+  const ai = mk('div', 'card'), aiOn = mk('input'), aiEx = mk('textarea'), aiLim = mk('input');
+  aiOn.type = 'checkbox'; aiOn.checked = !!s.ai_enabled; aiEx.rows = 5; aiEx.value = s.ai_extra || ''; aiLim.type = 'number'; aiLim.value = s.ai_daily_limit || 300; aiLim.style.width = '90px';
+  aiEx.placeholder = 'Maklumat tambahan untuk AI (pilihan). Cth: promosi bulan ini, syarat deposit, cara AI patut sapa pelanggan, loghat yang dibenarkan.';
+  const aiL = mk('label'); aiL.style.cssText = 'display:flex;gap:8px;align-items:center;font-weight:600'; aiL.append(aiOn, 'Hidupkan AI chatbot (mod penuh)');
+  const aiR = mk('div', 'row'); aiR.style.marginTop = '8px';
+  aiR.append(mk('span', 'mut', 'Had balasan AI sehari'), aiLim, mk('span', 'sp'), btn('Simpan AI', 'pri', async () => { const { error } = await client.rpc('wa_ai_set', { p_enabled: aiOn.checked, p_extra: aiEx.value, p_limit: +aiLim.value }); if (error) throw error; alert(aiOn.checked ? 'AI chatbot DIHIDUPKAN. Ia akan membalas mesej pelanggan baharu.' : 'AI chatbot dimatikan.'); }));
+  ai.append(mk('b', '', '🤖 AI chatbot'), mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff, AI dijeda 24 jam) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI berhenti untuk chat itu selama 12 jam.'), aiL, aiEx, aiR);
+  m.append(ai);
   const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
   const st = mk('input'), en = mk('input'); st.type = en.type = 'time'; st.value = String(s.open_start).slice(0, 5); en.value = String(s.open_end).slice(0, 5);
   const days = mk('div', 'row'), boxes = [];

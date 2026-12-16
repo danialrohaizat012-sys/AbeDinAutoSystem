@@ -1,0 +1,3 @@
+-- V192: AI chatbot WhatsApp (mod penuh) (dijalankan pada Supabase 16 Dis 2026 melalui migration v192_wa_ai_chatbot)
+-- wa_settings: ai_enabled, ai_extra, ai_daily_limit; RPC wa_ai_set(p_enabled, p_extra, p_limit) owner sahaja
+-- wa_contacts: ai_paused_until, ai_temp (panas/suam/sejuk), ai_note; wa_messages.auto boleh 'ai'
