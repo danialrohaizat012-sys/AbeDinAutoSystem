@@ -199,7 +199,9 @@ Deno.serve(async (req) => {
         const id = String(b.campaign_id || ""); if (!UUID.test(id)) return json({ error: "Kempen tidak sah." }, 400);
         const { data: c } = await admin.from("wa_campaigns").select("*").eq("id", id).single();
         if (!c || c.status !== "draft") return json({ error: "Hanya kempen draf boleh dimulakan." }, 409);
-        const { data: cts } = await admin.from("wa_contacts").select("id").eq("session", c.session).eq("opted_out", false).not("last_in_at", "is", null).limit(1000);
+        let q = admin.from("wa_contacts").select("id").eq("session", c.session).eq("opted_out", false).not("last_in_at", "is", null);
+        if (c.tag) q = q.contains("tags", [c.tag]);
+        const { data: cts } = await q.limit(1000);
         if (!cts?.length) return json({ error: "Tiada kontak layak (mesti pernah mesej kedai)." }, 409);
         await admin.from("wa_campaign_recipients").upsert(cts.map((x) => ({ campaign_id: id, contact_id: x.id })), { onConflict: "campaign_id,contact_id", ignoreDuplicates: true });
         await admin.from("wa_campaigns").update({ status: "running", approved_at: new Date().toISOString(), next_at: new Date(Date.now() + 60e3).toISOString() }).eq("id", id);

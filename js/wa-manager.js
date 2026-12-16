@@ -67,8 +67,12 @@ async function renderInbox() {
     const g = mk('div', 'inbox'), l = mk('div', 'card'), t = mk('div', 'card');
     l.id = 'ix-l'; t.id = 'ix-t';
     const sel = mk('select'); sel.id = 'ix-s';
-    l.append(sel, mk('div', 'list')); l.lastChild.id = 'ix-list';
+    const q = mk('input'); q.id = 'ix-q'; q.placeholder = 'Cari nama / nombor'; q.style.width = '100%'; q.oninput = () => loadContacts();
+    const tg = mk('select'); tg.id = 'ix-tag'; tg.onchange = () => loadContacts();
+    const imp = mk('button', 'btn', 'Import kontak'); imp.hidden = !isOwner; imp.onclick = () => importDialog();
+    l.append(sel, q, tg, imp, mk('div', 'list')); l.lastChild.id = 'ix-list';
     t.append(mk('b', '', 'Pilih chat')); t.firstChild.id = 'ix-h';
+    const meta = mk('div', 'row'); meta.id = 'ix-meta'; t.append(meta);
     const th = mk('div', 'thread'); th.id = 'ix-th';
     const rb = mk('div', 'row'), ta = mk('textarea'), send = mk('button', 'btn pri', 'Hantar'), as = mk('select');
     ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan…'; as.id = 'ix-as'; as.title = 'Assign kepada staff';
@@ -90,10 +94,19 @@ async function renderInbox() {
 }
 async function loadContacts() {
   const s = $('ix-s').value; const list = $('ix-list'); if (!s) return;
-  const { data } = await client.from('wa_contacts').select('*').eq('session', s).order('last_msg_at', { ascending: false, nullsFirst: false }).limit(100);
+  let qy = client.from('wa_contacts').select('*').eq('session', s);
+  const term = $('ix-q').value.trim().replace(/[%,()]/g, '');
+  if (term) qy = qy.or(`name.ilike.%${term}%,phone.ilike.%${term}%`);
+  if ($('ix-tag').value) qy = qy.contains('tags', [$('ix-tag').value]);
+  const { data } = await qy.order('last_msg_at', { ascending: false, nullsFirst: false }).limit(100);
+  const { data: allTags } = await client.from('wa_contacts').select('tags').eq('session', s).limit(1000);
+  const tagSet = [...new Set((allTags || []).flatMap((x) => x.tags || []))].sort(), tsel = $('ix-tag'), keepTag = tsel.value;
+  tsel.replaceChildren(); const o0 = mk('option', '', 'Semua tag'); o0.value = ''; tsel.append(o0);
+  for (const t of tagSet) { const o = mk('option', '', t); o.value = t; tsel.append(o); }
+  tsel.value = tagSet.includes(keepTag) ? keepTag : '';
   list.replaceChildren();
   for (const c of data || []) {
-    const d = mk('div', 'ct' + (selChat?.id === c.id ? ' on' : '')); d.append(mk('b', '', (c.name || c.phone || c.chat_id) + (c.unread ? ` (${c.unread})` : '')), mk('span', 'mut', (c.phone || '') + ' · ' + fmt(c.last_msg_at) + (c.opted_out ? ' · berhenti' : '')));
+    const d = mk('div', 'ct' + (selChat?.id === c.id ? ' on' : '')); d.append(mk('b', '', (c.name || c.phone || c.chat_id) + (c.unread ? ` (${c.unread})` : '')), mk('span', 'mut', (c.phone || '') + ' · ' + fmt(c.last_msg_at) + (c.opted_out ? ' · berhenti' : '') + (c.tags?.length ? ' · #' + c.tags.join(' #') : '')));
     d.onclick = () => openChat(c); list.append(d);
   }
   if (!data?.length) list.append(mk('p', 'mut', 'Belum ada chat. Mesej masuk akan muncul di sini.'));
@@ -104,18 +117,64 @@ async function openChat(c) {
   const th = $('ix-th'); th.replaceChildren();
   for (const m of (data || []).reverse()) { const e = mk('div', 'm ' + m.direction, m.body || '(media)'); e.append(mk('small', '', fmt(m.created_at) + (m.auto ? ' · auto' : ''))); th.append(e); }
   th.scrollTop = th.scrollHeight;
+  renderMeta(c);
   if (c.unread) { await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id); c.unread = 0; }
   loadContacts();
 }
 
+async function renderMeta(c) {
+  const m = $('ix-meta'); m.replaceChildren();
+  const tags = mk('input'); tags.value = (c.tags || []).join(', '); tags.placeholder = 'tag, dipisah koma'; tags.style.flex = '1';
+  const sv = mk('button', 'btn', 'Simpan tag');
+  sv.onclick = guard(async () => {
+    const t = [...new Set(tags.value.split(',').map((x) => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 12);
+    const { error } = await client.from('wa_contacts').update({ tags: t }).eq('id', c.id); if (error) throw error; c.tags = t; loadContacts();
+  });
+  m.append(tags, sv);
+  // Pautan ke TikTok Lead (jika nombor sama & staff ada akses)
+  if (c.phone) {
+    const { data: ld } = await client.from('tiktok_leads').select('id,name,status').eq('phone', c.phone).limit(1);
+    if (ld?.length) {
+      const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
+      const a = mk('a', 'btn', 'TikTok Lead: ' + (L[ld[0].status] || ld[0].status)); a.href = '/tiktok-leads.html'; m.append(a);
+    }
+  }
+}
+function importDialog() {
+  const sesi = $('ix-s').value; if (!sesi) return alert('Tambah nombor dahulu.');
+  const text = prompt('Tampal senarai kontak (satu baris: nama,nombor). Contoh:\nAli,0123456789\nKontak import hanya untuk rekod dan tag. Mereka TIDAK akan dapat kempen sehingga mereka sendiri mesej kedai.');
+  if (!text) return;
+  const rows = [], bad = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim(); if (!t) continue;
+    const parts = t.split(/[,;\t]/).map((x) => x.trim()); const raw = (parts[1] || parts[0] || '').replace(/\D/g, ''); const name = parts.length > 1 ? parts[0] : '';
+    const num = raw.startsWith('60') ? raw : raw.startsWith('0') ? '6' + raw : raw;
+    if (/^601\d{8,9}$/.test(num)) rows.push({ session: sesi, chat_id: num + '@c.us', phone: '+' + num, name: name.slice(0, 80) || null, source: 'import', tags: ['import'] }); else bad.push(t);
+  }
+  guard(async () => {
+    if (!rows.length) throw new Error('Tiada nombor sah (format 01x...).');
+    const { error } = await client.from('wa_contacts').upsert(rows, { onConflict: 'session,chat_id', ignoreDuplicates: true });
+    if (error) throw error;
+    alert(`${rows.length} kontak diimport.` + (bad.length ? ` ${bad.length} baris tidak sah dilangkau.` : '')); loadContacts();
+  })();
+}
+
 // ---------- Kempen ----------
+async function statsCard() {
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const cnt = async (f) => { let q = client.from('wa_messages').select('id', { count: 'exact', head: true }).gte('created_at', since); q = f(q); const { count } = await q; return count || 0; };
+  const [inn, out, camp, rep] = await Promise.all([cnt((q) => q.eq('direction', 'in')), cnt((q) => q.eq('direction', 'out')), cnt((q) => q.eq('auto', 'campaign')), cnt((q) => q.eq('auto', 'reply'))]);
+  const c = mk('div', 'card'); c.append(mk('b', '', 'Statistik 7 hari'), mk('p', 'mut', `Diterima ${inn} · Dihantar ${out} · Kempen ${camp} · Auto-reply ${rep}`));
+  return c;
+}
 async function renderKempen() {
   const v = $('v-kempen'); await loadSessions(); v.replaceChildren();
+  v.append(await statsCard());
   v.append(mk('p', 'mut', 'Kempen hanya dihantar kepada kontak yang pernah mesej kedai dan belum berhenti melanggan. Hantaran ikut had batch + rehat dan dalam waktu operasi sahaja.'));
   if (isOwner) {
     const c = mk('div', 'card'); c.append(mk('b', '', 'Kempen baharu (draf)'));
     const name = mk('input'), ses = mk('select'), tpl = mk('textarea'), nums = mk('div', 'row');
-    name.placeholder = 'Nama kempen'; for (const s of sessions) { const o = mk('option', '', s.label); o.value = s.session; ses.append(o); }
+    const tagIn = mk('input'); tagIn.placeholder = 'Sasar tag (kosong = semua kontak layak)'; name.placeholder = 'Nama kempen'; for (const s of sessions) { const o = mk('option', '', s.label); o.value = s.session; ses.append(o); }
     tpl.rows = 6; tpl.placeholder = 'Satu ayat setiap baris (boleh banyak variasi). Guna {nama} untuk nama pelanggan. Tiada pautan dalam ayat pertama.';
     const mkn = (ph, val) => { const i = mk('input'); i.type = 'number'; i.value = val; i.title = ph; i.style.width = '90px'; return [i, mk('span', 'mut', ph)]; };
     const [bs, l1] = mkn('mesej/batch', 5), [rs, l2] = mkn('rehat minit', 30), [g1, l3] = mkn('jarak min', 5), [g2, l4] = mkn('jarak maks', 15);
@@ -124,17 +183,17 @@ async function renderKempen() {
     b.onclick = guard(async () => {
       const templates = tpl.value.split('\n').map((x) => x.trim()).filter(Boolean);
       if (!name.value.trim() || !templates.length || !ses.value) throw new Error('Isi nama, nombor dan sekurang-kurangnya satu ayat.');
-      const { error } = await client.from('wa_campaigns').insert({ name: name.value.trim(), session: ses.value, templates, batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g2.value, +g1.value), created_by: me.id });
+      const { error } = await client.from('wa_campaigns').insert({ name: name.value.trim(), session: ses.value, templates, batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g2.value, +g1.value), created_by: me.id, tag: tagIn.value.trim().toLowerCase().replace(/^#/, '') || null });
       if (error) throw error; renderKempen();
     });
-    c.append(name, ses, tpl, nums, b); v.append(c);
+    c.append(name, ses, tagIn, tpl, nums, b); v.append(c);
   }
   const { data } = await client.from('wa_campaigns').select('*').order('created_at', { ascending: false }).limit(30);
   for (const k of data || []) {
-    const { data: recs } = await client.from('wa_campaign_recipients').select('status').eq('campaign_id', k.id);
+    const { data: recs } = await client.from('wa_campaign_recipients').select('status,sent_at,wa_contacts(last_in_at)').eq('campaign_id', k.id);
     const cnt = (s) => (recs || []).filter((r) => r.status === s).length;
     const c = mk('div', 'card'), top = mk('div', 'row');
-    top.append(mk('b', '', k.name), mk('span', 'pill', k.status), mk('span', 'mut', `hantar ${cnt('sent')} · tunggu ${cnt('pending')} · gagal ${cnt('failed')} · langkau ${cnt('skipped')}`));
+    top.append(mk('b', '', k.name), mk('span', 'pill', k.status), mk('span', 'mut', k.tag ? '#' + k.tag : ''), mk('span', 'mut', `hantar ${cnt('sent')} · dibalas ${(recs || []).filter((r) => r.status === 'sent' && r.wa_contacts?.last_in_at && r.wa_contacts.last_in_at > r.sent_at).length} · tunggu ${cnt('pending')} · gagal ${cnt('failed')} · langkau ${cnt('skipped')}`));
     c.append(top);
     const prev = mk('p', 'mut', 'Contoh ayat: ' + k.templates[0].slice(0, 160)); c.append(prev);
     if (k.rest_until && new Date(k.rest_until) > new Date()) c.append(mk('p', 'mut', 'Rehat sehingga ' + fmt(k.rest_until)));
