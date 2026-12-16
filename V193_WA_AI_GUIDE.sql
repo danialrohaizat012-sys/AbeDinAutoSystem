@@ -1,0 +1,2 @@
+-- V193: panduan AI daripada chat lama (dijalankan pada Supabase 16 Dis 2026 melalui migration v193_wa_ai_guide)
+-- wa_settings.ai_guide, ai_guide_at; RPC wa_ai_guide_set(p_guide) owner sahaja; wa_settings_get pulangkan ai_guide
