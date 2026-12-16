@@ -572,27 +572,32 @@ async function vTetapan(m) {
   m.append(ai);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');
+  await loadSessions();
+  const lSes = sessSelect(true); lSes.options[0].textContent = 'Semua nombor';
+  if (sessions.length > 1) lSes.value = sessions[0].session;
   gTa.rows = 14; gTa.value = s.ai_guide || ''; gTa.placeholder = 'Panduan akan muncul di sini selepas AI belajar. Anda boleh edit sebelum simpan.';
   const learnB = btn('📚 Mula belajar (2 bulan)', 'pri', async () => {
-    if (!confirm('Sync chat 2 bulan lepas dan minta AI belajar gaya balasan kedai? Ini guna sedikit kredit AI dan mungkin ambil beberapa minit. Jangan tutup halaman ini.')) return;
+    if (!confirm('Belajar daripada: ' + (lSes.value ? sessLabel(lSes.value) : 'semua nombor') + '.\n\nSync chat 2 bulan lepas dan minta AI belajar gaya balasan kedai? Ini guna sedikit kredit AI dan mungkin ambil beberapa minit. Jangan tutup halaman ini.')) return;
     learnB.disabled = true;
     try {
       await loadSessions();
-      for (const ses of sessions.filter((x) => x.status === 'WORKING')) {
+      const pick = lSes.value;
+      for (const ses of sessions.filter((x) => x.status === 'WORKING' && (!pick || x.session === pick))) {
         let offset = 0, chats = 0, msgs = 0;
         for (let i = 0; i < 200; i++) { const j = await api('sync', { session: ses.session, offset, days: 60 }); chats += j.chats; msgs += j.msgs; offset = j.next; prog.textContent = `Langkah 1/3 · Sync ${ses.label}: ${chats} chat, ${msgs} mesej baharu…`; if (j.done) break; }
       }
       const notes = []; let offset = 0, used = 0;
-      for (let i = 0; i < 40; i++) { prog.textContent = `Langkah 2/3 · AI membaca perbualan… (${used} chat dibaca)`; const j = await api('ai_learn_batch', { offset }); if (j.notes) notes.push(j.notes); used += j.used; offset = j.next; if (j.done) break; }
+      for (let i = 0; i < 40; i++) { prog.textContent = `Langkah 2/3 · AI membaca perbualan… (${used} chat dibaca)`; const j = await api('ai_learn_batch', { offset, session: pick || undefined }); if (j.notes) notes.push(j.notes); used += j.used; offset = j.next; if (j.done) break; }
       prog.textContent = `Langkah 3/3 · Menyusun panduan daripada ${used} perbualan…`;
       const j = await api('ai_learn_merge', { notes });
       gTa.value = j.guide; prog.textContent = `Siap. AI belajar daripada ${used} perbualan. Semak dan edit panduan di bawah, kemudian tekan "Simpan panduan" supaya AI mula guna.`;
       gTa.scrollIntoView({ behavior: 'smooth' });
     } catch (e) { prog.textContent = 'Gagal: ' + (e.message || e); throw e; } finally { learnB.disabled = false; }
   });
+  const lRow = mk('div', 'row'); lRow.append(mk('span', 'mut', 'Belajar daripada'), lSes, learnB);
   const saveG = btn('Simpan panduan', 'pri', async () => { const { error } = await client.rpc('wa_ai_guide_set', { p_guide: gTa.value }); if (error) throw error; alert(gTa.value.trim() ? 'Panduan disimpan. AI chatbot kini ikut gaya ini.' : 'Panduan dikosongkan.'); });
   const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(mk('span', 'mut', s.ai_guide_at ? 'Kali terakhir disimpan: ' + fmt(s.ai_guide_at) : 'Belum ada panduan disimpan.'), mk('span', 'sp'), saveG);
-  lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan 2 bulan lepas (nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), learnB, prog, gTa, gr);
+  lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan 2 bulan lepas (nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
   const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
   const st = mk('input'), en = mk('input'); st.type = en.type = 'time'; st.value = String(s.open_start).slice(0, 5); en.value = String(s.open_end).slice(0, 5);
