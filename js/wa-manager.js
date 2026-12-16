@@ -282,13 +282,24 @@ async function renderSet() {
   v.append(n);
 }
 
+// ---------- Realtime: chat masuk serta-merta ----------
+let rtTimer = null;
+function liveRefresh() {
+  clearTimeout(rtTimer);
+  rtTimer = setTimeout(() => { if (tab !== 'inbox' || !$('ix-s')) return; loadContacts(); if (selChat) openChat(selChat); }, 250);
+}
+client.channel('wa-live')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
+  .subscribe();
+
 const RENDER = { sesi: renderSesi, inbox: renderInbox, kempen: renderKempen, auto: renderAuto, set: renderSet };
 async function show(t) {
   tab = t; clearInterval(timer); clearInterval(qrTimer);
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
   for (const k of Object.keys(RENDER)) $('v-' + k).hidden = k !== t;
   await RENDER[t]().catch((e) => $('v-' + t).append(mk('p', 'mut', 'Ralat: ' + e.message)));
-  if (t === 'inbox') timer = setInterval(() => { loadContacts(); if (selChat) openChat(selChat); }, 4000);
+  if (t === 'inbox') timer = setInterval(() => { loadContacts(); if (selChat) openChat(selChat); }, 20000);
 }
 $('tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
 
