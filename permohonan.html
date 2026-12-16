@@ -626,7 +626,11 @@ async function prepare(file) {
   const base = (file.name || 'dokumen').replace(/\.[^.]+$/, '').slice(0, 60) || 'dokumen';
   if (isPdf) {
     if (file.size > MAX_PDF) throw new Error('PDF terlalu besar (maksimum 7 MB).');
-    return { blob: file, mime: 'application/pdf', name: base + '.pdf', url: '' };
+    // Salin PDF ke memori sekarang: rujukan terus ke fail telefon (Downloads/WhatsApp/Drive) sering gagal dibaca semasa muat naik.
+    let buf;
+    try { buf = await file.arrayBuffer(); }
+    catch (_) { throw new Error('PDF tidak dapat dibaca daripada telefon. Simpan fail ke Muat Turun / Fail telefon dahulu, atau ambil gambar slip.'); }
+    return { blob: new Blob([buf], { type: 'application/pdf' }), mime: 'application/pdf', name: base + '.pdf', url: '' };
   }
   if (file.type && !/^image\//.test(file.type)) throw new Error('Hanya gambar atau PDF dibenarkan.');
   const blob = await toJpeg(file);
@@ -1046,8 +1050,18 @@ window.submitBuyerApplication = async (details, pin) => {
 // Muat naik dokumen ke bucket peribadi menggunakan URL bertoken daripada fungsi permohonan-docs.
 window.adaCloud = {
   upload: async (path, token, blob, contentType) => {
-    const { error } = await client.storage.from('permohonan-docs').uploadToSignedUrl(path, token, blob, { contentType });
-    if (error) throw new Error('Muat naik gagal. Semak sambungan internet.');
+    let lastErr;
+    for (let i = 0; i < 3; i++) {
+      try {
+        const { error } = await client.storage.from('permohonan-docs').uploadToSignedUrl(path, token, blob, { contentType });
+        if (!error) return;
+        lastErr = error;
+      } catch (e) { lastErr = e; }
+      await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
+    console.error('Muat naik gagal', path, lastErr);
+    const m = String(lastErr?.message || lastErr || '').slice(0, 120);
+    throw new Error('Muat naik gagal (' + path.split('/').pop() + '). ' + (m ? m + '. ' : '') + 'Semak sambungan internet.');
   }
 };
 window.adaRpc = async (fn, args) => {
