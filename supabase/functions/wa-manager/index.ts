@@ -1,10 +1,11 @@
-// Abe Din Auto – Edge Function wa-manager (V186)
-// Satu fungsi, tiga laluan masuk (verify_jwt = false; pengesahan dibuat sendiri):
-//  1) POST + Authorization: Bearer <JWT staff>   -> tindakan dashboard (sesi, QR, inbox, kempen)
-//  2) POST ?hook=<token>                         -> webhook WAHA (mesej masuk, status sesi, auto-reply)
-//  3) POST ?run=<token>                          -> pusingan kempen (dipanggil pg_cron setiap minit)
-// Keselamatan: kunci API WAHA tidak pernah dihantar ke pelayar. Tiada hantaran pukal kepada orang
-// yang tak pernah mesej kedai: penerima kempen mesti ada mesej masuk (last_in_at) dan tidak opted_out.
+// Abe Din Auto – Edge Function wa-manager (V191)
+// Laluan (verify_jwt = false; pengesahan sendiri):
+//  1) POST + Authorization: Bearer <JWT staff> -> tindakan dashboard (sesi, QR, inbox, sync, kempen)
+//  2) POST ?hook=<token>  -> webhook WAHA (diteruskan juga oleh tiktok-wa-hook)
+//  3) POST ?run=<token>   -> pusingan kempen (pg_cron setiap minit)
+//  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
+// Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
+// Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -53,19 +54,24 @@ async function syncStatus(call: any, session: string) {
   await admin.from("wa_sessions").update({ status, phone, checked_at: new Date().toISOString() }).eq("session", session);
   return { status, phone };
 }
+const ensureContact = (session: string, chatId: string) =>
+  admin.from("wa_contacts").upsert({ session, chat_id: chatId, phone: "+" + phoneOf(chatId) }, { onConflict: "session,chat_id", ignoreDuplicates: true });
 async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null) {
   await call("POST", "/api/startTyping", { session, chatId }).catch(() => null);
   await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
   await call("POST", "/api/stopTyping", { session, chatId }).catch(() => null);
   const r = await call("POST", "/api/sendText", { session, chatId, text });
   if (r.ok) {
+    await ensureContact(session, chatId);
     await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body: text, waha_id: r.json?.id?._serialized || r.json?.id || null, sent_by: by, auto });
-    await admin.from("wa_contacts").update({ last_msg_at: new Date().toISOString(), unread: 0 }).eq("session", session).eq("chat_id", chatId);
+    await admin.from("wa_contacts").update({ unread: 0 }).eq("session", session).eq("chat_id", chatId);
   }
   return r;
 }
 const firstName = (n: string) => String(n || "").trim().split(/\s+/)[0]?.slice(0, 25) || "tuan/puan";
-const fill = (t: string, name: string) => t.replace(/\{nama\}/gi, firstName(name));
+// Spintext: {Hai|Salam|Assalamualaikum} -> satu pilihan rawak
+const spin = (t: string) => { let s = String(t || ""); for (let i = 0; i < 5 && /\{[^{}]*\|[^{}]*\}/.test(s); i++) s = s.replace(/\{([^{}]*\|[^{}]*)\}/g, (_, o: string) => { const a = o.split("|"); return a[Math.floor(Math.random() * a.length)]; }); return s; };
+const fill = (t: string, name: string) => spin(t).replace(/\{nama\}/gi, firstName(name));
 
 async function inOpenHours() {
   const { data: s } = await admin.from("wa_settings").select("open_days,open_start,open_end").eq("id", 1).single();
@@ -89,6 +95,22 @@ async function resolveChat(m: any, session: string, own: string | null) {
   if (c && lid) await admin.from("wa_lids").upsert({ lid, phone: c.split("@")[0], updated_at: new Date().toISOString() });
   return c;
 }
+// Iklan Click-to-WhatsApp: cari externalAdReply (sourceID, title, sourceURL) dalam payload
+function findAd(m: any) {
+  const seen = new Set<unknown>(); let out: { id: string; title: string | null; url: string | null } | null = null;
+  const walk = (o: any, d: number) => {
+    if (out || !o || typeof o !== "object" || d > 9 || seen.has(o)) return; seen.add(o);
+    const id = o.sourceID ?? o.sourceId ?? o.SourceID ?? o.source_id;
+    const type = String(o.sourceType ?? o.SourceType ?? o.source_type ?? "ad").toLowerCase();
+    if (id && type.includes("ad")) {
+      out = { id: String(id).slice(0, 40), title: String(o.title ?? o.Title ?? o.body ?? o.Body ?? "").slice(0, 120) || null, url: String(o.sourceURL ?? o.sourceUrl ?? o.SourceURL ?? "").slice(0, 300) || null };
+      return;
+    }
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v, d + 1);
+  };
+  walk(m, 0);
+  return out;
+}
 
 async function handleHook(ev: any) {
   const session = String(ev?.session || "");
@@ -104,32 +126,33 @@ async function handleHook(ev: any) {
   const chatId = await resolveChat(m, session, known.phone);
   if (!chatId) return json({ ok: true, skip: "tiada_nombor" });
   const body = String(m.body || "").slice(0, 4000);
-  const now = new Date().toISOString();
-  if (m.fromMe) { // mesej dihantar dari telefon sendiri
+  await ensureContact(session, chatId);
+  if (m.fromMe) { // mesej dihantar dari telefon / sistem
     const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
     if (!same) await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
-    await admin.from("wa_contacts").update({ last_msg_at: now }).eq("session", session).eq("chat_id", chatId);
+    await admin.from("wa_contacts").update({ unread: 0 }).eq("session", session).eq("chat_id", chatId);
     return json({ ok: true });
   }
   const { error: dup } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "in", body, waha_id: m.id || null });
-  if (dup) return json({ ok: true }); // duplikat
+  if (dup) return json({ ok: true });
   const name = String(m._data?.notifyName || m.notifyName || m._data?.Info?.PushName || "").slice(0, 80) || null;
-  const { data: c } = await admin.from("wa_contacts").select("id,unread,name,opted_out").eq("session", session).eq("chat_id", chatId).maybeSingle();
-  if (c) await admin.from("wa_contacts").update({ unread: c.unread + 1, last_in_at: now, last_msg_at: now, name: c.name || name }).eq("id", c.id);
-  else await admin.from("wa_contacts").insert({ session, chat_id: chatId, phone: "+" + phoneOf(chatId), name, unread: 1, last_in_at: now, last_msg_at: now });
-  // Berhenti melanggan
-  if (/^\s*(stop|berhenti|unsubscribe)\s*$/i.test(body)) { await admin.from("wa_contacts").update({ opted_out: true }).eq("session", session).eq("chat_id", chatId); return json({ ok: true }); }
-  if (c?.opted_out) return json({ ok: true });
-  // Auto-reply: kata kunci pertama yang sepadan; sekali setiap kontak dalam 6 jam
+  const { data: c } = await admin.from("wa_contacts").select("id,unread,name,opted_out,ad_id").eq("session", session).eq("chat_id", chatId).maybeSingle();
+  if (!c) return json({ ok: true });
+  const upd: Record<string, unknown> = { unread: (c.unread || 0) + 1 };
+  if (!c.name && name) upd.name = name;
+  const ad = c.ad_id ? null : findAd(m);
+  if (ad) Object.assign(upd, { ad_id: ad.id, ad_title: ad.title, ad_url: ad.url });
+  await admin.from("wa_contacts").update(upd).eq("id", c.id);
+  if (/^\s*(stop|berhenti|unsubscribe)\s*$/i.test(body)) { await admin.from("wa_contacts").update({ opted_out: true }).eq("id", c.id); return json({ ok: true }); }
+  if (c.opted_out) return json({ ok: true });
   const { data: rules } = await admin.from("wa_autoreplies").select("*").eq("active", true).or(`session.is.null,session.eq.${session}`);
   const open = await inOpenHours(), low = body.toLowerCase();
   const rule = (rules || []).find((r: any) => (!r.only_outside_hours || !open) && (r.keywords.length === 0 ? r.only_outside_hours : r.keywords.some((k: string) => k && low.includes(k.toLowerCase()))));
   if (!rule) return json({ ok: true });
-  const text = fill(rule.reply, name || c?.name || "");
-  const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("auto", "reply").eq("body", text).gte("created_at", new Date(Date.now() - 6 * 3600e3).toISOString());
+  const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("auto", "reply").gte("created_at", new Date(Date.now() - 6 * 3600e3).toISOString());
   if ((count || 0) > 0) return json({ ok: true });
   const { call } = await waha();
-  await sendText(call, session, chatId, text, null, "reply");
+  await sendText(call, session, chatId, fill(rule.reply, name || c.name || ""), null, "reply");
   return json({ ok: true, replied: rule.id });
 }
 
@@ -171,14 +194,10 @@ Deno.serve(async (req) => {
   try {
     const url = new URL(req.url);
     const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix");
-    if (fix) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: fix });
+    if (hook || run || fix) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
-      return json(await fixHooks((await waha()).call));
-    }
-    if (hook || run) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run });
-      if (ok !== true) return new Response("Forbidden", { status: 403 });
+      if (fix) return json(await fixHooks((await waha()).call));
       return hook ? await handleHook(await req.json().catch(() => ({}))) : await runCampaigns();
     }
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -194,13 +213,14 @@ Deno.serve(async (req) => {
     const { call } = await waha();
 
     switch (b.action) {
-      case "session_add": { // cipta sesi WAHA + daftar webhook; kemudian paparkan QR
+      case "session_add": {
         ownerOnly(); const s = sess();
         const label = String(b.label || s).slice(0, 60);
         await admin.from("wa_sessions").upsert({ session: s, label }, { onConflict: "session" });
-        const cfg = { webhooks: [await hookConfig()] };
+        const want = await hookConfig();
         const ex = await call("GET", "/api/sessions/" + s);
-        const r = ex.ok ? await call("PUT", "/api/sessions/" + s, { name: s, config: cfg }) : await call("POST", "/api/sessions", { name: s, start: true, config: cfg });
+        const hooks = [...((ex.json?.config?.webhooks || []) as any[]).filter((h) => !String(h.url || "").includes("/wa-manager?hook=")), want];
+        const r = ex.ok ? await call("PUT", "/api/sessions/" + s, { name: s, config: { ...(ex.json?.config || {}), webhooks: hooks } }) : await call("POST", "/api/sessions", { name: s, start: true, config: { webhooks: [want] } });
         if (!r.ok) return json({ error: `WAHA ${r.status}: ${r.text}` }, 502);
         return json({ ok: true, ...(await syncStatus(call, s)) });
       }
@@ -208,7 +228,7 @@ Deno.serve(async (req) => {
       case "session_logout": { ownerOnly(); const s = sess(); await call("POST", `/api/sessions/${s}/logout`); await sleep(1000); return json({ ok: true, ...(await syncStatus(call, s)) }); }
       case "session_remove": { ownerOnly(); const s = sess(); await call("DELETE", `/api/sessions/${s}`); await admin.from("wa_sessions").delete().eq("session", s); return json({ ok: true }); }
       case "hooks_fix": { ownerOnly(); return json(await fixHooks(call)); }
-      case "status": { // segar semula semua sesi
+      case "status": {
         const { data: all } = await admin.from("wa_sessions").select("session");
         const out: Record<string, unknown> = {};
         for (const x of all || []) out[x.session] = await syncStatus(call, x.session);
@@ -224,13 +244,13 @@ Deno.serve(async (req) => {
         if (!r.ok || !d) return json({ error: `QR belum sedia (${r.status}). Cuba lagi sebentar.` }, 502);
         return json({ ok: true, status: st.status, image: `data:${r.json.mimetype || "image/png"};base64,${d}` });
       }
-      case "reply": { // balas manual dari inbox (staff menaip sendiri)
+      case "reply": { // balasan manual dari Inbox
         const s = sess(), chatId = String(b.chat_id || ""), text = String(b.text || "").trim().slice(0, 4000);
         if (!/^\d+@c\.us$/.test(chatId) || !text) return json({ error: "Mesej atau chat tidak sah." }, 400);
         const r = await sendText(call, s, chatId, text, uid, null);
         return r.ok ? json({ ok: true }) : json({ error: `WAHA ${r.status}: ${r.text}` }, 502);
       }
-      case "sync": { // tarik sejarah chat dari WAHA secara berperingkat (UI ulang sehingga done=true). Tiada auto-reply, tiada hantaran.
+      case "sync": { // tarik sejarah chat secara berperingkat (UI ulang sehingga done=true). Tiada auto-reply, tiada hantaran.
         const s = sess(); const offset = Math.max(0, Number(b.offset) || 0), LIM = 20;
         const lr = await call("GET", `/api/${s}/chats?limit=${LIM}&offset=${offset}&sortBy=conversationTimestamp&sortOrder=desc`);
         if (!lr.ok || !Array.isArray(lr.json)) return json({ error: `WAHA ${lr.status}: ${lr.text}` }, 502);
@@ -238,6 +258,9 @@ Deno.serve(async (req) => {
         for (const ch of lr.json) {
           const chatId = String(ch?.id?._serialized || ch?.id || "");
           if (!/^\d+@c\.us$/.test(chatId)) continue;
+          const rec: Record<string, unknown> = { session: s, chat_id: chatId, phone: "+" + phoneOf(chatId) };
+          if (ch.name) rec.name = String(ch.name).slice(0, 80);
+          await admin.from("wa_contacts").upsert(rec, { onConflict: "session,chat_id" });
           const mr = await call("GET", `/api/${s}/chats/${encodeURIComponent(chatId)}/messages?limit=30&downloadMedia=false`);
           const list: any[] = mr.ok && Array.isArray(mr.json) ? mr.json : [];
           const ids = list.map((m) => String(m.id?._serialized || m.id || "")).filter(Boolean);
@@ -248,24 +271,18 @@ Deno.serve(async (req) => {
             waha_id: String(m.id?._serialized || m.id), created_at: new Date((Number(m.timestamp) || Date.now() / 1000) * 1000).toISOString(),
           }));
           if (rows.length) { await admin.from("wa_messages").insert(rows); msgs += rows.length; }
-          const ts = (m: any) => (Number(m.timestamp) || 0) * 1000;
-          const lastIn = list.filter((m) => !m.fromMe).sort((x, y) => ts(y) - ts(x))[0], last = list.sort((x, y) => ts(y) - ts(x))[0];
-          const rec: Record<string, unknown> = { session: s, chat_id: chatId, phone: "+" + phoneOf(chatId) };
-          if (ch.name) rec.name = String(ch.name).slice(0, 80);
-          if (lastIn) rec.last_in_at = new Date(ts(lastIn)).toISOString();
-          if (last) rec.last_msg_at = new Date(ts(last)).toISOString();
-          await admin.from("wa_contacts").upsert(rec, { onConflict: "session,chat_id" });
           chats++;
         }
         return json({ ok: true, chats, msgs, next: offset + LIM, done: lr.json.length < LIM });
       }
-      case "campaign_start": { // owner luluskan: ambil kontak layak (pernah mesej kedai), mula
+      case "campaign_start": { // owner luluskan: ambil kontak layak (pernah mesej kedai) ikut tag/peringkat, mula
         ownerOnly();
         const id = String(b.campaign_id || ""); if (!UUID.test(id)) return json({ error: "Kempen tidak sah." }, 400);
         const { data: c } = await admin.from("wa_campaigns").select("*").eq("id", id).single();
         if (!c || c.status !== "draft") return json({ error: "Hanya kempen draf boleh dimulakan." }, 409);
         let q = admin.from("wa_contacts").select("id").eq("session", c.session).eq("opted_out", false).not("last_in_at", "is", null);
         if (c.tag) q = q.contains("tags", [c.tag]);
+        if (c.stage) q = q.eq("stage", c.stage);
         const { data: cts } = await q.limit(1000);
         if (!cts?.length) return json({ error: "Tiada kontak layak (mesti pernah mesej kedai)." }, 409);
         await admin.from("wa_campaign_recipients").upsert(cts.map((x) => ({ campaign_id: id, contact_id: x.id })), { onConflict: "campaign_id,contact_id", ignoreDuplicates: true });

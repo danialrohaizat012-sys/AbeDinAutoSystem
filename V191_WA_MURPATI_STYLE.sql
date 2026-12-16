@@ -1,0 +1,6 @@
+-- V191: Modul WhatsApp gaya penuh (Dashboard, Inbox, Pipeline, Blaster, Leads, Peranti, Laporan Iklan)
+-- (dijalankan pada Supabase 16 Dis 2026 melalui migration v191_wa_murpati_style)
+-- wa_contacts: stage (baru/berminat/nego/booking/beli/tak_jadi), last_preview, last_dir, first_in_at, follow_up_at, ad_id, ad_title, ad_url
+-- trigger wa_msg_after: kemas kini pratonton/last_dir/first_in_at/last_in_at setiap mesej baharu
+-- wa_templates (baca: wa_allowed, tulis: owner); wa_campaigns.stage
+-- RPC wa_dashboard() dan wa_ad_report(p_days) (security definer, semak wa_allowed)

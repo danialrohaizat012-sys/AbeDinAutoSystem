@@ -1,23 +1,376 @@
-// WhatsApp Manager – dashboard (V186). Semua teks pelanggan dipapar guna textContent (bukan innerHTML).
+// WhatsApp Manager (V191) – Dashboard, Inbox, Pipeline, Message Blaster, Kempen, Leads, Peranti, Laporan Iklan, Auto-reply, Tetapan.
+// Semua teks pelanggan dipapar guna textContent (bukan innerHTML).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const SB = 'https://buzpdyvvoiqgbeventwm.supabase.co';
-const client = createClient(SB, 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
+const SB = 'https://buzpdyvvoiqgbeventwm.supabase.co', KEY = 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0';
+const client = createClient(SB, KEY);
 const $ = (id) => document.getElementById(id);
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const fmt = (d) => d ? new Date(d).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
-const STATUS = { WORKING: ['Online', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', ''], STARTING: ['Memulakan…', ''], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
-const autoSynced = new Set();
-let hooksChecked = false;
-let me = null, isOwner = false, tab = 'sesi', sessions = [], cur = null, timer = null, qrTimer = null;
+const TZ = 'Asia/Kuala_Lumpur';
+const fmt = (d) => d ? new Date(d).toLocaleString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
+const dayKey = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
+const fmtT = (d) => !d ? '' : dayKey(d) === dayKey(Date.now()) ? new Date(d).toLocaleTimeString('en-MY', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : new Date(d).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' });
+const ago = (d) => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 60000)); return m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'j' : Math.round(m / 1440) + 'h'; };
+const initials = (n) => String(n || '').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '#';
+const toLocalInput = (d) => { const x = new Date(d); return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+const spin = (t) => { let s = String(t || ''); for (let i = 0; i < 5 && /\{[^{}]*\|[^{}]*\}/.test(s); i++) s = s.replace(/\{([^{}]*\|[^{}]*)\}/g, (_, o) => { const a = o.split('|'); return a[Math.floor(Math.random() * a.length)]; }); return s; };
+const fillJs = (t, name) => spin(t).replace(/\{nama\}/gi, String(name || '').trim().split(/\s+/)[0] || 'tuan/puan');
+const insertAt = (ta, txt) => { const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + txt + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + txt.length; };
+const STATUS = { WORKING: ['Bersambung', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', 'warn'], STARTING: ['Memulakan…', 'warn'], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
+const STAGES = [['baru', 'Baharu'], ['berminat', 'Berminat'], ['nego', 'Rundingan'], ['booking', 'Tempah'], ['beli', 'Beli'], ['tak_jadi', 'Tak jadi']];
+const stageName = (k) => (STAGES.find((s) => s[0] === k) || [k, k])[1];
+
+let me = null, isOwner = false, view = 'dashboard', sessions = [], templates = [], staff = [], timer = null, qrTimer = null;
+const autoSynced = new Set(); let hooksChecked = false;
 
 async function api(action, body = {}) {
   const { data: { session } } = await client.auth.getSession();
-  const r = await fetch(SB + '/functions/v1/wa-manager', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (session?.access_token || ''), apikey: 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0' }, body: JSON.stringify({ action, ...body }) });
+  const r = await fetch(SB + '/functions/v1/wa-manager', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (session?.access_token || ''), apikey: KEY }, body: JSON.stringify({ action, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Ralat ' + r.status);
   return j;
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(e.message || e); } };
+async function loadSessions() { const { data } = await client.from('wa_sessions').select('*').order('created_at'); sessions = data || []; }
+async function loadTemplates() { const { data } = await client.from('wa_templates').select('*').order('name'); templates = data || []; }
+const sessLabel = (s) => (sessions.find((x) => x.session === s) || {}).label || s;
+const sessSelect = (all) => { const s = mk('select'); if (all) { const o = mk('option', '', 'Semua nombor'); o.value = ''; s.append(o); } for (const x of sessions) { const o = mk('option', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')); o.value = x.session; s.append(o); } return s; };
+function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div'); l.append(mk('h1', '', title), mk('p', 'sub', sub)); const r = mk('div', 'row'); r.append(...actions.filter(Boolean)); h.append(l, r); return h; }
+function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
+
+// ---------- Navigasi ----------
+const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+function renderNav() {
+  const n = $('nav'); n.replaceChildren();
+  for (const [k, ic, t] of NAV) {
+    const b = mk('button'); if (k === view) b.className = 'on';
+    b.append(mk('span', 'ic', ic), mk('span', '', t));
+    if (k === 'inbox') { const bd = mk('span', 'badge'); bd.id = 'nav-badge'; bd.hidden = true; b.append(bd); }
+    b.onclick = () => go(k); n.append(b);
+  }
+  updateBadge();
+}
+async function updateBadge() {
+  const { count } = await client.from('wa_contacts').select('id', { count: 'exact', head: true }).gt('unread', 0).eq('opted_out', false);
+  const b = $('nav-badge'); if (b) { b.hidden = !count; b.textContent = count > 99 ? '99+' : String(count); }
+}
+async function go(v) {
+  view = v; clearInterval(timer); clearInterval(qrTimer); timer = qrTimer = null;
+  renderNav(); const m = $('main'); m.replaceChildren();
+  try { await VIEWS[v](m); } catch (e) { m.append(mk('p', 'mut', 'Ralat: ' + (e.message || e))); }
+}
+
+// ---------- Dashboard ----------
+async function vDashboard(m) {
+  await loadSessions();
+  const { data: d, error } = await client.rpc('wa_dashboard'); if (error) throw error;
+  m.append(head('Selamat kembali, ' + ((me.full_name || '').split(' ')[0] || '') + '!', 'Semua yang berlaku hari ini, di semua nombor WhatsApp.', btn('Buka Inbox', 'pri', () => go('inbox')), isOwner && btn('Cipta Kempen', '', () => go('blaster'))));
+  const st = (n, l, y, box) => { const s = mk('div', 'stat' + (box ? ' box' : '')); s.append(mk('b', '', String(n ?? 0)), mk('span', '', l)); if (y != null) s.append(mk('small', '', 'daripada ' + y + ' semalam')); return s; };
+  const c = mk('div', 'card'), t = mk('div', 'row'); t.append(mk('b', '', 'Inbox hari ini'), mk('span', 'mut', 'semua nombor · semalam sebagai perbandingan'), mk('span', 'sp'), btn('Buka inbox →', 'sm', () => go('inbox')));
+  const g = mk('div', 'grid'); g.style.marginTop = '12px';
+  g.append(st(d.leads_today, 'Lead baharu', d.leads_yday), st(d.conv_today, 'Perbualan bermula', d.conv_yday), st(d.handled_today, 'Chat dikendalikan', d.handled_yday), st(d.needs_reply, 'Perlu balas'), st(d.followups_due, 'Follow-up tertunggak'));
+  c.append(t, g); m.append(c);
+  const row = mk('div', 'grid'); row.style.gridTemplateColumns = 'repeat(auto-fit,minmax(300px,1fr))';
+  const c2 = mk('div', 'card'); c2.append(mk('b', '', 'Lead baharu, 14 hari'));
+  const bars = mk('div', 'bars'), daily = d.daily || [], max = Math.max(1, ...daily.map((x) => x.n));
+  for (const x of daily) { const b = mk('div'); b.style.height = (x.n / max * 100) + '%'; b.title = x.d + ': ' + x.n; b.append(mk('span', '', x.n ? String(x.n) : '')); bars.append(b); }
+  const lab = mk('div', 'row'); lab.style.justifyContent = 'space-between'; lab.append(mk('span', 'mut', daily[0]?.d || ''), mk('span', 'mut', daily.at(-1)?.d || ''));
+  c2.append(bars, lab);
+  const c3 = mk('div', 'card'), online = sessions.filter((s) => s.status === 'WORKING').length;
+  const h3 = mk('div', 'row'); h3.append(mk('b', '', 'Saluran'), mk('span', 'sp'), mk('span', 'pill ok', online + ' online'));
+  c3.append(h3);
+  for (const s of sessions) { const r = mk('div', 'row'); r.style.cssText = 'justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--ln)'; const [tx, cls] = STATUS[s.status] || [s.status, '']; r.append(mk('span', '', '📱 ' + s.label), mk('span', 'pill ' + cls, tx)); c3.append(r); }
+  const mg = btn('Urus peranti →', 'sm', () => go('peranti')); mg.style.marginTop = '10px'; c3.append(mg);
+  row.append(c2, c3); m.append(row);
+  const c4 = mk('div', 'card'); c4.append(mk('b', '', 'Impak pipeline'), mk('p', 'mut', `${d.contacts} kontak · ${d.eligible} pernah mesej kedai · hari ini ${d.in_today} mesej masuk, ${d.out_today} keluar`));
+  const g4 = mk('div', 'grid'); for (const [k, n] of STAGES) g4.append(st(d.stages?.[k] || 0, n, null, true));
+  const pb = btn('Buka pipeline →', 'sm', () => go('pipeline')); pb.style.marginTop = '12px';
+  c4.append(g4, pb); m.append(c4);
+}
+
+// ---------- Inbox ----------
+let ixFilter = 'all', ixSel = null, ixSess = '';
+async function vInbox(m) {
+  await Promise.all([loadSessions(), loadTemplates()]);
+  if (!staff.length) { const { data } = await client.from('profiles').select('id,full_name').eq('enabled', true); staff = data || []; }
+  const box = mk('div', 'inbox'); box.id = 'ix';
+  const il = mk('div', 'il'), top = mk('div', 'top');
+  const t1 = mk('div', 'row'); t1.append(mk('b', '', 'Inbox'), mk('span', 'sp'));
+  const ss = sessSelect(true); ss.value = ixSess; ss.onchange = () => { ixSess = ss.value; loadList(); }; t1.append(ss);
+  const q = mk('input'); q.id = 'ix-q'; q.placeholder = 'Cari perbualan'; let qt; q.oninput = () => { clearTimeout(qt); qt = setTimeout(loadList, 250); };
+  const chips = mk('div', 'chips'); chips.id = 'ix-chips';
+  for (const [k, t] of [['all', 'Semua'], ['reply', 'Perlu balas'], ['follow', 'Follow-up'], ['unread', 'Belum baca']]) {
+    const b = mk('button', 'chip' + (k === ixFilter ? ' on' : ''), t); b.dataset.k = k;
+    b.onclick = () => { ixFilter = k; for (const x of chips.children) x.classList.toggle('on', x.dataset.k === k); loadList(); }; chips.append(b);
+  }
+  top.append(t1, q, chips);
+  const list = mk('div', 'list'); list.id = 'ix-list';
+  const foot = mk('div', 'row'); foot.style.cssText = 'padding:9px 12px;border-top:1px solid var(--ln)';
+  foot.append(mk('span', 'mut', sessions.filter((s) => s.status === 'WORKING').length + ' nombor bersambung'), mk('span', 'sp'), btn('Sync ⟳', 'sm', async () => { await syncAll(); loadList(); }));
+  il.append(top, list, foot);
+  const ir = mk('div', 'ir'); ir.id = 'ix-r'; ir.append(mk('div', 'empty', 'Pilih perbualan untuk lihat mesej'));
+  box.append(il, ir); m.append(box);
+  await loadList();
+  if (ixSel) openChat(ixSel.id);
+  timer = setInterval(() => { loadList(); if (ixSel) openChat(ixSel.id, true); }, 30000);
+}
+async function loadList() {
+  const list = $('ix-list'); if (!list) return;
+  let qy = client.from('wa_contacts').select('*').not('last_msg_at', 'is', null);
+  if (ixSess) qy = qy.eq('session', ixSess);
+  const term = ($('ix-q')?.value || '').trim().replace(/[%,()]/g, '');
+  if (term) qy = qy.or(`name.ilike.%${term}%,phone.ilike.%${term}%`);
+  if (ixFilter === 'reply') qy = qy.eq('last_dir', 'in').eq('opted_out', false);
+  if (ixFilter === 'follow') qy = qy.not('follow_up_at', 'is', null).order('follow_up_at');
+  if (ixFilter === 'unread') qy = qy.gt('unread', 0);
+  const [{ data }, { count: nr }] = await Promise.all([
+    qy.order('last_msg_at', { ascending: false }).limit(150),
+    client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('last_dir', 'in').eq('opted_out', false),
+  ]);
+  const chip = $('ix-chips')?.querySelector('[data-k=reply]'); if (chip) chip.textContent = 'Perlu balas ' + (nr || 0);
+  list.replaceChildren();
+  for (const c of data || []) {
+    const d = mk('div', 'ct' + (ixSel?.id === c.id ? ' on' : ''));
+    const mid = mk('div'); mid.style.minWidth = '0';
+    mid.append(mk('div', 'nm', c.name || c.phone || c.chat_id), mk('div', 'pv', (c.last_dir === 'out' ? 'Anda: ' : '') + (c.last_preview || '')));
+    const meta = mk('div', 'mut'); meta.style.fontSize = '12px'; meta.textContent = '📱 ' + sessLabel(c.session) + (c.stage && c.stage !== 'baru' ? ' · ' + stageName(c.stage) : '') + (c.ad_id ? ' · dari iklan' : ''); mid.append(meta);
+    const tags = mk('div', 'row'); tags.style.cssText = 'gap:4px;margin-top:3px';
+    if (c.last_dir === 'in' && !c.opted_out) tags.append(mk('span', 'pill bad', 'Perlu balas · ' + ago(c.last_in_at || c.last_msg_at)));
+    if (c.follow_up_at) tags.append(mk('span', 'pill ' + (new Date(c.follow_up_at) <= new Date() ? 'warn' : ''), 'Follow-up ' + fmt(c.follow_up_at)));
+    if (tags.childNodes.length) mid.append(tags);
+    const r = mk('div', 'tm', fmtT(c.last_msg_at)); if (c.unread) { r.append(mk('br'), mk('span', 'un', String(c.unread))); }
+    d.append(mk('div', 'av', initials(c.name || c.phone)), mid, r); d.onclick = () => openChat(c.id); list.append(d);
+  }
+  if (!data?.length) { const e = mk('p', 'mut', 'Tiada perbualan.'); e.style.padding = '12px'; list.append(e); }
+  updateBadge();
+}
+async function openChat(id, quiet) {
+  const { data: c } = await client.from('wa_contacts').select('*').eq('id', id).maybeSingle(); if (!c || view !== 'inbox') return;
+  const same = ixSel?.id === id && $('ix-th');
+  ixSel = c; $('ix')?.classList.add('open');
+  if (!same) buildChat(c);
+  const { data: msgs } = await client.from('wa_messages').select('*').eq('session', c.session).eq('chat_id', c.chat_id).order('created_at', { ascending: false }).limit(80);
+  const th = $('ix-th'); if (!th) return;
+  const atBottom = !same || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  th.replaceChildren();
+  for (const x of (msgs || []).reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : ''))); th.append(e); }
+  if (!msgs?.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
+  if (atBottom) th.scrollTop = th.scrollHeight;
+  if (c.unread) await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id);
+  if (!quiet) loadList();
+}
+function buildChat(c) {
+  const ir = $('ix-r'); ir.replaceChildren();
+  const hd = mk('div', 'hd'), r1 = mk('div', 'row');
+  const back = mk('button', 'btn sm back', '←'); back.onclick = () => $('ix').classList.remove('open');
+  const nm = mk('div'); nm.style.minWidth = '0'; nm.append(mk('b', '', c.name || c.phone), mk('div', 'mut', (c.phone || '') + ' · 📱 ' + sessLabel(c.session) + (c.opted_out ? ' · berhenti langganan' : '') + (c.ad_title || c.ad_id ? ' · iklan: ' + (c.ad_title || c.ad_id) : '')));
+  r1.append(back, mk('div', 'av', initials(c.name || c.phone)), nm);
+  const r2 = mk('div', 'row');
+  const st = mk('select'); st.title = 'Peringkat pipeline'; for (const [k, t] of STAGES) { const o = mk('option', '', t); o.value = k; st.append(o); } st.value = c.stage || 'baru';
+  st.onchange = guard(async () => { const { error } = await client.from('wa_contacts').update({ stage: st.value }).eq('id', c.id); if (error) throw error; loadList(); });
+  const fu = mk('input'); fu.type = 'datetime-local'; fu.title = 'Tarikh follow-up'; if (c.follow_up_at) fu.value = toLocalInput(c.follow_up_at);
+  const saveFu = async (v) => { const { error } = await client.from('wa_contacts').update({ follow_up_at: v }).eq('id', c.id); if (error) throw error; loadList(); };
+  fu.onchange = guard(() => saveFu(fu.value ? new Date(fu.value).toISOString() : null));
+  const fuDone = btn('✓ Follow-up selesai', 'sm', async () => { fu.value = ''; await saveFu(null); });
+  const as = mk('select'); as.title = 'Assign kepada staff';
+  for (const p of [{ id: '', full_name: '— tiada assign —' }, ...staff]) { const o = mk('option', '', p.full_name || 'Staff'); o.value = p.id; as.append(o); }
+  as.value = c.assigned_to || ''; as.onchange = guard(async () => { await client.from('wa_contacts').update({ assigned_to: as.value || null }).eq('id', c.id); });
+  r2.append(mk('span', 'mut', 'Peringkat'), st, mk('span', 'mut', 'Follow-up'), fu, fuDone, as);
+  const r3 = mk('div', 'row'), tags = mk('input'); tags.value = (c.tags || []).join(', '); tags.placeholder = 'tag, dipisah koma'; tags.style.flex = '1';
+  r3.append(tags, btn('Simpan tag', 'sm', async () => {
+    const t = [...new Set(tags.value.split(',').map((x) => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 12);
+    const { error } = await client.from('wa_contacts').update({ tags: t }).eq('id', c.id); if (error) throw error; loadList();
+  }));
+  if (c.phone) client.from('tiktok_leads').select('id,status').eq('phone', c.phone).limit(1).then(({ data }) => {
+    if (!data?.length) return; const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
+    const a = mk('a', 'btn sm', 'TikTok Lead: ' + (L[data[0].status] || data[0].status)); a.href = '/tiktok-leads.html'; r3.append(a);
+  });
+  hd.append(r1, r2, r3);
+  const th = mk('div', 'thread'); th.id = 'ix-th';
+  const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
+  const tp = mk('select'); const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
+  for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tp.append(o); }
+  tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; };
+  const send = mk('button', 'btn pri', 'Hantar');
+  send.onclick = guard(async () => {
+    if (!ta.value.trim() || send.disabled) return; send.disabled = true;
+    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; await openChat(c.id, true); } finally { send.disabled = false; ta.focus(); }
+  });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
+  const r4 = mk('div', 'row'); r4.append(tp, mk('span', 'sp'), send);
+  comp.append(ta, r4); ir.append(hd, th, comp);
+}
+
+// ---------- Pipeline ----------
+async function vPipeline(m) {
+  await loadSessions();
+  m.append(head('Pipeline', 'Gerakkan pelanggan ikut peringkat jualan. Seret kad atau tukar peringkat; tekan kad untuk buka chat.'));
+  const { data } = await client.from('wa_contacts').select('id,name,phone,stage,last_preview,last_msg_at,session,ad_id').not('last_in_at', 'is', null).order('last_msg_at', { ascending: false }).limit(800);
+  const board = mk('div', 'board');
+  const move = async (id, k) => { const { error } = await client.from('wa_contacts').update({ stage: k }).eq('id', id); if (error) throw error; go('pipeline'); };
+  for (const [k, t] of STAGES) {
+    const items = (data || []).filter((c) => (c.stage || 'baru') === k);
+    const col = mk('div', 'col'), h = mk('h3'); h.append(mk('span', '', t), mk('span', 'mut', String(items.length))); col.append(h);
+    col.ondragover = (e) => e.preventDefault();
+    col.ondrop = guard(async (e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id) await move(id, k); });
+    for (const c of items.slice(0, 60)) {
+      const p = mk('div', 'pc'); p.draggable = true; p.ondragstart = (e) => e.dataTransfer.setData('text/plain', c.id);
+      p.append(mk('b', '', c.name || c.phone), mk('span', '', c.last_preview || ''), mk('span', '', fmt(c.last_msg_at) + (c.ad_id ? ' · iklan' : '')));
+      const mv = mk('select'); mv.style.cssText = 'padding:3px 6px;font-size:12px';
+      for (const [k2, t2] of STAGES) { const o = mk('option', '', t2); o.value = k2; mv.append(o); } mv.value = k;
+      mv.onclick = (e) => e.stopPropagation(); mv.onchange = guard(() => move(c.id, mv.value));
+      p.append(mv); p.onclick = () => { ixSel = { id: c.id }; go('inbox'); }; col.append(p);
+    }
+    if (items.length > 60) col.append(mk('p', 'mut', '+' + (items.length - 60) + ' lagi (guna Inbox untuk cari)'));
+    board.append(col);
+  }
+  m.append(board);
+}
+
+// ---------- Message Blaster ----------
+async function vBlaster(m) {
+  await Promise.all([loadSessions(), loadTemplates()]);
+  if (!isOwner) { m.append(head('Message Blaster', 'Hanya owner boleh hantar blast.')); return; }
+  const w = mk('div', 'blast'), h = mk('h1', '', 'Hai ' + (me.full_name || '') + ','); h.append(mk('em', '', 'sedia untuk capai lebih ramai pelanggan?'));
+  w.append(h, mk('p', 'sub', 'Taip mesej, pilih penerima, dan sistem hantar berperingkat (batch + rehat) dalam waktu operasi sahaja.'));
+  const ses = sessSelect(false); const sr = mk('div', 'row'); sr.style.cssText = 'justify-content:flex-end;margin-top:18px'; sr.append(mk('span', 'mut', 'Hantar dari'), ses);
+  const box = mk('div', 'box'), ta = mk('textarea'); ta.placeholder = 'Taip mesej WhatsApp di sini… Guna {nama} untuk nama pelanggan dan {Hai|Salam} untuk variasi rawak.';
+  const bar = mk('div', 'bar'), out = mk('div'); out.style.cssText = 'text-align:left;margin-top:14px';
+  bar.append(mk('span', 'mut', 'Enter = baris baharu'), mk('span', 'sp'),
+    btn('👁 Pratonton', '', () => { if (!ta.value.trim()) throw new Error('Taip mesej dahulu.'); out.replaceChildren(); const c = mk('div', 'card'); c.append(mk('b', '', 'Contoh 3 variasi (nama contoh: Ali)')); for (let i = 0; i < 3; i++) { const p = mk('div', 'm out', fillJs(ta.value, 'Ali')); p.style.cssText = 'margin:8px 0 0 auto;max-width:90%'; c.append(p); } out.append(c); }),
+    btn('Seterusnya: Pilih penerima →', 'pri', () => { if (!ta.value.trim()) throw new Error('Taip mesej dahulu.'); return step2(); }));
+  box.append(ta, bar);
+  const tools = mk('div', 'row'); tools.style.cssText = 'justify-content:center;margin-top:14px';
+  const tsel = mk('select'); const t0 = mk('option', '', '📄 Templat mesej'); t0.value = ''; tsel.append(t0);
+  for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tsel.append(o); }
+  tsel.onchange = () => { const t = templates.find((x) => x.id === tsel.value); if (t) ta.value = t.body; tsel.value = ''; };
+  tools.append(btn('# Masukkan {nama}', '', () => insertAt(ta, '{nama}')), btn('⇄ Spintext', '', () => insertAt(ta, '{Hai|Salam|Assalamualaikum}')), tsel);
+  w.append(sr, box, tools, out); m.append(w);
+
+  async function step2() {
+    out.replaceChildren(); const c = mk('div', 'card'); c.append(mk('b', '', 'Penerima'));
+    c.append(mk('p', 'mut', 'Hanya kontak yang pernah mesej nombor ini dan belum taip STOP. Kontak import yang belum pernah mesej tidak termasuk, untuk elak nombor kena ban.'));
+    const tg = mk('select'), sg = mk('select'), cnt = mk('b', 'pill y');
+    const { data: tagRows } = await client.from('wa_contacts').select('tags').eq('session', ses.value).not('last_in_at', 'is', null).limit(5000);
+    const tagList = [...new Set((tagRows || []).flatMap((x) => x.tags || []))].sort();
+    for (const [v, t] of [['', 'Semua tag'], ...tagList.map((x) => [x, '#' + x])]) { const o = mk('option', '', t); o.value = v; tg.append(o); }
+    for (const [v, t] of [['', 'Semua peringkat'], ...STAGES]) { const o = mk('option', '', t); o.value = v; sg.append(o); }
+    const name = mk('input'); name.value = 'Blast ' + new Date().toLocaleString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    const num = (v, w2) => { const i = mk('input'); i.type = 'number'; i.value = v; i.style.width = w2 || '80px'; return i; };
+    const bs = num(5), rs = num(30), g1 = num(5), g2 = num(15);
+    const count = async () => {
+      let q = client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', ses.value).eq('opted_out', false).not('last_in_at', 'is', null);
+      if (tg.value) q = q.contains('tags', [tg.value]); if (sg.value) q = q.eq('stage', sg.value);
+      const { count: n } = await q; cnt.textContent = (n || 0) + ' penerima layak'; return n || 0;
+    };
+    tg.onchange = sg.onchange = count; await count();
+    const r1 = mk('div', 'row'); r1.append(mk('span', 'mut', 'Nama'), name);
+    const r2 = mk('div', 'row'); r2.style.marginTop = '10px'; r2.append(tg, sg, cnt);
+    const r3 = mk('div', 'row'); r3.style.marginTop = '10px'; r3.append(bs, mk('span', 'mut', 'mesej, rehat'), rs, mk('span', 'mut', 'minit · jarak'), g1, mk('span', 'mut', '–'), g2, mk('span', 'mut', 'minit'));
+    const sendB = btn('➤ Hantar blast', 'pri', async () => {
+      const n = await count(); if (!n) throw new Error('Tiada penerima layak.');
+      if (!confirm(`Hantar kepada ${n} penerima melalui ${sessLabel(ses.value)}?\n\nContoh:\n${fillJs(ta.value, 'Ali')}\n\nHantaran: ${bs.value} mesej, rehat ${rs.value} minit, jarak ${g1.value}–${g2.value} minit, dalam waktu operasi.`)) return;
+      const { data: k, error } = await client.from('wa_campaigns').insert({ name: name.value.trim() || 'Blast', session: ses.value, templates: [ta.value.trim()], batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g1.value, +g2.value), created_by: me.id, tag: tg.value || null, stage: sg.value || null }).select('id').single();
+      if (error) throw error;
+      const j = await api('campaign_start', { campaign_id: k.id }); alert(j.recipients + ' penerima dijadualkan. Pantau di menu Kempen.'); go('kempen');
+    });
+    sendB.style.marginTop = '14px';
+    c.append(r1, r2, r3, sendB); out.append(c); c.scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+// ---------- Kempen ----------
+async function vKempen(m) {
+  m.append(head('Kempen', 'Semua blast dan kemajuannya. Kempen berhenti sendiri jika WAHA gagal.', isOwner && btn('+ Blast baharu', 'pri', () => go('blaster'))));
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const cnt = async (f) => { const { count } = await f(client.from('wa_messages').select('id', { count: 'exact', head: true }).gte('created_at', since)); return count || 0; };
+  const [inn, out, camp, rep] = await Promise.all([cnt((q) => q.eq('direction', 'in')), cnt((q) => q.eq('direction', 'out')), cnt((q) => q.eq('auto', 'campaign')), cnt((q) => q.eq('auto', 'reply'))]);
+  const sc = mk('div', 'card'), g = mk('div', 'grid');
+  for (const [n, l] of [[inn, 'Diterima'], [out, 'Dihantar'], [camp, 'Mesej kempen'], [rep, 'Auto-reply']]) { const s = mk('div', 'stat'); s.append(mk('b', '', String(n)), mk('span', '', l), mk('small', '', '7 hari lepas')); g.append(s); }
+  sc.append(g); m.append(sc);
+  const { data } = await client.from('wa_campaigns').select('*').order('created_at', { ascending: false }).limit(40);
+  if (!data?.length) m.append(mk('p', 'mut', 'Belum ada kempen.'));
+  for (const k of data || []) {
+    const { data: recs } = await client.from('wa_campaign_recipients').select('status,sent_at,wa_contacts(last_in_at)').eq('campaign_id', k.id);
+    const n = (s) => (recs || []).filter((r) => r.status === s).length;
+    const replied = (recs || []).filter((r) => r.status === 'sent' && r.wa_contacts?.last_in_at && r.wa_contacts.last_in_at > r.sent_at).length;
+    const c = mk('div', 'card'), top = mk('div', 'row');
+    const SC = { draft: ['Draf', ''], running: ['Berjalan', 'ok'], paused: ['Dijeda', 'warn'], done: ['Selesai', 'y'] };
+    top.append(mk('b', '', k.name), mk('span', 'pill ' + (SC[k.status]?.[1] || ''), SC[k.status]?.[0] || k.status), mk('span', 'mut', '📱 ' + sessLabel(k.session) + (k.tag ? ' · #' + k.tag : '') + (k.stage ? ' · ' + stageName(k.stage) : '')));
+    const g2 = mk('div', 'grid'); g2.style.marginTop = '10px';
+    for (const [v, l] of [[n('sent'), 'Dihantar'], [replied, 'Dibalas'], [n('pending'), 'Menunggu'], [n('failed'), 'Gagal'], [n('skipped'), 'Dilangkau']]) { const s = mk('div', 'stat box'); s.append(mk('b', '', String(v)), mk('span', '', l)); g2.append(s); }
+    c.append(top, g2, mk('p', 'mut', 'Contoh: ' + String(k.templates[0] || '').slice(0, 200)));
+    if (k.rest_until && new Date(k.rest_until) > new Date()) c.append(mk('p', 'mut', '⏸ Rehat sehingga ' + fmt(k.rest_until)));
+    if (isOwner) {
+      const r = mk('div', 'row');
+      if (k.status === 'draft') r.append(btn('Mula', 'pri', async () => { if (!confirm(`Mulakan "${k.name}"?`)) return; const j = await api('campaign_start', { campaign_id: k.id }); alert(j.recipients + ' penerima dijadualkan.'); go('kempen'); }));
+      if (k.status === 'running') r.append(btn('Jeda', '', async () => { await client.from('wa_campaigns').update({ status: 'paused' }).eq('id', k.id); go('kempen'); }));
+      if (k.status === 'paused') r.append(btn('Sambung', 'pri', async () => { await client.from('wa_campaigns').update({ status: 'running', next_at: null }).eq('id', k.id); go('kempen'); }));
+      if (k.status !== 'running') r.append(btn('Padam', 'bad', async () => { if (confirm('Padam kempen ini?')) { await client.from('wa_campaigns').delete().eq('id', k.id); go('kempen'); } }));
+      c.append(r);
+    }
+    m.append(c);
+  }
+}
+
+// ---------- Leads ----------
+async function fetchAllContacts(cols, filter) {
+  const all = []; for (let i = 0; i < 50; i++) { let q = client.from('wa_contacts').select(cols).order('created_at').range(i * 1000, i * 1000 + 999); if (filter) q = filter(q); const { data, error } = await q; if (error) throw error; all.push(...(data || [])); if (!data || data.length < 1000) break; } return all;
+}
+async function vLeads(m) {
+  await loadSessions();
+  const file = mk('input'); file.type = 'file'; file.accept = '.csv,.txt,text/csv'; file.hidden = true;
+  const sesUp = sessSelect(false);
+  file.onchange = guard(async () => { const f = file.files?.[0]; if (!f) return; const n = await importText(await f.text(), sesUp.value); file.value = ''; alert(n); go('leads'); });
+  const prog = mk('span', 'mut');
+  m.append(head('Kumpulan Lead', 'Urus kontak ikut nombor, tag dan import.',
+    isOwner && btn('⟳ Sync WhatsApp', '', async () => { await syncAll((t) => { prog.textContent = t; }); prog.textContent = 'Sync selesai.'; go('leads'); }),
+    btn('⇩ Eksport semua', '', exportCsv),
+    isOwner && btn('⇧ Muat naik CSV', 'pri', () => file.click())), file);
+  if (isOwner) { const r = mk('div', 'row'); r.style.marginBottom = '12px'; r.append(mk('span', 'mut', 'Muat naik CSV ke nombor'), sesUp, prog); m.append(r); }
+  const all = await fetchAllContacts('session,tags,source,last_in_at,opted_out,stage');
+  const tagCount = {}; for (const c of all) for (const t of c.tags || []) tagCount[t] = (tagCount[t] || 0) + 1;
+  const sc = mk('div', 'card'), g = mk('div', 'grid');
+  for (const [n, l] of [[all.length, 'Jumlah kontak'], [all.filter((c) => c.last_in_at && !c.opted_out).length, 'Layak kempen'], [sessions.length, 'Kumpulan nombor'], [Object.keys(tagCount).length, 'Tag'], [all.filter((c) => c.source === 'import').length, 'Import CSV'], [all.filter((c) => c.opted_out).length, 'Berhenti langganan']]) { const s = mk('div', 'stat'); s.append(mk('b', '', String(n)), mk('span', '', l)); g.append(s); }
+  sc.append(g); m.append(sc);
+  const group = (icon, title, badge, sub, total, extra) => {
+    const c = mk('div', 'card'), r = mk('div', 'row'); const t = mk('div'); t.style.minWidth = '0';
+    const tr = mk('div', 'row'); tr.append(mk('b', '', title), ...badge.map(([x, cl]) => mk('span', 'pill ' + cl, x))); t.append(tr, mk('div', 'mut', sub));
+    const n = mk('div'); n.style.textAlign = 'right'; n.append(mk('b', '', total.toLocaleString('ms-MY')), mk('div', 'mut', 'kontak'));
+    r.append(mk('div', 'av', icon), t, mk('span', 'sp'), n); c.append(r); if (extra) c.append(extra); return c;
+  };
+  for (const s of sessions) {
+    const mine = all.filter((c) => c.session === s.session);
+    m.append(group('💬', s.label + (s.phone ? ' (' + s.phone + ')' : ''), [['Kontak WhatsApp', 'ok'], ['Auto-sync', 'y']], `${mine.filter((c) => c.last_in_at && !c.opted_out).length} layak kempen · ${mine.filter((c) => c.source === 'import').length} import`, mine.length));
+  }
+  for (const [t, n] of Object.entries(tagCount).sort((a, b) => b[1] - a[1])) {
+    const ex = mk('div', 'row'); ex.style.marginTop = '8px';
+    if (isOwner) ex.append(btn('Blast ke tag ini', 'sm', () => go('blaster')));
+    m.append(group('#', '#' + t, [['Tag', '']], 'Dilabel dalam Inbox atau semasa import', n, ex));
+  }
+}
+async function importText(text, sesi) {
+  if (!sesi) throw new Error('Tambah nombor dahulu.');
+  const rows = [], bad = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const t = line.trim(); if (!t || /^nama|^name/i.test(t)) continue;
+    const parts = t.split(/[,;\t]/).map((x) => x.trim().replace(/^"|"$/g, ''));
+    const numPart = parts.find((p) => p.replace(/\D/g, '').length >= 9) || '';
+    const raw = numPart.replace(/\D/g, ''), name = parts.find((p) => p && p !== numPart && !/^\+?\d[\d\s-]+$/.test(p)) || '';
+    const num = raw.startsWith('60') ? raw : raw.startsWith('0') ? '6' + raw : raw;
+    if (/^601\d{8,9}$/.test(num)) rows.push({ session: sesi, chat_id: num + '@c.us', phone: '+' + num, name: name.slice(0, 80) || null, source: 'import', tags: ['import'] }); else bad.push(t);
+  }
+  if (!rows.length) throw new Error('Tiada nombor sah (format 01x…).');
+  for (let i = 0; i < rows.length; i += 500) { const { error } = await client.from('wa_contacts').upsert(rows.slice(i, i + 500), { onConflict: 'session,chat_id', ignoreDuplicates: true }); if (error) throw error; }
+  return `${rows.length} kontak diimport${bad.length ? `, ${bad.length} baris tidak sah dilangkau` : ''}. Kontak import tidak akan menerima blast sehingga mereka sendiri mesej kedai.`;
+}
+async function exportCsv() {
+  await loadSessions();
+  const all = await fetchAllContacts('name,phone,session,tags,stage,last_in_at,last_msg_at,opted_out,ad_id,ad_title');
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [['nama', 'telefon', 'nombor_kedai', 'tag', 'peringkat', 'mesej_masuk_terakhir', 'mesej_terakhir', 'berhenti', 'iklan'].join(',')];
+  for (const c of all) lines.push([c.name, c.phone, sessLabel(c.session), (c.tags || []).join(' '), stageName(c.stage), c.last_in_at, c.last_msg_at, c.opted_out ? 'ya' : '', c.ad_title || c.ad_id].map(esc).join(','));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' })); a.download = 'kontak-whatsapp.csv'; a.click();
+}
 
 // ---------- Sync sejarah chat ----------
 const syncing = new Set();
@@ -25,290 +378,156 @@ async function syncSession(session, onProgress) {
   if (syncing.has(session)) return; syncing.add(session);
   try {
     let offset = 0, chats = 0, msgs = 0;
-    for (let i = 0; i < 100; i++) {
-      const j = await api('sync', { session, offset });
-      chats += j.chats; msgs += j.msgs; offset = j.next;
-      if (onProgress) onProgress(`${chats} chat, ${msgs} mesej disalin…`);
-      if (j.done) break;
-    }
+    for (let i = 0; i < 100; i++) { const j = await api('sync', { session, offset }); chats += j.chats; msgs += j.msgs; offset = j.next; if (onProgress) onProgress(`${chats} chat, ${msgs} mesej disalin…`); if (j.done) break; }
     return { chats, msgs };
   } finally { syncing.delete(session); }
 }
-async function syncAll(onProgress) {
-  await loadSessions();
-  for (const s of sessions.filter((x) => x.status === 'WORKING')) await syncSession(s.session, (t) => onProgress && onProgress(s.label + ': ' + t));
-}
+async function syncAll(onProgress) { await loadSessions(); for (const s of sessions.filter((x) => x.status === 'WORKING')) await syncSession(s.session, (t) => onProgress && onProgress(s.label + ': ' + t)); }
 
-// ---------- Nombor & QR ----------
-async function loadSessions() { ({ data: sessions } = await client.from('wa_sessions').select('*').order('created_at')); sessions = sessions || []; }
-async function renderSesi() {
-  const v = $('v-sesi'); await loadSessions(); v.replaceChildren();
-  if (isOwner) {
-    const c = mk('div', 'card'); c.append(mk('b', '', 'Tambah nombor'), mk('p', 'mut', 'Nama sesi: huruf kecil/nombor sahaja (contoh: abedin, fixmobile). Selepas tambah, tekan "Tunjuk QR" dan scan dari WhatsApp › Peranti dipautkan.'));
-    const r = mk('div', 'row'), n = mk('input'), l = mk('input'), b = mk('button', 'btn pri', 'Tambah');
-    n.placeholder = 'nama sesi'; l.placeholder = 'label (cth. Abe Din Auto)';
-    b.onclick = guard(async () => { b.disabled = true; try { await api('session_add', { session: n.value.trim().toLowerCase(), label: l.value.trim() }); renderSesi(); } finally { b.disabled = false; } });
-    r.append(n, l, b); c.append(r); v.append(c);
-  }
+// ---------- Peranti ----------
+let qrOpen = false;
+async function vPeranti(m) {
   if (isOwner && !hooksChecked) { hooksChecked = true; api('hooks_fix').catch(() => {}); }
-  try { await api('status'); await loadSessions(); } catch (e) { v.append(mk('p', 'mut', 'Status WAHA: ' + e.message)); }
-  if (!sessions.length) v.append(mk('p', 'mut', 'Belum ada nombor.'));
-  for (const s of sessions) {
-    const c = mk('div', 'card'), [t, cls] = STATUS[s.status] || [s.status, ''];
-    const top = mk('div', 'row'); top.append(mk('b', '', s.label), mk('span', 'pill ' + cls, t), mk('span', 'mut', s.phone ? '+' + s.phone : ''));
-    c.append(top);
-    if (isOwner) {
-      const r = mk('div', 'row'); r.style.marginTop = '8px';
-      const q = mk('button', 'btn', 'Tunjuk QR'), st = mk('button', 'btn', 'Mula'), lo = mk('button', 'btn bad', 'Logout'), rm = mk('button', 'btn bad', 'Buang');
-      const box = mk('div'); box.style.marginTop = '8px';
-      q.onclick = guard(() => showQr(s.session, box));
-      st.onclick = guard(async () => { await api('session_start', { session: s.session }); renderSesi(); });
-      lo.onclick = guard(async () => { if (confirm('Putuskan nombor ' + s.label + '?')) { await api('session_logout', { session: s.session }); renderSesi(); } });
-      rm.onclick = guard(async () => { if (confirm('Buang sesi ' + s.label + ' dan semua datanya dari dashboard?')) { await api('session_remove', { session: s.session }); renderSesi(); } });
-      const sy = mk('button', 'btn', 'Sync chat'), sp = mk('span', 'mut');
-      sy.onclick = guard(async () => { sy.disabled = true; try { const x = await syncSession(s.session, (t) => { sp.textContent = t; }); sp.textContent = `Siap: ${x?.chats || 0} chat, ${x?.msgs || 0} mesej baharu.`; } finally { sy.disabled = false; } });
-      r.append(q, st, sy, lo, rm, sp); c.append(r, box);
-      if (s.status === 'WORKING' && !autoSynced.has(s.session)) { autoSynced.add(s.session); client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', s.session).then(({ count }) => { if (!count) { sp.textContent = 'Menyalin chat sedia ada…'; syncSession(s.session, (t) => { sp.textContent = t; }).then(() => { sp.textContent = 'Chat sedia ada telah disalin ke Inbox.'; }).catch((e) => { sp.textContent = 'Sync gagal: ' + e.message; }); } }); }
-    }
-    v.append(c);
+  const addBox = mk('div', 'card'); addBox.hidden = true;
+  m.append(head('Peranti WhatsApp', 'Sambung, pantau dan urus nombor WhatsApp anda.', btn('⟳ Segar status', '', () => go('peranti')), isOwner && btn('+ Tambah peranti', 'pri', () => { addBox.hidden = !addBox.hidden; })));
+  if (isOwner) {
+    const n = mk('input'), l = mk('input'); n.placeholder = 'nama sesi (cth. abedin2)'; l.placeholder = 'label (cth. Abe Din Auto 2)';
+    const r = mk('div', 'row'); r.append(n, l, btn('Tambah', 'pri', async () => { await api('session_add', { session: n.value.trim().toLowerCase(), label: l.value.trim() }); go('peranti'); }));
+    addBox.append(mk('b', '', 'Tambah peranti'), mk('p', 'mut', 'Nama sesi: huruf kecil/nombor sahaja. Selepas tambah, tekan QR dan scan dari WhatsApp › Peranti dipautkan.'), r); m.append(addBox);
   }
+  try { await api('status'); } catch (e) { m.append(mk('p', 'mut', 'Status WAHA: ' + e.message)); }
+  await loadSessions();
+  const conn = sessions.filter((s) => s.status === 'WORKING').length, att = sessions.filter((s) => ['SCAN_QR_CODE', 'STARTING'].includes(s.status)).length;
+  const sc = mk('div', 'card'), g = mk('div', 'grid');
+  for (const [v, l, col] of [[sessions.length, 'Peranti', ''], [conn, 'Bersambung', 'var(--ok)'], [att, 'Perlu perhatian', 'var(--warn)'], [sessions.length - conn - att, 'Terputus', 'var(--bad)']]) { const s = mk('div', 'stat'); const b = mk('b', '', String(v)); if (col) b.style.color = col; s.append(b, mk('span', '', l)); g.append(s); }
+  sc.append(g); m.append(sc);
+  const card = mk('div', 'card tw'), tb = mk('table'), thead = mk('tr');
+  for (const h of ['Peranti', 'Status', 'Nombor', 'Tindakan']) thead.append(mk('th', '', h));
+  tb.append(thead);
+  for (const s of sessions) {
+    const tr = mk('tr'), [t, cls] = STATUS[s.status] || [s.status, ''];
+    const d1 = mk('td'); d1.append(mk('b', '', s.label), mk('div', 'mut', 'sesi: ' + s.session));
+    const d2 = mk('td'); d2.append(mk('span', 'pill ' + cls, t));
+    const d3 = mk('td', '', s.phone || '-');
+    const d4 = mk('td'), r = mk('div', 'row'), box = mk('div'), sp = mk('div', 'mut');
+    if (isOwner) {
+      r.append(btn('QR', 'sm', () => showQr(s.session, box)), btn('Mula', 'sm', async () => { await api('session_start', { session: s.session }); go('peranti'); }),
+        btn('Sync chat', 'sm', async () => { const x = await syncSession(s.session, (tx) => { sp.textContent = tx; }); sp.textContent = `Siap: ${x?.chats || 0} chat, ${x?.msgs || 0} mesej baharu.`; }),
+        btn('Putuskan', 'sm bad', async () => { if (confirm('Putuskan ' + s.label + '?')) { await api('session_logout', { session: s.session }); go('peranti'); } }),
+        btn('Buang', 'sm bad', async () => { if (confirm('Buang sesi ' + s.label + '?')) { await api('session_remove', { session: s.session }); go('peranti'); } }));
+      if (s.status === 'WORKING' && !autoSynced.has(s.session)) {
+        autoSynced.add(s.session);
+        client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', s.session).then(({ count }) => { if (!count) { sp.textContent = 'Menyalin chat sedia ada…'; syncSession(s.session, (tx) => { sp.textContent = tx; }).then(() => { sp.textContent = 'Chat sedia ada disalin ke Inbox.'; }).catch((e) => { sp.textContent = 'Sync gagal: ' + e.message; }); } });
+      }
+    }
+    d4.append(r, sp, box); tr.append(d1, d2, d3, d4); tb.append(tr);
+  }
+  card.append(tb, mk('p', 'mut', 'Status dikemas kini automatik setiap 30 saat.')); m.append(card);
+  if (!sessions.length) m.append(mk('p', 'mut', 'Belum ada peranti. Tekan "Tambah peranti".'));
+  qrOpen = false; timer = setInterval(() => { if (!qrOpen && view === 'peranti') go('peranti'); }, 30000);
 }
 async function showQr(session, box) {
-  clearInterval(qrTimer);
+  clearInterval(qrTimer); qrOpen = true;
   const tick = async () => {
-    const j = await api('qr', { session });
-    box.replaceChildren();
+    const j = await api('qr', { session }); box.replaceChildren();
     if (j.image) { const i = mk('img', 'qr'); i.src = j.image; i.alt = 'QR WhatsApp'; box.append(i, mk('p', 'mut', 'Scan dengan WhatsApp › Peranti dipautkan. QR dikemas kini automatik.')); }
-    else if (j.status === 'WORKING') { box.append(mk('p', '', 'Berjaya disambung' + (j.phone ? ': +' + j.phone : '') + '.')); clearInterval(qrTimer); setTimeout(renderSesi, 800); }
+    else if (j.status === 'WORKING') { box.append(mk('p', '', 'Berjaya disambung' + (j.phone ? ': +' + j.phone : '') + '.')); clearInterval(qrTimer); qrOpen = false; setTimeout(() => go('peranti'), 800); }
     else box.append(mk('p', 'mut', 'Status: ' + j.status + '. Tekan "Mula" jika sesi berhenti.'));
   };
   await tick(); qrTimer = setInterval(() => tick().catch(() => {}), 6000);
 }
 
-// ---------- Inbox ----------
-let selChat = null;
-async function renderInbox() {
-  const v = $('v-inbox'); await loadSessions();
-  if (!v.firstChild) {
-    const g = mk('div', 'inbox'), l = mk('div', 'card'), t = mk('div', 'card');
-    l.id = 'ix-l'; t.id = 'ix-t';
-    const sel = mk('select'); sel.id = 'ix-s';
-    const q = mk('input'); q.id = 'ix-q'; q.placeholder = 'Cari nama / nombor'; q.style.width = '100%'; q.oninput = () => loadContacts();
-    const tg = mk('select'); tg.id = 'ix-tag'; tg.onchange = () => loadContacts();
-    const imp = mk('button', 'btn', 'Import kontak'); imp.hidden = !isOwner; imp.onclick = () => importDialog();
-    l.append(sel, q, tg, imp, mk('div', 'list')); l.lastChild.id = 'ix-list';
-    t.append(mk('b', '', 'Pilih chat')); t.firstChild.id = 'ix-h';
-    const meta = mk('div', 'row'); meta.id = 'ix-meta'; t.append(meta);
-    const th = mk('div', 'thread'); th.id = 'ix-th';
-    const rb = mk('div', 'row'), ta = mk('textarea'), send = mk('button', 'btn pri', 'Hantar'), as = mk('select');
-    ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)'; as.id = 'ix-as'; as.title = 'Assign kepada staff';
-    send.onclick = guard(async () => {
-      if (!selChat || !ta.value.trim()) return; send.disabled = true;
-      try { await api('reply', { session: selChat.session, chat_id: selChat.chat_id, text: ta.value }); ta.value = ''; await openChat(selChat); } finally { send.disabled = false; }
-    });
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); if (!send.disabled) send.click(); } });
-    as.onchange = guard(async () => { if (selChat) await client.from('wa_contacts').update({ assigned_to: as.value || null }).eq('id', selChat.id); });
-    rb.append(as); t.append(th, ta, rb); rb.append(send);
-    g.append(l, t); v.append(g);
-    sel.onchange = () => loadContacts();
-    const { data: st } = await client.from('profiles').select('id,full_name').eq('enabled', true);
-    for (const p of [{ id: '', full_name: '— tiada assign —' }, ...(st || [])]) { const o = mk('option', '', p.full_name || 'Staff'); o.value = p.id; as.append(o); }
+// ---------- Laporan Iklan ----------
+let adDays = 30;
+async function vIklan(m) {
+  const seg = mk('div', 'seg'); for (const d of [7, 30, 90]) { const b = mk('button', d === adDays ? 'on' : '', d + ' hari'); b.onclick = () => { adDays = d; go('iklan'); }; seg.append(b); }
+  m.append(head('Laporan Iklan', 'Setiap iklan Facebook/Instagram yang memulakan chat WhatsApp, dan apa jadi kepada chat itu.', seg));
+  const { data, error } = await client.rpc('wa_ad_report', { p_days: adDays }); if (error) throw error;
+  const rows = data || [], sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const sc = mk('div', 'grid'); sc.style.marginBottom = '14px';
+  for (const [v, l, s] of [[sum('chats'), 'Chat dari iklan', rows.length + ' iklan'], [sum('hot'), 'Berminat / rundingan / tempah', ''], [sum('bought'), 'Beli', sum('chats') ? Math.round(sum('bought') / sum('chats') * 100) + '% daripada chat' : '']]) { const c = mk('div', 'card stat'); c.style.margin = '0'; c.append(mk('span', 'mut', l), mk('b', '', String(v)), mk('small', '', s)); sc.append(c); }
+  m.append(sc);
+  const note = mk('div', 'card'); note.style.borderColor = '#4a4210';
+  note.append(mk('span', 'mut', 'ℹ Iklan dikesan daripada mesej pertama pelanggan yang datang melalui iklan Click-to-WhatsApp, bermula 16 Dis 2026. "Beli" dikira daripada kontak yang anda tukar ke peringkat Beli dalam Pipeline. Kos iklan boleh dibanding dalam menu Analisis Facebook Ads sistem.'));
+  m.append(note);
+  const card = mk('div', 'card tw'), tb = mk('table'), hr = mk('tr');
+  for (const [h, n] of [['Iklan', 0], ['Chat', 1], ['Berminat+', 1], ['Beli', 1]]) hr.append(mk('th', n ? 'n' : '', h));
+  tb.append(hr);
+  for (const r of rows) {
+    const tr = mk('tr'), d1 = mk('td'); d1.append(mk('b', '', '“' + (r.title || 'Iklan tanpa tajuk') + '”'), mk('div', 'mut', 'Iklan Facebook · WhatsApp · ID ' + r.ad_id));
+    if (r.url) { const a = mk('a', 'mut', 'Lihat iklan'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.style.color = 'var(--y)'; d1.append(a); }
+    tr.append(d1, mk('td', 'n', String(r.chats)), mk('td', 'n', String(r.hot)), mk('td', 'n', r.bought + (r.chats ? ' (' + Math.round(r.bought / r.chats * 100) + '%)' : '')));
+    tb.append(tr);
   }
-  const sel = $('ix-s'); const keep = sel.value; sel.replaceChildren();
-  for (const s of sessions) { const o = mk('option', '', s.label); o.value = s.session; sel.append(o); }
-  if (keep) sel.value = keep;
-  await loadContacts();
-}
-async function loadContacts() {
-  const s = $('ix-s').value; const list = $('ix-list'); if (!s) return;
-  let qy = client.from('wa_contacts').select('*').eq('session', s);
-  const term = $('ix-q').value.trim().replace(/[%,()]/g, '');
-  if (term) qy = qy.or(`name.ilike.%${term}%,phone.ilike.%${term}%`);
-  if ($('ix-tag').value) qy = qy.contains('tags', [$('ix-tag').value]);
-  const { data } = await qy.order('last_msg_at', { ascending: false, nullsFirst: false }).limit(100);
-  const { data: allTags } = await client.from('wa_contacts').select('tags').eq('session', s).limit(1000);
-  const tagSet = [...new Set((allTags || []).flatMap((x) => x.tags || []))].sort(), tsel = $('ix-tag'), keepTag = tsel.value;
-  tsel.replaceChildren(); const o0 = mk('option', '', 'Semua tag'); o0.value = ''; tsel.append(o0);
-  for (const t of tagSet) { const o = mk('option', '', t); o.value = t; tsel.append(o); }
-  tsel.value = tagSet.includes(keepTag) ? keepTag : '';
-  list.replaceChildren();
-  for (const c of data || []) {
-    const d = mk('div', 'ct' + (selChat?.id === c.id ? ' on' : '')); d.append(mk('b', '', (c.name || c.phone || c.chat_id) + (c.unread ? ` (${c.unread})` : '')), mk('span', 'mut', (c.phone || '') + ' · ' + fmt(c.last_msg_at) + (c.opted_out ? ' · berhenti' : '') + (c.tags?.length ? ' · #' + c.tags.join(' #') : '')));
-    d.onclick = () => openChat(c); list.append(d);
-  }
-  if (!data?.length) list.append(mk('p', 'mut', 'Belum ada chat. Mesej masuk akan muncul di sini.'));
-}
-async function openChat(c) {
-  selChat = c; $('ix-h').textContent = (c.name || c.phone) + ' · ' + (c.phone || ''); $('ix-as').value = c.assigned_to || '';
-  const { data } = await client.from('wa_messages').select('*').eq('session', c.session).eq('chat_id', c.chat_id).order('created_at', { ascending: false }).limit(60);
-  const th = $('ix-th'); th.replaceChildren();
-  for (const m of (data || []).reverse()) { const e = mk('div', 'm ' + m.direction, m.body || '(media)'); e.append(mk('small', '', fmt(m.created_at) + (m.auto ? ' · auto' : ''))); th.append(e); }
-  th.scrollTop = th.scrollHeight;
-  renderMeta(c);
-  if (c.unread) { await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id); c.unread = 0; }
-  loadContacts();
-}
-
-async function renderMeta(c) {
-  const m = $('ix-meta'); m.replaceChildren();
-  const tags = mk('input'); tags.value = (c.tags || []).join(', '); tags.placeholder = 'tag, dipisah koma'; tags.style.flex = '1';
-  const sv = mk('button', 'btn', 'Simpan tag');
-  sv.onclick = guard(async () => {
-    const t = [...new Set(tags.value.split(',').map((x) => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 12);
-    const { error } = await client.from('wa_contacts').update({ tags: t }).eq('id', c.id); if (error) throw error; c.tags = t; loadContacts();
-  });
-  m.append(tags, sv);
-  // Pautan ke TikTok Lead (jika nombor sama & staff ada akses)
-  if (c.phone) {
-    const { data: ld } = await client.from('tiktok_leads').select('id,name,status').eq('phone', c.phone).limit(1);
-    if (ld?.length) {
-      const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
-      const a = mk('a', 'btn', 'TikTok Lead: ' + (L[ld[0].status] || ld[0].status)); a.href = '/tiktok-leads.html'; m.append(a);
-    }
-  }
-}
-function importDialog() {
-  const sesi = $('ix-s').value; if (!sesi) return alert('Tambah nombor dahulu.');
-  const text = prompt('Tampal senarai kontak (satu baris: nama,nombor). Contoh:\nAli,0123456789\nKontak import hanya untuk rekod dan tag. Mereka TIDAK akan dapat kempen sehingga mereka sendiri mesej kedai.');
-  if (!text) return;
-  const rows = [], bad = [];
-  for (const line of text.split('\n')) {
-    const t = line.trim(); if (!t) continue;
-    const parts = t.split(/[,;\t]/).map((x) => x.trim()); const raw = (parts[1] || parts[0] || '').replace(/\D/g, ''); const name = parts.length > 1 ? parts[0] : '';
-    const num = raw.startsWith('60') ? raw : raw.startsWith('0') ? '6' + raw : raw;
-    if (/^601\d{8,9}$/.test(num)) rows.push({ session: sesi, chat_id: num + '@c.us', phone: '+' + num, name: name.slice(0, 80) || null, source: 'import', tags: ['import'] }); else bad.push(t);
-  }
-  guard(async () => {
-    if (!rows.length) throw new Error('Tiada nombor sah (format 01x...).');
-    const { error } = await client.from('wa_contacts').upsert(rows, { onConflict: 'session,chat_id', ignoreDuplicates: true });
-    if (error) throw error;
-    alert(`${rows.length} kontak diimport.` + (bad.length ? ` ${bad.length} baris tidak sah dilangkau.` : '')); loadContacts();
-  })();
-}
-
-// ---------- Kempen ----------
-async function statsCard() {
-  const since = new Date(Date.now() - 7 * 864e5).toISOString();
-  const cnt = async (f) => { let q = client.from('wa_messages').select('id', { count: 'exact', head: true }).gte('created_at', since); q = f(q); const { count } = await q; return count || 0; };
-  const [inn, out, camp, rep] = await Promise.all([cnt((q) => q.eq('direction', 'in')), cnt((q) => q.eq('direction', 'out')), cnt((q) => q.eq('auto', 'campaign')), cnt((q) => q.eq('auto', 'reply'))]);
-  const c = mk('div', 'card'); c.append(mk('b', '', 'Statistik 7 hari'), mk('p', 'mut', `Diterima ${inn} · Dihantar ${out} · Kempen ${camp} · Auto-reply ${rep}`));
-  return c;
-}
-async function renderKempen() {
-  const v = $('v-kempen'); await loadSessions(); v.replaceChildren();
-  v.append(await statsCard());
-  v.append(mk('p', 'mut', 'Kempen hanya dihantar kepada kontak yang pernah mesej kedai dan belum berhenti melanggan. Hantaran ikut had batch + rehat dan dalam waktu operasi sahaja.'));
-  if (isOwner) {
-    const c = mk('div', 'card'); c.append(mk('b', '', 'Kempen baharu (draf)'));
-    const name = mk('input'), ses = mk('select'), tpl = mk('textarea'), nums = mk('div', 'row');
-    const tagIn = mk('input'); tagIn.placeholder = 'Sasar tag (kosong = semua kontak layak)'; name.placeholder = 'Nama kempen'; for (const s of sessions) { const o = mk('option', '', s.label); o.value = s.session; ses.append(o); }
-    tpl.rows = 6; tpl.placeholder = 'Satu ayat setiap baris (boleh banyak variasi). Guna {nama} untuk nama pelanggan. Tiada pautan dalam ayat pertama.';
-    const mkn = (ph, val) => { const i = mk('input'); i.type = 'number'; i.value = val; i.title = ph; i.style.width = '90px'; return [i, mk('span', 'mut', ph)]; };
-    const [bs, l1] = mkn('mesej/batch', 5), [rs, l2] = mkn('rehat minit', 30), [g1, l3] = mkn('jarak min', 5), [g2, l4] = mkn('jarak maks', 15);
-    nums.append(bs, l1, rs, l2, g1, l3, g2, l4);
-    const b = mk('button', 'btn pri', 'Simpan draf');
-    b.onclick = guard(async () => {
-      const templates = tpl.value.split('\n').map((x) => x.trim()).filter(Boolean);
-      if (!name.value.trim() || !templates.length || !ses.value) throw new Error('Isi nama, nombor dan sekurang-kurangnya satu ayat.');
-      const { error } = await client.from('wa_campaigns').insert({ name: name.value.trim(), session: ses.value, templates, batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g2.value, +g1.value), created_by: me.id, tag: tagIn.value.trim().toLowerCase().replace(/^#/, '') || null });
-      if (error) throw error; renderKempen();
-    });
-    c.append(name, ses, tagIn, tpl, nums, b); v.append(c);
-  }
-  const { data } = await client.from('wa_campaigns').select('*').order('created_at', { ascending: false }).limit(30);
-  for (const k of data || []) {
-    const { data: recs } = await client.from('wa_campaign_recipients').select('status,sent_at,wa_contacts(last_in_at)').eq('campaign_id', k.id);
-    const cnt = (s) => (recs || []).filter((r) => r.status === s).length;
-    const c = mk('div', 'card'), top = mk('div', 'row');
-    top.append(mk('b', '', k.name), mk('span', 'pill', k.status), mk('span', 'mut', k.tag ? '#' + k.tag : ''), mk('span', 'mut', `hantar ${cnt('sent')} · dibalas ${(recs || []).filter((r) => r.status === 'sent' && r.wa_contacts?.last_in_at && r.wa_contacts.last_in_at > r.sent_at).length} · tunggu ${cnt('pending')} · gagal ${cnt('failed')} · langkau ${cnt('skipped')}`));
-    c.append(top);
-    const prev = mk('p', 'mut', 'Contoh ayat: ' + k.templates[0].slice(0, 160)); c.append(prev);
-    if (k.rest_until && new Date(k.rest_until) > new Date()) c.append(mk('p', 'mut', 'Rehat sehingga ' + fmt(k.rest_until)));
-    if (isOwner) {
-      const r = mk('div', 'row');
-      if (k.status === 'draft') { const s = mk('button', 'btn pri', 'Mula'); s.onclick = guard(async () => { if (!confirm(`Mulakan "${k.name}"? Contoh ayat:\n\n${k.templates[0]}\n\nHantar kepada kontak yang pernah mesej kedai.`)) return; const j = await api('campaign_start', { campaign_id: k.id }); alert(j.recipients + ' penerima dijadualkan.'); renderKempen(); }); r.append(s); }
-      if (k.status === 'running') { const p = mk('button', 'btn', 'Jeda'); p.onclick = guard(async () => { await client.from('wa_campaigns').update({ status: 'paused' }).eq('id', k.id); renderKempen(); }); r.append(p); }
-      if (k.status === 'paused') { const p = mk('button', 'btn pri', 'Sambung'); p.onclick = guard(async () => { await client.from('wa_campaigns').update({ status: 'running', next_at: null }).eq('id', k.id); renderKempen(); }); r.append(p); }
-      if (k.status !== 'running') { const d = mk('button', 'btn bad', 'Padam'); d.onclick = guard(async () => { if (confirm('Padam kempen?')) { await client.from('wa_campaigns').delete().eq('id', k.id); renderKempen(); } }); r.append(d); }
-      c.append(r);
-    }
-    v.append(c);
-  }
+  card.append(tb); if (!rows.length) card.append(mk('p', 'mut', 'Belum ada chat dari iklan dalam tempoh ini. Data akan muncul bila pelanggan baharu mesej melalui iklan.'));
+  m.append(card);
 }
 
 // ---------- Auto-reply ----------
-async function renderAuto() {
-  const v = $('v-auto'); await loadSessions(); v.replaceChildren();
-  v.append(mk('p', 'mut', 'Balasan automatik sekali sahaja setiap pelanggan dalam 6 jam. Kata kunci dipisah dengan koma. Kosongkan kata kunci + tandakan "luar waktu" untuk mesej di luar waktu operasi. Pelanggan yang taip STOP tidak akan dibalas dan tidak masuk kempen.'));
+async function vAuto(m) {
+  m.append(head('Auto-reply', 'Balasan automatik ikut kata kunci atau di luar waktu operasi. Sekali setiap pelanggan dalam 6 jam; pelanggan yang taip STOP tidak dibalas.'));
   if (isOwner) {
-    const c = mk('div', 'card'), lb = mk('input'), kw = mk('input'), rp = mk('textarea'), ow = mk('input'), r = mk('div', 'row'), b = mk('button', 'btn pri', 'Simpan');
-    lb.placeholder = 'Label (cth. Harga)'; kw.placeholder = 'kata kunci: harga, berapa, price'; rp.rows = 3; rp.placeholder = 'Balasan. {nama} = nama pelanggan'; ow.type = 'checkbox';
-    const ol = mk('label', 'mut'); ol.append(ow, ' hanya luar waktu operasi');
-    b.onclick = guard(async () => {
+    const c = mk('div', 'card'), lb = mk('input'), kw = mk('input'), rp = mk('textarea'), ow = mk('input');
+    lb.placeholder = 'Label (cth. Harga)'; kw.placeholder = 'kata kunci: harga, berapa, price'; kw.style.flex = '1'; rp.rows = 3; rp.placeholder = 'Balasan. {nama} = nama pelanggan, {Hai|Salam} = variasi'; ow.type = 'checkbox';
+    const ol = mk('label', 'mut'); ol.append(ow, ' hanya luar waktu operasi (kata kunci boleh kosong)');
+    const r1 = mk('div', 'row'); r1.append(lb, kw); const r2 = mk('div', 'row'); r2.style.marginTop = '8px';
+    r2.append(ol, mk('span', 'sp'), btn('Simpan', 'pri', async () => {
       if (!lb.value.trim() || !rp.value.trim()) throw new Error('Isi label dan balasan.');
       const { error } = await client.from('wa_autoreplies').insert({ label: lb.value.trim(), keywords: kw.value.split(',').map((x) => x.trim()).filter(Boolean), reply: rp.value.trim(), only_outside_hours: ow.checked });
-      if (error) throw error; renderAuto();
-    });
-    r.append(ol, b); c.append(lb, kw, rp, r); v.append(c);
+      if (error) throw error; go('auto');
+    }));
+    rp.style.marginTop = '8px'; c.append(mk('b', '', 'Peraturan baharu'), r1, rp, r2); m.append(c);
   }
   const { data } = await client.from('wa_autoreplies').select('*').order('created_at');
   for (const a of data || []) {
     const c = mk('div', 'card'), r = mk('div', 'row');
-    r.append(mk('b', '', a.label), mk('span', 'pill ' + (a.active ? 'ok' : ''), a.active ? 'aktif' : 'mati'), mk('span', 'mut', a.only_outside_hours ? 'luar waktu' : a.keywords.join(', ')));
-    c.append(r, mk('p', 'mut', a.reply));
-    if (isOwner) {
-      const t = mk('button', 'btn', a.active ? 'Matikan' : 'Aktifkan'), d = mk('button', 'btn bad', 'Padam');
-      t.onclick = guard(async () => { await client.from('wa_autoreplies').update({ active: !a.active }).eq('id', a.id); renderAuto(); });
-      d.onclick = guard(async () => { if (confirm('Padam?')) { await client.from('wa_autoreplies').delete().eq('id', a.id); renderAuto(); } });
-      c.append(t, ' ', d);
-    }
-    v.append(c);
+    r.append(mk('b', '', a.label), mk('span', 'pill ' + (a.active ? 'ok' : ''), a.active ? 'aktif' : 'mati'), mk('span', 'mut', a.only_outside_hours ? 'luar waktu operasi' : a.keywords.join(', ')), mk('span', 'sp'));
+    if (isOwner) r.append(btn(a.active ? 'Matikan' : 'Aktifkan', 'sm', async () => { await client.from('wa_autoreplies').update({ active: !a.active }).eq('id', a.id); go('auto'); }), btn('Padam', 'sm bad', async () => { if (confirm('Padam?')) { await client.from('wa_autoreplies').delete().eq('id', a.id); go('auto'); } }));
+    c.append(r, mk('p', 'mut', a.reply)); m.append(c);
   }
+  if (!data?.length) m.append(mk('p', 'mut', 'Belum ada peraturan auto-reply.'));
 }
 
 // ---------- Tetapan ----------
-async function renderSet() {
-  const v = $('v-set'); v.replaceChildren();
-  if (!isOwner) { v.append(mk('p', 'mut', 'Hanya owner.')); return; }
+async function vTetapan(m) {
+  m.append(head('Tetapan', 'Waktu operasi dan templat mesej.'));
+  if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
   const { data: s } = await client.rpc('wa_settings_get');
-  const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi (untuk auto-reply luar waktu & kempen)'));
+  const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
   const st = mk('input'), en = mk('input'); st.type = en.type = 'time'; st.value = String(s.open_start).slice(0, 5); en.value = String(s.open_end).slice(0, 5);
-  const days = mk('div', 'row'), names = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'], boxes = [];
-  names.forEach((n, i) => { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; b.checked = s.open_days.includes(i); boxes.push(b); l.append(b, ' ' + n); days.append(l); });
-  const b = mk('button', 'btn pri', 'Simpan');
-  b.onclick = guard(async () => { const { error } = await client.rpc('wa_settings_set', { p_days: boxes.map((x, i) => x.checked ? i : -1).filter((i) => i >= 0), p_start: st.value, p_end: en.value }); if (error) throw error; alert('Disimpan.'); });
-  c.append(days, st, ' – ', en, ' ', b); v.append(c);
-  const { data: tok } = await client.rpc('wa_hook_url_token');
-  const n = mk('div', 'card'); n.append(mk('b', '', 'Webhook'), mk('p', 'mut', 'Didaftarkan automatik pada setiap sesi yang ditambah di sini (token: ' + String(tok).slice(0, 4) + '…). Sesi lama yang ditambah di luar halaman ini perlu ditambah semula melalui "Tambah nombor" supaya inbox menerima mesej.'));
-  v.append(n);
+  const days = mk('div', 'row'), boxes = [];
+  ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'].forEach((n, i) => { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; b.checked = s.open_days.includes(i); boxes.push(b); l.append(b, ' ' + n); days.append(l); });
+  const r = mk('div', 'row'); r.style.marginTop = '8px';
+  r.append(st, mk('span', 'mut', 'hingga'), en, btn('Simpan', 'pri', async () => { const { error } = await client.rpc('wa_settings_set', { p_days: boxes.map((x, i) => x.checked ? i : -1).filter((i) => i >= 0), p_start: st.value, p_end: en.value }); if (error) throw error; alert('Disimpan.'); }));
+  c.append(days, r); m.append(c);
+  await loadTemplates();
+  const t = mk('div', 'card'), tn = mk('input'), tb = mk('textarea'); tn.placeholder = 'Nama templat (cth. Harga Axia)'; tb.rows = 4; tb.placeholder = 'Isi mesej. Guna {nama} dan {Hai|Salam}.'; tb.style.marginTop = '8px';
+  t.append(mk('b', '', 'Templat mesej'), mk('p', 'mut', 'Digunakan dalam Inbox (balasan pantas) dan Message Blaster.'), tn, tb,
+    btn('Simpan templat', 'pri', async () => { if (!tn.value.trim() || !tb.value.trim()) throw new Error('Isi nama dan mesej.'); const { error } = await client.from('wa_templates').insert({ name: tn.value.trim(), body: tb.value.trim() }); if (error) throw error; go('tetapan'); }));
+  for (const x of templates) { const r2 = mk('div', 'row'); r2.style.cssText = 'padding:10px 0;border-top:1px solid var(--ln);margin-top:10px'; const d = mk('div'); d.style.flex = '1'; d.append(mk('b', '', x.name), mk('div', 'mut', x.body)); r2.append(d, btn('Padam', 'sm bad', async () => { if (confirm('Padam templat?')) { await client.from('wa_templates').delete().eq('id', x.id); go('tetapan'); } })); t.append(r2); }
+  m.append(t);
 }
+
+const VIEWS = { dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
 
 // ---------- Realtime: chat masuk serta-merta ----------
 let rtTimer = null;
 function liveRefresh() {
   clearTimeout(rtTimer);
-  rtTimer = setTimeout(() => { if (tab !== 'inbox' || !$('ix-s')) return; loadContacts(); if (selChat) openChat(selChat); }, 250);
+  rtTimer = setTimeout(() => { updateBadge(); if (view !== 'inbox' || !$('ix-list')) return; loadList(); if (ixSel) openChat(ixSel.id, true); }, 300);
 }
-client.channel('wa-live')
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
-  .subscribe();
-
-const RENDER = { sesi: renderSesi, inbox: renderInbox, kempen: renderKempen, auto: renderAuto, set: renderSet };
-async function show(t) {
-  tab = t; clearInterval(timer); clearInterval(qrTimer);
-  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
-  for (const k of Object.keys(RENDER)) $('v-' + k).hidden = k !== t;
-  await RENDER[t]().catch((e) => $('v-' + t).append(mk('p', 'mut', 'Ralat: ' + e.message)));
-  if (t === 'inbox') timer = setInterval(() => { loadContacts(); if (selChat) openChat(selChat); }, 20000);
-}
-$('tabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
 
 (async () => {
   const { data: { session } } = await client.auth.getSession();
-  if (!session) { $('msg').replaceChildren(mk('p', '', 'Sila log masuk di sistem dahulu, kemudian buka semula halaman ini.')); return; }
+  if (!session) { $('main').replaceChildren(mk('p', '', 'Sila log masuk di sistem dahulu, kemudian buka semula halaman ini.')); return; }
   const { data: p } = await client.from('profiles').select('id,full_name,role,enabled,permissions').eq('id', session.user.id).maybeSingle();
   me = p; isOwner = p?.enabled === true && p.role === 'owner';
-  if (!(isOwner || (p?.enabled === true && p.permissions?.wa === true))) { $('msg').replaceChildren(mk('p', '', 'Anda tiada akses ke modul WhatsApp. Minta owner benarkan.')); return; }
-  $('who').textContent = p.full_name || ''; $('msg').remove(); show('sesi');
+  if (!(isOwner || (p?.enabled === true && p.permissions?.wa === true))) { $('main').replaceChildren(mk('p', '', 'Anda tiada akses ke modul WhatsApp. Minta owner benarkan.')); return; }
+  const who = $('who'); who.append(mk('b', '', p.full_name || ''), mk('span', '', isOwner ? 'Owner' : 'Staff'));
+  client.channel('wa-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
+    .subscribe();
+  const start = new URLSearchParams(location.search).get('v');
+  go(VIEWS[start] ? start : 'dashboard');
 })();
