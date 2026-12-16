@@ -188,7 +188,12 @@ function buildChat(c) {
     if (!data?.length) return; const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
     const a = mk('a', 'btn sm', 'TikTok Lead: ' + (L[data[0].status] || data[0].status)); a.href = '/tiktok-leads.html'; r3.append(a);
   });
-  const r5 = mk('div', 'row'), aiPill = mk('span', 'pill ' + (aiPaused(c) ? 'warn' : 'ok'), aiPaused(c) ? '🤖 AI dijeda hingga ' + fmt(c.ai_paused_until) : '🤖 AI aktif untuk chat ini');
+  const r5 = mk('div', 'row'), aiPill = mk('span', 'pill', '🤖 …');
+  client.rpc('wa_ai_on').then(({ data: on }) => {
+    if (!on) { aiPill.className = 'pill bad'; aiPill.textContent = '🤖 AI chatbot DIMATIKAN – hidupkan di Tetapan'; }
+    else if (aiPaused(c)) { aiPill.className = 'pill warn'; aiPill.textContent = '🤖 AI dijeda untuk chat ini hingga ' + fmt(c.ai_paused_until); }
+    else { aiPill.className = 'pill ok'; aiPill.textContent = '🤖 AI aktif untuk chat ini'; }
+  });
   r5.append(aiPill);
   if (c.ai_temp && TEMP[c.ai_temp]) r5.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
   r5.append(mk('span', 'sp'), aiPaused(c)
@@ -509,8 +514,9 @@ async function vTetapan(m) {
   aiEx.placeholder = 'Maklumat tambahan untuk AI (pilihan). Cth: promosi bulan ini, syarat deposit, cara AI patut sapa pelanggan, loghat yang dibenarkan.';
   const aiL = mk('label'); aiL.style.cssText = 'display:flex;gap:8px;align-items:center;font-weight:600'; aiL.append(aiOn, 'Hidupkan AI chatbot (mod penuh)');
   const aiR = mk('div', 'row'); aiR.style.marginTop = '8px';
-  aiR.append(mk('span', 'mut', 'Had balasan AI sehari'), aiLim, mk('span', 'sp'), btn('Simpan AI', 'pri', async () => { const { error } = await client.rpc('wa_ai_set', { p_enabled: aiOn.checked, p_extra: aiEx.value, p_limit: +aiLim.value }); if (error) throw error; alert(aiOn.checked ? 'AI chatbot DIHIDUPKAN. Ia akan membalas mesej pelanggan baharu.' : 'AI chatbot dimatikan.'); }));
-  ai.append(mk('b', '', '🤖 AI chatbot'), mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff, AI dijeda 24 jam) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI berhenti untuk chat itu selama 12 jam.'), aiL, aiEx, aiR);
+  aiR.append(mk('span', 'mut', 'Had balasan AI sehari'), aiLim, mk('span', 'sp'), btn('Simpan AI', 'pri', async () => { const { error } = await client.rpc('wa_ai_set', { p_enabled: aiOn.checked, p_extra: aiEx.value, p_limit: +aiLim.value }); if (error) throw error; const { data: on } = await client.rpc('wa_ai_on'); aiSt.className = 'pill ' + (on ? 'ok' : 'bad'); aiSt.textContent = on ? 'HIDUP' : 'MATI'; alert(on ? 'AI chatbot DIHIDUPKAN. Ia akan membalas mesej pelanggan yang masuk selepas ini.' : 'AI chatbot dimatikan.'); }));
+  const aiSt = mk('span', 'pill ' + (s.ai_enabled ? 'ok' : 'bad'), s.ai_enabled ? 'HIDUP' : 'MATI'); const aiH = mk('div', 'row'); aiH.append(mk('b', '', '🤖 AI chatbot'), aiSt);
+  ai.append(aiH, mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff, AI dijeda 24 jam) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI berhenti untuk chat itu selama 12 jam.'), aiL, aiEx, aiR);
   m.append(ai);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');

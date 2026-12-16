@@ -1,0 +1,1 @@
+-- V194: wa_ai_on() status AI global untuk paparan Inbox (dijalankan 16 Dis 2026 melalui v194_wa_ai_on)
