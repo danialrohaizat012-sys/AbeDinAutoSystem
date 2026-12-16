@@ -1,0 +1,3 @@
+-- V187: dasar tulis owner untuk kempen & auto-reply, pengawal mula kempen (dijalankan pada Supabase 16 Dis 2026 melalui migration v187_wa_owner_write)
+-- grant insert/update/delete pada wa_campaigns, wa_autoreplies; update(assigned_to, opted_out, unread) pada wa_contacts;
+-- trigger wa_campaign_guard: draf -> running hanya melalui fungsi wa-manager (campaign_start).

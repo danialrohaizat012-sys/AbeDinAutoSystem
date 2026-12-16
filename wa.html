@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WhatsApp – Abe Din Auto</title><link rel="icon" href="icon-admin-32.png">
+<style>
+:root{--bg:#111;--card:#1c1c1c;--ln:#333;--tx:#f3f3f3;--mut:#999;--y:#fbd748;--ok:#3ecf6e;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--ln)}header h1{font-size:17px;margin:0;flex:1}header a{color:var(--y);text-decoration:none}
+nav{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;border-bottom:1px solid var(--ln)}
+nav button,.btn{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer}
+nav button.on,.btn.pri{background:var(--y);color:#111;border-color:var(--y);font-weight:600}.btn.bad{color:var(--bad)}
+main{max-width:1100px;margin:0 auto;padding:14px}.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mut{color:var(--mut);font-size:13px}
+input,select,textarea{background:#111;color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:8px;font:inherit;max-width:100%}textarea{width:100%}
+.pill{padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--ln)}.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.inbox{display:grid;grid-template-columns:300px 1fr;gap:12px}@media(max-width:760px){.inbox{grid-template-columns:1fr}}
+.list{max-height:70vh;overflow:auto}.ct{padding:9px;border-bottom:1px solid var(--ln);cursor:pointer}.ct.on{background:#2a2a2a}.ct b{display:block}
+.thread{height:55vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px}.m{max-width:80%;padding:7px 10px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+.m.in{background:#2b2b2b;align-self:flex-start}.m.out{background:#4a4210;align-self:flex-end}.m small{display:block;color:var(--mut);font-size:11px}
+img.qr{width:260px;max-width:100%;background:#fff;border-radius:10px;padding:8px}[hidden]{display:none!important}
+</style></head><body>
+<header><a href="app.html?admin=1">← Sistem</a><h1>WhatsApp</h1><span id="who" class="mut"></span></header>
+<nav id="tabs"><button data-t="sesi" class="on">Nombor &amp; QR</button><button data-t="inbox">Inbox</button><button data-t="kempen">Kempen</button><button data-t="auto">Auto-reply</button><button data-t="set">Tetapan</button></nav>
+<main id="msg"><p class="mut">Memuatkan…</p></main>
+<main id="v-sesi" hidden></main><main id="v-inbox" hidden></main><main id="v-kempen" hidden></main><main id="v-auto" hidden></main><main id="v-set" hidden></main>
+<script type="module" src="js/wa-manager.js?v=1"></script>
+</body></html>
