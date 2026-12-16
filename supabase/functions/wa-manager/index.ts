@@ -125,11 +125,27 @@ async function aiConfig() {
   if (!key || !model) { const { data: cfg } = await admin.rpc("ai_config_get"); key ||= cfg?.key || ""; model ||= cfg?.model || "claude-haiku-4-5"; }
   return { key, model };
 }
+// Stok ikut katalog awam: cash = harga promo (jika lebih rendah) atau harga asal; loan = loan_price (atau cash);
+// ansuran = kalkulator katalog (faedah flat, kadar/deposit dari catalogue_loan_settings, tempoh ikut tahun kereta).
 async function stockText() {
-  const { data: cars } = await admin.from("vehicles").select("make,model,model_year,mileage_km,asking_price,promo_price,loan_price,monthly_installment,catalogue_status")
-    .eq("is_published", true).in("catalogue_status", ["available", "reserved"]).order("model_year", { ascending: false }).limit(80);
-  const rm = (v: unknown) => v == null || v === "" ? "-" : "RM" + Number(v).toLocaleString("en-MY");
-  return (cars || []).map((c: any) => `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | cash ${rm(c.promo_price || c.asking_price)} | loan ${rm(c.loan_price)}${c.monthly_installment ? ", ansuran ~" + rm(c.monthly_installment) + "/bulan" : ""} | ${c.catalogue_status === "reserved" ? "SUDAH DITEMPAH" : "ada"}`).join("\n") || "(tiada stok diterbitkan)";
+  const [{ data: cars }, { data: cfg }] = await Promise.all([
+    admin.from("vehicles").select("vehicle_id,make,model,model_year,mileage_km,asking_price,promo_price,loan_price,monthly_installment,catalogue_status")
+      .eq("is_published", true).in("catalogue_status", ["available", "reserved"]).order("make").order("model").order("model_year", { ascending: false }).limit(400),
+    admin.from("catalogue_loan_settings").select("rate,deposit_pct").limit(1).maybeSingle(),
+  ]);
+  const rate = cfg?.rate == null ? 6 : Number(cfg.rate), depPct = Number(cfg?.deposit_pct || 0);
+  const rm = (v: number) => "RM" + Math.round(v).toLocaleString("en-MY");
+  const tenure = (y: number) => !y ? 9 : Math.max(5, Math.min(9, 9 - (2016 - y)));
+  const lines = (cars || []).map((c: any) => {
+    const base = Number(c.asking_price || 0), promo = Number(c.promo_price || 0);
+    const cash = promo > 0 && base > 0 && promo < base ? promo : base;
+    const loanP = Number(c.loan_price || 0) || cash;
+    const yrs = tenure(Number(c.model_year) || 0), loan = loanP * (1 - depPct / 100);
+    const monthly = loan * (1 + rate / 100 * yrs) / (yrs * 12);
+    const ad = Number(c.monthly_installment || 0);
+    return `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | LOAN ${loanP ? rm(loanP) : "-"}, ansuran kalkulator ~${rm(monthly)}/bulan (${yrs} tahun, deposit ${depPct ? depPct + "%" : "RM0"})${ad ? " | iklan: dari " + rm(ad) + "/bulan" : ""} | ${c.catalogue_status === "reserved" ? "SUDAH DITEMPAH" : "ADA"} | www.abedinauto.my/k/${encodeURIComponent(c.vehicle_id || "")}/`;
+  });
+  return lines.length ? `(${lines.length} kereta; kadar ${rate}% flat setahun)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut ansuran: jika ada "iklan: dari RMx", sebut "dari RMx sebulan" (harga promosi katalog); jika tiada, sebut "anggaran ~RMy sebulan". Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok diterbitkan)";
 }
 async function runAi(session: string, chatId: string, myAt: string) {
   const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit,ai_guide").eq("id", 1).single();
@@ -158,7 +174,7 @@ Peraturan:
 - Jangan janji diskaun, harga akhir, kelulusan loan, tempahan atau tarikh siap.
 - Tanya maklumat berguna satu demi satu: kereta dicari, bajet bulanan atau cash, cash atau loan, bila boleh datang.
 - Ajak datang tengok dan test drive di kedai.
-- handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta gambar/video kereta tertentu, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
+- handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta video atau gambar tambahan selain yang ada dalam pautan katalog, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
 - temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
 ${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${s.ai_guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + s.ai_guide + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
