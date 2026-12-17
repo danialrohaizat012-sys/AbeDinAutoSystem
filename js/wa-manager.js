@@ -68,7 +68,7 @@ async function downBanner(m) {
   const { data } = await client.from('wa_sessions').select('session,label,phone,status');
   const down = (data || []).filter((x) => x.status !== 'WORKING');
   if (!down.length || view !== v0 || m.querySelector('.downb')) return;
-  const b = mk('div', 'card downb'); b.style.cssText = 'background:#fde8e8;border:1px solid #e0a3a3;color:#8a1c1c';
+  const b = mk('div', 'card downb'); b.style.cssText = 'background:color-mix(in srgb,var(--bad) 14%,var(--card));border:1px solid var(--badln);color:var(--bad)';
   const r = mk('div', 'row'); r.append(mk('b', '', '⚠️ Terputus: ' + down.map((x) => x.label + (x.phone ? ' (' + x.phone + ')' : '') + ' – ' + x.status).join(', ')), mk('span', 'sp'));
   if (view !== 'peranti') r.append(btn('Sambung semula →', 'sm', () => go('peranti')));
   b.append(r, mk('div', 'mut', 'AI dan inbox tidak berfungsi untuk nombor ini. Jika status SCAN_QR_CODE, scan QR semula di Peranti.'));
@@ -536,7 +536,7 @@ async function vIklan(m) {
   const sc = mk('div', 'grid'); sc.style.marginBottom = '14px';
   for (const [v, l, s] of [[sum('chats'), 'Chat dari iklan', rows.length + ' iklan'], [sum('hot'), 'Berminat / rundingan / tempah', ''], [sum('bought'), 'Beli', sum('chats') ? Math.round(sum('bought') / sum('chats') * 100) + '% daripada chat' : '']]) { const c = mk('div', 'card stat'); c.style.margin = '0'; c.append(mk('span', 'mut', l), mk('b', '', String(v)), mk('small', '', s)); sc.append(c); }
   m.append(sc);
-  const note = mk('div', 'card'); note.style.borderColor = '#4a4210';
+  const note = mk('div', 'card'); note.style.borderColor = 'var(--onln)';
   note.append(mk('span', 'mut', 'ℹ Iklan dikesan daripada mesej pertama pelanggan yang datang melalui iklan Click-to-WhatsApp, bermula 16 Dis 2026. "Beli" dikira daripada kontak yang anda tukar ke peringkat Beli dalam Pipeline. Kos iklan boleh dibanding dalam menu Analisis Facebook Ads sistem.'));
   m.append(note);
   const card = mk('div', 'card tw'), tb = mk('table'), hr = mk('tr');
