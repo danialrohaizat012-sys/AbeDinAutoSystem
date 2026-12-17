@@ -625,7 +625,7 @@ async function vTetapan(m) {
   const loadGuide = () => { const v = lSes.value, sa = v ? sessAi[v] : null; gTa.value = v ? (sa?.guide || (isPersonal(v) ? '' : s.ai_guide || '')) : (s.ai_guide || ''); gInfo.textContent = v ? (isPersonal(v) ? 'Panduan PERIBADI untuk ' + sessLabel(v) + (sa?.guide_at ? ' · disimpan ' + fmt(sa.guide_at) : ' · belum disimpan') : 'Panduan khas ' + sessLabel(v) + (sa?.guide ? ' · disimpan ' + fmt(sa.guide_at) : ' (tiada; guna panduan umum)')) : (s.ai_guide_at ? 'Panduan umum · disimpan ' + fmt(s.ai_guide_at) : 'Belum ada panduan umum.'); };
   lSes.onchange = loadGuide;
   gTa.rows = 14; gTa.placeholder = 'Panduan akan muncul di sini selepas AI belajar. Anda boleh edit sebelum simpan.';
-  const lPer = mk('select'); for (const [d, t] of [[7, '1 minggu'], [14, '2 minggu'], [21, '3 minggu'], [30, '1 bulan'], [60, '2 bulan'], [90, '3 bulan']]) { const o = mk('option', '', t); o.value = d; lPer.append(o); } lPer.value = '60';
+  const lPer = mk('select'); for (const [d, t] of [[7, '1 minggu'], [14, '2 minggu'], [21, '3 minggu'], [30, '1 bulan'], [60, '2 bulan'], [90, '3 bulan'], [180, '6 bulan'], [365, '1 tahun']]) { const o = mk('option', '', t); o.value = d; lPer.append(o); } lPer.value = '60';
   const perTxt = () => lPer.options[lPer.selectedIndex].textContent;
   const learnB = btn('📚 Mula belajar', 'pri', async () => {
     const pd = +lPer.value || 60;
@@ -655,7 +655,7 @@ async function vTetapan(m) {
     alert(gTa.value.trim() ? 'Panduan disimpan untuk ' + (v ? sessLabel(v) : 'semua nombor perniagaan') + '.' : 'Panduan dikosongkan.');
   });
   const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(gInfo, mk('span', 'sp'), saveG); loadGuide();
-  lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 3 bulan; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
+  lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 1 tahun; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
   const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
   const st = mk('input'), en = mk('input'); st.type = en.type = 'time'; st.value = String(s.open_start).slice(0, 5); en.value = String(s.open_end).slice(0, 5);
