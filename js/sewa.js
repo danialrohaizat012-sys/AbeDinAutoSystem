@@ -227,6 +227,21 @@ const dmy = s => s ? String(s).slice(0, 10).split('-').reverse().join('/') : '-'
 const hm = s => s ? String(s).slice(0, 5) : '';
 const jenisTxt = j => j === 'chauffeur' ? 'Chauffeur' : 'Pandu Sendiri';
 const when = s => s ? new Date(s).toLocaleString('ms-MY', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+// Penerangan tempoh & tambahan masa untuk perjanjian (supaya pelanggan faham caj)
+function terangMasa(r) {
+  const a = new Date(`${r.ambil_tarikh}T${hm(r.ambil_masa)}`), b = new Date(`${r.pulang_tarikh}T${hm(r.pulang_masa)}`);
+  const h = Math.ceil((b - a) / 36e5 - 1e-9); if (!(h > 0)) return '';
+  const d = Math.floor(h / 24), j = h % 24, tm = Number(r.tambahan_masa) || 0, sh = Number(r.sewa_hari);
+  const out = [];
+  if (sh === 0.5) out.push(`Sewa <b>separuh hari</b> (sehingga 12 jam): tempoh sebenar ${h} jam.`);
+  else {
+    if (d === 0) out.push(`Tempoh sebenar ${h} jam dikira <b>sehari</b> (sewa minimum 24 jam).`);
+    else if (j > 12 && !tm) out.push(`Tempoh sebenar ${d} hari ${j} jam. Lebihan ${j} jam melebihi 12 jam, jadi dikira <b>sehari penuh</b>.`);
+    if (tm > 0) out.push(`Tempoh sebenar ${d ? d + ' hari ' : ''}${j ? j + ' jam' : ''}: caj sewa ${sh || d} hari (${esc(rm(r.caj_sewa))}) + <b>tambahan masa ${j || ''}${j ? ' jam' : ''} (${esc(rm(tm))})</b>.`);
+  }
+  if (!out.length) return '';
+  return `<div class="tmx"><b>ⓘ Tambahan masa:</b> ${out.join(' ')} <span>Lebihan ≤12 jam dicaj ikut harga sejam (had harga separuh hari / sehari); lebihan &gt;12 jam dikira sehari penuh. Lewat pulang dicaj kadar yang sama.</span></div>`;
+}
 function tempoh(r) {
   const a = new Date(`${r.ambil_tarikh}T${hm(r.ambil_masa)}`), b = new Date(`${r.pulang_tarikh}T${hm(r.pulang_masa)}`);
   const h = Math.round((b - a) / 36e5); if (!(h > 0)) return '';
@@ -302,6 +317,7 @@ export function perjanjianHtml(r, opts = {}) {
     .sched thead th{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:#1d2f5c;border-bottom:1.5px solid #c9a24b}
     .sched tbody th{width:22%}
     .num{text-align:right}
+    .tmx{margin-top:6px;padding:5px 7px;border:1px dashed #d9c48f;background:#fffaf0;border-radius:6px;font-size:8.6px;line-height:1.35;color:#1b2236}.tmx b:first-child{color:#1d2f5c}.tmx span{color:#5b6680}
     .calc th{width:auto}.calc tr:not(.tot):not(.dep) th,.calc tr:not(.tot):not(.dep) td{border-bottom:1px solid #eef1f6;padding:3px 0}
     .calc .tot th,.calc .tot td{background:#0f1c3a;color:#e8c875;font-size:12.5px;font-weight:800;padding:6px 8px}
     .calc .tot th{border-radius:6px 0 0 6px} .calc .tot td{border-radius:0 6px 6px 0}
@@ -361,7 +377,7 @@ export function perjanjianHtml(r, opts = {}) {
           <tr><th>Minyak</th><td>${v(r.ambil_minyak)}</td><td>${v(r.pulang_minyak)}</td></tr></tbody></table></div></div>
         <div class="card"><h3>Caj Sewaan</h3><div class="bd"><table class="calc"><tr><th>Sewa (Hari)</th><td class="num">${v(r.sewa_hari ?? '')}</td></tr>${caj}
           <tr class="tot"><th>JUMLAH</th><td class="num">${v(rm(r.jumlah))}</td></tr>
-          <tr class="dep"><th>Sekuriti Deposit</th><td class="num">${v(rm(r.deposit))}</td></tr></table></div></div>
+          <tr class="dep"><th>Sekuriti Deposit</th><td class="num">${v(rm(r.deposit))}</td></tr></table>${terangMasa(r)}</div></div>
         <div class="card pay"><h3>Pembayaran</h3><div class="bd">
           ${agenDoc ? `<table><tr><th>Tempahan melalui</th><td>${v(r.melalui_agen)}</td></tr>${r.telefon_agen ? `<tr><th>No Telefon Agen</th><td>${v(r.telefon_agen)}</td></tr>` : ''}</table>
           <div class="pn">Bayaran sewa dan deposit dibuat kepada agen di atas. Nyatakan No Rujukan <b>${esc(r.ref_no)}</b>.</div>` : `<div class="pw"><img src="${esc(SEWA_QR)}" alt="DuitNow QR">
