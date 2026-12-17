@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V202: model AI WhatsApp = claude-haiku-5-5.
 // V201: amaran WhatsApp ke alert_phone bila AI gagal (cth. kredit Anthropic habis), sekali setiap 6 jam.
 // V200: larangan mutlak sebut harga modal / margin / untung kedai (balasan, follow-up, belajar).
 // V199: AI ikut cara panggilan & gaya setiap chat (mesej lama manusia dalam chat itu jadi rujukan); tempoh belajar hingga 1 tahun.
@@ -144,8 +145,10 @@ async function aiFailAlert(status: number, text: string) {
 }
 const STAGE_ORDER = ["baru", "berminat", "nego", "booking"];
 async function aiConfig() {
-  let key = Deno.env.get("ANTHROPIC_API_KEY") || "", model = Deno.env.get("ANTHROPIC_MODEL") || "";
-  if (!key || !model) { const { data: cfg } = await admin.rpc("ai_config_get"); key ||= cfg?.key || ""; model ||= cfg?.model || "claude-haiku-4-5"; }
+  // WhatsApp guna Haiku 5.5 (10x lebih murah daripada Haiku 4.5); boleh ditukar melalui env WA_AI_MODEL.
+  let key = Deno.env.get("ANTHROPIC_API_KEY") || "";
+  const model = Deno.env.get("WA_AI_MODEL") || "claude-haiku-5-5";
+  if (!key) { const { data: cfg } = await admin.rpc("ai_config_get"); key = cfg?.key || ""; }
   return { key, model };
 }
 // Stok ikut katalog awam (HANYA kereta available): cash = harga promo (jika lebih rendah) atau harga asal;
@@ -221,7 +224,7 @@ ${await stockText()}`;
   }, required: ["reply", "handover", "temperature", "stage"] } };
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 800, temperature: 0.4, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+    body: aiJson({ model, max_tokens: 1500, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Orang ini: ${c.name || "(tiada nama)"}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
@@ -245,7 +248,7 @@ async function askTool(system: string, user: string, tool: any, maxTokens = 3000
   if (!key) throw new Error("AI belum disambung (kunci API tiada).");
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(120000),
-    body: aiJson({ model, max_tokens: maxTokens, temperature: 0.2, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: user }] }),
+    body: aiJson({ model, max_tokens: maxTokens, system, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: user }] }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error("AI gagal: " + (j?.error?.message || r.status));
@@ -306,7 +309,7 @@ skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi
 ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
-    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 800);
+    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 1500);
   return { skip: !!out.skip || !String(out.message || "").trim(), reason: String(out.reason || "").slice(0, 200), message: String(out.message || "").trim().slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
