@@ -1,0 +1,6 @@
+-- V203: Ilmu AI (sudah dijalankan sebagai migration v203_wa_ai_knowledge)
+-- jadual wa_ai_knowledge(topic, content, status pending/approved/rejected, source auto/manual, chats)
+-- RPC owner: wa_knowledge_set, wa_knowledge_add, wa_knowledge_delete; wa_settings.knowledge_learned_at
+-- pg_cron 'wa-knowledge-daily' (15:07 UTC = 11:07 malam MYT) -> wa-manager?learn=<token>
+-- Ilmu baharu = pending; owner dimaklumkan melalui WhatsApp (alert_phone) dengan pautan wa.html?v=ilmu.
+-- AI (balas chat & follow-up, nombor perniagaan) hanya guna ilmu yang diluluskan.

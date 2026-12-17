@@ -41,7 +41,7 @@ function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
 // ---------- Navigasi ----------
-const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
 function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
@@ -577,6 +577,58 @@ async function vAuto(m) {
   if (!data?.length) m.append(mk('p', 'mut', 'Belum ada peraturan auto-reply.'));
 }
 
+// ---------- Ilmu AI (belajar sendiri setiap malam, owner luluskan) ----------
+const K_TOPICS = ['Loan & kelayakan', 'Dokumen', 'Deposit & bayaran', 'Penghantaran', 'Kedai & waktu', 'Proses beli', 'Trade-in', 'Servis & waranti', 'Sewa kereta', 'Cara jawab', 'Lain-lain'];
+async function vIlmu(m) {
+  if (!isOwner) { m.append(head('Ilmu AI', 'Hanya owner.')); return; }
+  const learnB = btn('🔄 Belajar sekarang', '', async () => {
+    learnB.disabled = true; learnB.textContent = 'Sedang belajar…';
+    try { const j = await api('knowledge_learn', {}); alert(j.items ? `AI belajar ${j.items} perkara baharu daripada ${j.chats} chat. Semak di bawah.` : `Tiada ilmu baharu daripada ${j.chats} chat sejak kali terakhir.`); go('ilmu'); }
+    finally { learnB.disabled = false; learnB.textContent = '🔄 Belajar sekarang'; }
+  });
+  m.append(head('🧠 Ilmu AI', 'Setiap malam (11 malam) AI baca chat yang staff balas sendiri hari itu dan catat ilmu baharu. AI hanya guna ilmu yang anda luluskan. Harga & stok sentiasa ikut katalog.', learnB));
+  const { data: rows, error } = await client.from('wa_ai_knowledge').select('*').neq('status', 'rejected').order('created_at', { ascending: false }).limit(500);
+  if (error) throw error;
+  const pend = (rows || []).filter((x) => x.status === 'pending'), appr = (rows || []).filter((x) => x.status === 'approved');
+  const topicSel = (v) => { const t = mk('select'); for (const k of K_TOPICS) { const o = mk('option', '', k); o.value = k; t.append(o); } t.value = K_TOPICS.includes(v) ? v : 'Lain-lain'; return t; };
+  const set = async (id, status, content, topic) => { const { error: e } = await client.rpc('wa_knowledge_set', { p_id: id, p_status: status, p_content: content ?? null, p_topic: topic ?? null }); if (e) throw e; };
+  // Menunggu semakan
+  const pc = mk('div', 'card'), ph = mk('div', 'row'); ph.append(mk('b', '', 'Menunggu semakan'), mk('span', 'pill ' + (pend.length ? 'y' : ''), String(pend.length)), mk('span', 'sp'));
+  const items = [];
+  if (pend.length) ph.append(btn('✓ Lulus semua', 'pri sm', async () => { if (!confirm(`Luluskan semua ${pend.length} ilmu? Pastikan semuanya betul.`)) return; for (const it of items) await set(it.id, 'approved', it.ta.value, it.tp.value); go('ilmu'); }));
+  pc.append(ph);
+  if (!pend.length) pc.append(mk('p', 'mut', 'Tiada ilmu baharu untuk disemak. Anda akan dapat mesej WhatsApp bila ada.'));
+  for (const k of pend) {
+    const box = mk('div'); box.style.cssText = 'padding:10px 0;border-top:1px solid var(--ln);margin-top:10px';
+    const ta = mk('textarea'); ta.rows = 2; ta.value = k.content; const tp = topicSel(k.topic); items.push({ id: k.id, ta, tp });
+    const r = mk('div', 'row'); r.style.marginTop = '6px';
+    r.append(tp, mk('span', 'mut', fmt(k.created_at) + (k.chats ? ' · daripada ' + k.chats + ' chat' : '')), mk('span', 'sp'),
+      btn('✓ Lulus', 'pri sm', async () => { await set(k.id, 'approved', ta.value, tp.value); go('ilmu'); }),
+      btn('✕ Buang', 'sm bad', async () => { await set(k.id, 'rejected'); go('ilmu'); }));
+    box.append(ta, r); pc.append(box);
+  }
+  m.append(pc);
+  // Tambah sendiri
+  const ac = mk('div', 'card'), ata = mk('textarea'), atp = topicSel('Lain-lain'); ata.rows = 2; ata.placeholder = 'Tambah ilmu sendiri. Cth: Penghantaran dalam Kelantan percuma, luar Kelantan ada caj.';
+  const ar = mk('div', 'row'); ar.style.marginTop = '6px'; ar.append(atp, mk('span', 'sp'), btn('Tambah', 'pri', async () => { const { error: e } = await client.rpc('wa_knowledge_add', { p_content: ata.value, p_topic: atp.value }); if (e) throw e; go('ilmu'); }));
+  ac.append(mk('b', '', 'Tambah ilmu sendiri'), ata, ar); m.append(ac);
+  // Ilmu diluluskan (ikut topik)
+  const kc = mk('div', 'card'); kc.append(mk('b', '', `Ilmu yang AI guna (${appr.length})`));
+  if (!appr.length) kc.append(mk('p', 'mut', 'Belum ada ilmu diluluskan.'));
+  for (const t of K_TOPICS) {
+    const list = appr.filter((x) => (K_TOPICS.includes(x.topic) ? x.topic : 'Lain-lain') === t); if (!list.length) continue;
+    { const h = mk('div', 'mut', t); h.style.cssText = 'margin-top:12px;font-weight:600'; kc.append(h); }
+    for (const k of list) {
+      const r = mk('div', 'row'); r.style.cssText = 'padding:6px 0;border-top:1px solid var(--ln)';
+      const d = mk('div', '', k.content); d.style.flex = '1';
+      r.append(d, btn('Edit', 'sm', async () => { const v = prompt('Edit ilmu:', k.content); if (v == null || !v.trim()) return; await set(k.id, 'approved', v); go('ilmu'); }),
+        btn('Padam', 'sm bad', async () => { if (!confirm('Padam ilmu ini? AI tidak akan guna lagi.')) return; const { error: e } = await client.rpc('wa_knowledge_delete', { p_id: k.id }); if (e) throw e; go('ilmu'); }));
+      kc.append(r);
+    }
+  }
+  m.append(kc);
+}
+
 // ---------- Tetapan ----------
 async function vTetapan(m) {
   m.append(head('Tetapan', 'Waktu operasi dan templat mesej.'));
@@ -672,7 +724,7 @@ async function vTetapan(m) {
   m.append(t);
 }
 
-const VIEWS = { followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
+const VIEWS = { ilmu: vIlmu, followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
 
 // ---------- Realtime: chat masuk serta-merta ----------
 let rtTimer = null;
