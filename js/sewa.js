@@ -414,7 +414,7 @@ export function mountSewa(host, ctx) {
   const app = root.getElementById('app');
   const formUrl = ctx.publicFormUrl || new URL(ctx.formPath || 'sewa.html', location.href.split('#')[0].split('?')[0]).href;
   const logoSrc = SEWA_LOGO;
-  const S = { bulan: null, staf: null, wa: null, kereta: [], keretaErr: '', kid: null, rows: [], loaded: false, error: '', filter: 'semua', q: '', view: 'list', id: null, terma: null, urls: {}, msg: '', verification: {}, vLoading: false };
+  const S = { lokasi: [], bulan: null, staf: null, wa: null, kereta: [], keretaErr: '', kid: null, rows: [], loaded: false, error: '', filter: 'semua', q: '', view: 'list', id: null, terma: null, urls: {}, msg: '', verification: {}, vLoading: false };
 
   async function load() {
     S.error = '';
@@ -424,6 +424,7 @@ export function mountSewa(host, ctx) {
       ? 'Jadual Sewa belum wujud. Jalankan V60_SEWA_MIGRATION.sql dalam Supabase SQL Editor.' : error.message;
     const k = await client.from('sewa_kereta').select('*').order('model');
     S.kereta = k.data || []; S.keretaErr = k.error ? k.error.message : '';
+    try { const l = await client.rpc('get_sewa_lokasi'); S.lokasi = Array.isArray(l.data) ? l.data : []; } catch { S.lokasi = []; }
     S.rows = data || []; S.loaded = true;
     const check = await client.from('sewa_customer_verifications').select('agreement_id,identity_status,licence_status,rental_risk_status,notes,reviewed_at,reviewed_by');
     S.verification = Object.fromEntries((check.data || []).map(v => [v.agreement_id, v]));
@@ -653,6 +654,9 @@ export function mountSewa(host, ctx) {
       m.textContent = `${jh() === 'agen' ? 'Harga Agen' : 'Harga Customer'}: ${h.terang}`;
       if (!tulis) return;
       set('sewa_hari', h.hari); set('caj_sewa', h.caj_sewa.toFixed(2)); set('tambahan_masa', h.tambahan_masa.toFixed(2));
+      const cl = n => { const x = (S.lokasi || []).find(l => l.nama === String(n || '').trim()); return x ? Number(x.caj) || 0 : null; };
+      const ca = cl(g('ambil_lokasi')?.value), cp = cl(g('pulang_lokasi')?.value);
+      if (ca !== null || cp !== null) { set('caj_hantar', ((ca || 0) + (cp || 0)).toFixed(2)); m.textContent += ` · Caj hantar/ambil (lokasi tetap): ${fmtRM((ca || 0) + (cp || 0))}${ca === null || cp === null ? ' + lokasi lain (isi sendiri)' : ''}`; }
       set('deposit', h.deposit.toFixed(2)); total();
     };
     g('kereta').addEventListener('change', () => {
@@ -816,12 +820,18 @@ export function mountSewa(host, ctx) {
       ${tanpa.length ? `<section class="card" style="border-color:#5a4a20"><h3>Belum ditetapkan kereta (${tanpa.length})</h3><div class="list">${tanpa.map(r => `<button class="item" data-open="${r.id}"><div><span class="ref">${esc(r.ref_no)}</span><br><b>${esc(r.nama)}</b></div><span class="chip st-${r.status}">${STATUS[r.status]}</span><span class="sub">${esc(r.model)} · ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)} — pilih kereta dalam Edit Dokumen Sewa</span></button>`).join('')}</div></section>` : ''}`;
   }
 
+  const lokRow = (l = {}) => `<div class="row lok-row" style="margin:0 0 6px;gap:6px"><input data-l="nama" placeholder="Nama lokasi, cth: Lapangan Terbang Sultan Ismail Petra" value="${esc(l.nama || '')}" style="flex:3;min-width:170px"><input data-l="caj" type="number" min="0" step="0.01" placeholder="Caj RM" value="${l.caj ?? ''}" style="flex:1;min-width:80px;max-width:120px"><button class="btn" data-a="lok-del" title="Buang">✕</button></div>`;
   function termaView() {
     return `<button class="back" data-a="back">← Senarai Sewa</button><h2>Tetapan</h2>
       ${ctx.manageStaff ? `<section class="card"><h3>No WhatsApp Abedin Car Rental</h3>
         <p class="mute" style="margin-bottom:8px">Pelanggan boleh tekan butang WhatsApp selepas hantar borang. Format: 60123456789</p>
         <div class="row"><input id="wa" inputmode="tel" placeholder="60123456789" value="${esc(S.wa ?? '')}" style="flex:1;min-width:180px"><button class="btn pri" data-a="save-wa">Simpan</button></div>
         <p class="msg" id="w-msg"></p></section>` : ''}
+      ${ctx.manageStaff ? `<section class="card"><h3>Lokasi Tetap Ambil &amp; Pulang</h3>
+        <p class="mute" style="margin-bottom:8px">Pilihan lokasi yang pelanggan boleh tekan dalam borang. Caj (RM) ditambah terus ke Ringkasan Bayaran dan ke "Kira semula" (isi 0 = percuma). Pelanggan masih boleh pilih "Lokasi lain" dan taip sendiri.</p>
+        <div id="lok-rows">${(S.lokasiEdit || S.lokasi || []).map(l => lokRow(l)).join('')}</div>
+        <div class="row" style="margin-top:8px"><button class="btn" data-a="lok-add">+ Tambah lokasi</button><button class="btn pri" data-a="save-lok">Simpan lokasi</button></div>
+        <p class="msg" id="l-msg"></p></section>` : ''}
       <h2 style="margin-top:6px">Terma & Syarat</h2>
       <p class="mute">Teks ini dipaparkan pada borang pelanggan. Setiap perjanjian menyimpan salinan terma pada masa ia dihantar, jadi perubahan tidak menjejaskan perjanjian lama.<br>Format: tulis <b>## Tajuk</b> untuk tajuk bahagian, dan <b>1. teks</b> untuk setiap klausa.</p>
       <section class="card"><textarea id="terma" style="min-height:360px">${S.terma === null ? 'Memuatkan…' : esc(S.terma)}</textarea>
@@ -1073,6 +1083,17 @@ export function mountSewa(host, ctx) {
       const { error } = await client.from('sewa_settings').upsert({ key: 'terma', value: v });
       if (error) { m.textContent = 'Gagal simpan: ' + error.message; m.classList.add('err'); return; }
       S.terma = v; m.textContent = 'Terma disimpan. Borang pelanggan kini memaparkan teks baharu.';
+    } else if (a === 'lok-add') {
+      app.querySelector('#lok-rows').insertAdjacentHTML('beforeend', lokRow()); app.querySelector('#lok-rows .lok-row:last-child input')?.focus();
+    } else if (a === 'lok-del') {
+      t.closest('.lok-row')?.remove();
+    } else if (a === 'save-lok') {
+      const m = app.querySelector('#l-msg');
+      const list = [...app.querySelectorAll('#lok-rows .lok-row')].map(x => ({ nama: x.querySelector('[data-l=nama]').value.trim().slice(0, 200), caj: Math.max(0, Number(x.querySelector('[data-l=caj]').value) || 0) })).filter(x => x.nama);
+      m.textContent = 'Menyimpan…'; m.classList.remove('err');
+      const { error } = await client.from('sewa_settings').upsert({ key: 'lokasi', value: JSON.stringify(list) });
+      if (error) { m.textContent = 'Gagal simpan: ' + error.message; m.classList.add('err'); return; }
+      S.lokasi = list; m.textContent = `${list.length} lokasi disimpan. Borang pelanggan kini memaparkan pilihan ini.`;
     } else if (a === 'save-wa') {
       const v = app.querySelector('#wa').value.replace(/\D/g, '').replace(/^0/, '60'), m = app.querySelector('#w-msg');
       const { error } = await client.from('sewa_settings').upsert({ key: 'whatsapp', value: v });

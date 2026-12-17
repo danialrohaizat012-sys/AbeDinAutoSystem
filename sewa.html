@@ -121,6 +121,13 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 .sig .line{position:absolute;left:18px;right:18px;bottom:34px;border-bottom:1px dashed #c8cfdd;pointer-events:none}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
 .link{background:none;border:0;color:var(--blue);font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:6px 0}
+.lok{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:2px 0 8px}
+.lok button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink);background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px;cursor:pointer}
+.lok button small{flex:none;font-size:11.5px;font-weight:700;color:var(--muted);background:#f2f4f8;border-radius:999px;padding:2px 8px}
+.lok button.on{border-color:var(--navy);background:#eef2fb;box-shadow:0 0 0 2px rgba(29,47,92,.12)}
+.lok button.on small{background:var(--navy);color:#fff}
+.lok button.lain{color:var(--muted);font-weight:500}
+input.lok-pilih{background:#f6f7fa;color:var(--muted)}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:14.5px;font-weight:500;cursor:pointer;margin:4px 0 0}
 .check input{width:20px;height:20px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--blue)}
 .submit{display:flex;justify-content:center;margin:22px 0 6px}
@@ -270,7 +277,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
           <div class="preview-line"><span>Tempoh sewaan</span><b id="preview-duration"></b></div>
           <div class="preview-line"><span>Jumlah sewa</span><b id="preview-rent"></b></div>
           <div class="preview-line"><span>Deposit keselamatan</span><b id="preview-deposit"></b></div>
-          <div class="preview-total"><span>Jumlah sewa + deposit</span><strong id="preview-total"></strong></div>
+          <div class="preview-total"><span>Jumlah perlu dibayar</span><strong id="preview-total"></strong></div>
           <p class="hint preview-note">Anggaran berdasarkan tarikh dan masa pilihan. Caj tambahan seperti penghantaran atau pemandu, jika ada, akan dimaklumkan kemudian.</p>
         </div>
       </div>
@@ -309,11 +316,11 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       <h2><span class="n">3</span>Penghantaran &amp; Pengambilan</h2>
       <h3>Ambil</h3>
       <div class="grid">
-        <div class="field full"><label for="ambil_lokasi">1. Lokasi <span class="req">*</span></label><input id="ambil_lokasi" name="ambil_lokasi" placeholder="cth: Lapangan Terbang Sultan Ismail Petra" maxlength="200" required><div class="msg">Sila masukkan lokasi ambil.</div></div>
+        <div class="field full"><label for="ambil_lokasi">1. Lokasi <span class="req">*</span></label><div class="lok" id="lok-ambil" hidden></div><input id="ambil_lokasi" name="ambil_lokasi" placeholder="cth: Lapangan Terbang Sultan Ismail Petra" maxlength="200" required><div class="msg">Sila masukkan lokasi ambil.</div></div>
       </div>
       <h3>Pulang</h3>
       <div class="grid">
-        <div class="field full"><label for="pulang_lokasi">1. Lokasi <span class="req">*</span></label><input id="pulang_lokasi" name="pulang_lokasi" maxlength="200" required><div class="row" style="margin:6px 0 0;justify-content:flex-start"><label class="check" style="font-size:13.5px"><input type="checkbox" id="sama"> Sama seperti lokasi ambil</label></div><div class="msg">Sila masukkan lokasi pulang.</div></div>
+        <div class="field full"><label for="pulang_lokasi">1. Lokasi <span class="req">*</span></label><div class="lok" id="lok-pulang" hidden></div><input id="pulang_lokasi" name="pulang_lokasi" maxlength="200" required><div class="row" style="margin:6px 0 0;justify-content:flex-start"><label class="check" style="font-size:13.5px"><input type="checkbox" id="sama"> Sama seperti lokasi ambil</label></div><div class="msg">Sila masukkan lokasi pulang.</div></div>
         <div class="full hint" id="tempoh"></div>
         <div class="full anggar" id="anggar" hidden></div>
         <div class="field full" id="f-bayar"><label>Pilihan Bayaran <span class="req">*</span></label>
@@ -647,12 +654,38 @@ $('#pb-copy').addEventListener('click', async () => {
   setTimeout(() => b.textContent = 'Salin No. Akaun', 2000);
 });
 
-// ---------- Lokasi pulang sama ----------
+// ---------- Lokasi (pilihan tetap dari Tetapan + lokasi lain) ----------
+let LOKASI = [];
+const cajLok = nama => { const x = LOKASI.find(l => l.nama === String(nama || '').trim()); return x ? Number(x.caj) || 0 : null; };
+const cajTxt = c => c > 0 ? '+' + rmF(c) : 'Percuma';
+function lukisLok(jenis) {
+  const box = $('#lok-' + jenis), inp = $('#' + jenis + '_lokasi');
+  if (!LOKASI.length) { box.hidden = true; return; }
+  const sama = jenis === 'pulang' && $('#sama').checked;
+  box.hidden = sama;
+  const v = inp.value.trim(), pilih = LOKASI.some(l => l.nama === v);
+  box.innerHTML = LOKASI.map((l, i) => `<button type="button" data-i="${i}" class="${v === l.nama ? 'on' : ''}"><span>${escH(l.nama)}</span><small>${cajTxt(Number(l.caj) || 0)}</small></button>`).join('')
+    + `<button type="button" class="lain${!pilih && inp.dataset.lain ? ' on' : ''}" data-i="lain"><span>📍 Lokasi lain (taip sendiri)</span></button>`;
+  inp.readOnly = sama || pilih; inp.classList.toggle('lok-pilih', pilih && !sama);
+  inp.placeholder = pilih ? '' : LOKASI.length ? 'Taip alamat / lokasi lain' : 'cth: Lapangan Terbang Sultan Ismail Petra';
+}
+['ambil', 'pulang'].forEach(jenis => $('#lok-' + jenis).addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const inp = $('#' + jenis + '_lokasi');
+  if (b.dataset.i === 'lain') { inp.value = ''; inp.dataset.lain = '1'; inp.readOnly = false; lukisLok(jenis); inp.focus(); }
+  else { inp.value = LOKASI[+b.dataset.i].nama; delete inp.dataset.lain; clearBad(inp); lukisLok(jenis); }
+  if (jenis === 'ambil' && $('#sama').checked) $('#pulang_lokasi').value = inp.value;
+  tempoh();
+}));
+client.rpc('get_sewa_lokasi').then(({ data }) => { LOKASI = Array.isArray(data) ? data : []; lukisLok('ambil'); lukisLok('pulang'); }).catch(() => {});
 $('#sama').addEventListener('change', e => {
   const p = $('#pulang_lokasi');
-  if (e.target.checked) { p.value = $('#ambil_lokasi').value; p.readOnly = true; clearBad(p); } else p.readOnly = false;
+  if (e.target.checked) { p.value = $('#ambil_lokasi').value; clearBad(p); }
+  lukisLok('pulang'); if (!e.target.checked && !LOKASI.length) p.readOnly = false;
+  tempoh();
 });
-$('#ambil_lokasi').addEventListener('input', e => { if ($('#sama').checked) $('#pulang_lokasi').value = e.target.value; });
+$('#ambil_lokasi').addEventListener('input', e => { if ($('#sama').checked) $('#pulang_lokasi').value = e.target.value; tempoh(); });
+$('#pulang_lokasi').addEventListener('input', () => tempoh());
 
 // ---------- Tempoh ----------
 function dt(t, m) { return t && m ? new Date(`${t}T${m}`) : null; }
@@ -711,10 +744,16 @@ function tempoh() {
   const h = Math.round((b - a) / 36e5), d = Math.floor(h / 24), r = h % 24;
   $('#tempoh').textContent = `Tempoh sewaan: ${d ? d + ' hari ' : ''}${r ? r + ' jam' : ''}`.trim();
   const m = selectedModel(), an = $('#anggar'), k = isAgen() ? null : kiraBayaran(m, a, b);
+  if (k) {
+    const ca = cajLok($('#ambil_lokasi').value), cp = cajLok($('#pulang_lokasi').value);
+    k.cajHantar = ca || 0; k.cajAmbil = cp || 0;
+    k.lokLain = LOKASI.length > 0 && ((!!$('#ambil_lokasi').value.trim() && ca === null) || (!!$('#pulang_lokasi').value.trim() && cp === null));
+    k.total = Math.round((k.total + k.cajHantar + k.cajAmbil) * 100) / 100;
+  }
   BAYARAN = k;
   if (k && k.separuh) $('#tempoh').textContent += ' · Sewa separuh hari';
   paparPreviewHarga(k,a,b);
-  $('#pb-dep').textContent = k && k.deposit ? `Deposit ${rmF(k.deposit)} sekarang, baki ${rmF(k.jumlahSewa)} semasa ambil kenderaan` : 'Baki dibayar semasa ambil kenderaan';
+  $('#pb-dep').textContent = k && k.deposit ? `Deposit ${rmF(k.deposit)} sekarang, baki ${rmF(k.total - k.deposit)} semasa ambil kenderaan` : 'Baki dibayar semasa ambil kenderaan';
   $('#pb-penuh').textContent = k ? `${rmF(k.total)} sekali gus (sewa + deposit)` : 'Sewa + deposit sekali gus';
   amaunBayar();
   if (!k) { an.hidden = true; return; }
@@ -723,6 +762,8 @@ function tempoh() {
       : `<div class="r"><span>${k.label}</span><span>${rmF(k.sewa)}</span></div>
     ${k.baki ? `<div class="r"><span>Tambahan masa <small>(${k.baki} jam)</small></span><span>${rmF(k.tambahan)}</span></div>` : ''}
     ${k.baki ? `<div class="r"><span><b>Jumlah sewa</b></span><span>${rmF(k.jumlahSewa)}</span></div>` : ''}`}
+    ${k.cajHantar ? `<div class="r"><span>Caj penghantaran <small>(${escH($('#ambil_lokasi').value.trim())})</small></span><span>${rmF(k.cajHantar)}</span></div>` : ''}
+    ${k.cajAmbil ? `<div class="r"><span>Caj pengambilan <small>(${escH($('#pulang_lokasi').value.trim())})</small></span><span>${rmF(k.cajAmbil)}</span></div>` : ''}
     ${k.deposit ? `<div class="r"><span>Sekuriti deposit <small>(dipulangkan)</small></span><span>${rmF(k.deposit)}</span></div>` : ''}
     <div class="tot"><span>Jumlah perlu dibayar</span><b>${rmF(k.total)}</b></div>
     ${k.terangTambahan || k.terangBulat ? `<div class="tm-info"><b>ⓘ Penerangan tambahan masa</b>
@@ -731,7 +772,7 @@ function tempoh() {
       <li>Lebihan <b>12 jam ke bawah</b> dicaj ikut harga sejam${k.hJam ? ` (${rmF(k.hJam)}/jam)` : ''}, tetapi tidak melebihi harga ${k.sep > 0 ? `separuh hari (${rmF(k.sep)})` : 'sehari'}.</li>
       <li>Lebihan <b>lebih 12 jam</b> dikira sehari penuh.</li>
       <li>Tip: pulangkan kenderaan pada jam yang sama anda ambil untuk elak caj tambahan masa.</li></ul></div>` : ''}
-    <div class="note">Caj penghantaran &amp; pengambilan (RM15 dalam 10KM), pemandu tambahan dan perlindungan imbuhan (jika ada) akan dimaklumkan oleh Abe Din Car Rental.</div>`;
+    <div class="note">${k.lokLain ? '<b>Lokasi lain:</b> caj penghantaran / pengambilan ke lokasi yang anda taip (RM15 dalam 10KM, lebih 10KM RM1.50/KM), pemandu' : LOKASI.length ? 'Caj di luar waktu 08:00–17:00, pemandu' : 'Caj penghantaran &amp; pengambilan (RM15 dalam 10KM), pemandu'} tambahan dan perlindungan imbuhan (jika ada) akan dimaklumkan oleh Abe Din Car Rental.</div>`;
   an.hidden = false;
 }
 ['ambil_tarikh', 'ambil_masa', 'pulang_tarikh', 'pulang_masa'].forEach(id => $('#' + id).addEventListener('input', () => { tempoh(); semakAda(); if (id.endsWith('tarikh')) lukisKal(); }));
@@ -854,7 +895,7 @@ function renderBookingReview(){
  const rows=[['Kenderaan',v('model')],['Pelanggan',v('nama')],['Ambil',dmy(v('ambil_tarikh'))+' '+v('ambil_masa')],['Lokasi ambil',v('ambil_lokasi')],['Pulang',dmy(v('pulang_tarikh'))+' '+v('pulang_masa')],['Lokasi pulang',v('pulang_lokasi')],['Pilihan bayaran',choice==='penuh'?'Bayar penuh':choice==='deposit'?'Deposit dahulu':'Belum dipilih']];
  if(isAgen())rows.push(['Tandatangan pelanggan',signLater()?'Melalui pautan selepas borang dihantar':'Di peranti ini']);
  if(isAgen())rows.push(['Agen',v('nama_agen')],['Harga agen kepada pelanggan',Number(v('harga_jual_agen'))>0?rmF(Number(v('harga_jual_agen'))):'']);
- if(k){if(k.baki)rows.push(['Tambahan masa',`${k.baki} jam — ${rmF(k.tambahan)}`]);rows.push(['Jumlah sewa',rmF(k.jumlahSewa)],['Deposit',rmF(k.deposit)],['Jumlah sewa + deposit',rmF(k.total)],['Anggaran bayaran pilihan',rmF(choice==='penuh'?k.total:k.deposit)])}
+ if(k){if(k.baki)rows.push(['Tambahan masa',`${k.baki} jam — ${rmF(k.tambahan)}`]);rows.push(['Jumlah sewa',rmF(k.jumlahSewa)]);if(k.cajHantar||k.cajAmbil)rows.push(['Caj penghantaran / pengambilan',rmF(k.cajHantar+k.cajAmbil)]);rows.push(['Deposit',rmF(k.deposit)],['Jumlah perlu dibayar',rmF(k.total)],['Anggaran bayaran pilihan',rmF(choice==='penuh'?k.total:k.deposit)])}
  list.replaceChildren();for(const [label,value] of rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value||'—';row.append(dt,dd);list.append(row)}
 }
 $('#review-edit').addEventListener('click',()=>showBookingStep(0));
@@ -970,7 +1011,7 @@ function showDone(ref, p) {
   $('#done-pilihan').textContent = p.pilihan_bayaran === 'penuh' ? 'Pilihan bayaran: Bayar Penuh' : 'Pilihan bayaran: Bayar Deposit Dahulu';
   $('#done-bayar').innerHTML = k ? `Anggaran jumlah perlu dibayar: <b>${rmF(k.total)}</b><br><small style="color:var(--muted)">Sewa ${rmF(k.jumlahSewa)}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''}</small>` : '';
   if (waNumber) {
-    const msg = `Salam Abedin Car Rental, saya telah menghantar Perjanjian Sewa.\n\nNo Rujukan: ${ref}\nNama: ${p.nama}${p.is_agen ? '\nAgen: ' + p.nama_agen + (p.telefon_agen ? ' (' + p.telefon_agen + ')' : '') + '\nHarga agen kepada pelanggan: ' + rmF(Number(p.harga_jual_agen)) : ''}\nSewaan: ${p.jenis_sewa === 'chauffeur' ? 'Chauffeur' : 'Pandu Sendiri'}\nModel: ${p.model}\nBayaran: ${p.pilihan_bayaran === 'penuh' ? 'Bayar Penuh' : 'Deposit Dahulu'}\nAmbil: ${p.ambil_lokasi}, ${dmy(p.ambil_tarikh)} ${p.ambil_masa}\nPulang: ${p.pulang_lokasi}, ${dmy(p.pulang_tarikh)} ${p.pulang_masa}` + (k ? `\n\nAnggaran bayaran: ${rmF(k.total)} (sewa ${rmF(k.jumlahSewa)}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''})` : '');
+    const msg = `Salam Abedin Car Rental, saya telah menghantar Perjanjian Sewa.\n\nNo Rujukan: ${ref}\nNama: ${p.nama}${p.is_agen ? '\nAgen: ' + p.nama_agen + (p.telefon_agen ? ' (' + p.telefon_agen + ')' : '') + '\nHarga agen kepada pelanggan: ' + rmF(Number(p.harga_jual_agen)) : ''}\nSewaan: ${p.jenis_sewa === 'chauffeur' ? 'Chauffeur' : 'Pandu Sendiri'}\nModel: ${p.model}\nBayaran: ${p.pilihan_bayaran === 'penuh' ? 'Bayar Penuh' : 'Deposit Dahulu'}\nAmbil: ${p.ambil_lokasi}, ${dmy(p.ambil_tarikh)} ${p.ambil_masa}\nPulang: ${p.pulang_lokasi}, ${dmy(p.pulang_tarikh)} ${p.pulang_masa}` + (k ? `\n\nAnggaran bayaran: ${rmF(k.total)} (sewa ${rmF(k.jumlahSewa)}${k.cajHantar || k.cajAmbil ? ' + caj hantar/ambil ' + rmF(k.cajHantar + k.cajAmbil) : ''}${k.deposit ? ' + deposit ' + rmF(k.deposit) : ''})` : '');
     const a = $('#wa'); a.href = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`; a.hidden = false;
   }
   const pbx = document.querySelector('.paybox'), nx = document.querySelector('#done .next');
