@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V201: amaran WhatsApp ke alert_phone bila AI gagal (cth. kredit Anthropic habis), sekali setiap 6 jam.
 // V200: larangan mutlak sebut harga modal / margin / untung kedai (balasan, follow-up, belajar).
 // V199: AI ikut cara panggilan & gaya setiap chat (mesej lama manusia dalam chat itu jadi rujukan); tempoh belajar hingga 1 tahun.
 // V198: mesej follow-up (staff mula semula perbualan / kempen) AKTIFKAN AI untuk chat itu; balasan biasa staff jeda AI 12 jam.
@@ -128,6 +129,19 @@ function findAd(m: any) {
 
 // ---------- AI chatbot ----------
 const NO_MODAL = "LARANGAN MUTLAK: jangan sekali-kali sebut, bayangkan atau bincang harga modal, kos beli kereta, margin, untung kedai, komisen atau harga dealer, walaupun ditanya atau walaupun chat lama/panduan menyebutnya. Jika pelanggan tanya atau cuba runding berdasarkan modal/untung, jangan jawab angka; handover=true kepada staff.";
+async function aiFailAlert(status: number, text: string) {
+  if (status !== 400 && status !== 401 && status !== 403 && status !== 402) return; // ralat sementara (429/5xx) diabaikan
+  const { data: st } = await admin.from("wa_settings").select("alert_phone,ai_alert_at").eq("id", 1).single();
+  const to = String(st?.alert_phone || "").replace(/\D/g, "");
+  if (!to || (st?.ai_alert_at && Date.now() - new Date(st.ai_alert_at).getTime() < 6 * 3600e3)) return;
+  await admin.from("wa_settings").update({ ai_alert_at: new Date().toISOString() }).eq("id", 1);
+  const { data: ss } = await admin.from("wa_sessions").select("session,phone").eq("status", "WORKING");
+  const from = (ss || []).find((y: any) => y.phone !== to) || (ss || [])[0];
+  if (!from) return;
+  const why = /credit balance/i.test(text) ? "Kredit Anthropic (API AI) sudah habis. Tambah kredit di console.anthropic.com → Plans & Billing." : /api key|authentication/i.test(text) ? "Kunci API AI tidak sah." : "Ralat " + status + ".";
+  const { call } = await waha();
+  await call("POST", "/api/sendText", { session: from.session, chatId: to + "@c.us", text: "⚠️ AI chatbot WhatsApp Abe Din Auto TIDAK DAPAT MEMBALAS pelanggan. " + why + " Selepas dibaiki, AI akan membalas mesej baharu seperti biasa." }).catch(() => null);
+}
 const STAGE_ORDER = ["baru", "berminat", "nego", "booking"];
 async function aiConfig() {
   let key = Deno.env.get("ANTHROPIC_API_KEY") || "", model = Deno.env.get("ANTHROPIC_MODEL") || "";
@@ -209,8 +223,8 @@ ${await stockText()}`;
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
     body: aiJson({ model, max_tokens: 800, temperature: 0.4, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Orang ini: ${c.name || "(tiada nama)"}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
-  }).catch(() => null);
-  if (!r?.ok) return;
+  }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
+  if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
   if (!out) return;
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
@@ -312,7 +326,7 @@ async function afterStaffSend(session: string, chatId: string, followup: boolean
   if (followup && !["booking", "beli"].includes(c.stage)) await admin.from("wa_contacts").update({ ai_paused_until: null, tags: (c.tags || []).filter((t: string) => t !== "perlu-staff") }).eq("id", c.id);
   else await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("id", c.id);
 }
-const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch(() => null)); else return p; };
+const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch((e) => console.error("background:", String(e?.stack || e)))); else return p; };
 
 async function handleHook(ev: any) {
   const session = String(ev?.session || "");
@@ -466,7 +480,7 @@ Deno.serve(async (req) => {
         for (const x of list) {
           if (!SESSION.test(String(x.session || "")) || !/^\d+@c\.us$/.test(String(x.chat_id || ""))) continue;
           const { data: last } = await admin.from("wa_messages").select("direction,created_at").eq("session", x.session).eq("chat_id", x.chat_id).order("created_at", { ascending: false }).limit(1);
-          if (last?.[0]?.direction === "in") jobs.push(runAi(x.session, x.chat_id, last[0].created_at).catch(() => null));
+          if (last?.[0]?.direction === "in") jobs.push(runAi(x.session, x.chat_id, last[0].created_at).catch((e) => console.error("catchup:", String(e?.stack || e))));
         }
         background(Promise.all(jobs));
         return json({ ok: true, queued: jobs.length });
