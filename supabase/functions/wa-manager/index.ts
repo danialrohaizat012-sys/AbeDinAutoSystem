@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V197: watchdog (?watch=, cron 3 minit): mula semula sesi yang STOPPED/FAILED; beri amaran WhatsApp ke alert_phone bila nombor terputus / perlu scan QR.
 // V196: tetapan AI ikut nombor (wa_session_ai): profil bisnes/peribadi, hidup/mati, persona & panduan sendiri.
 // V195: Follow-up AI – mesej susulan peribadi setiap pelanggan (pratonton dahulu, ikut had batch + rehat).
 // V193: belajar dari chat lama (sync 2 bulan + ringkasan panduan ai_guide yang owner semak dahulu).
@@ -338,6 +339,51 @@ async function handleHook(ev: any) {
   return json({ ok: true, replied: rule.id });
 }
 
+// ---------- Watchdog sambungan ----------
+async function watchdog() {
+  const { call } = await waha();
+  const { data: all } = await admin.from("wa_sessions").select("*").order("created_at");
+  const { data: st } = await admin.from("wa_settings").select("alert_phone").eq("id", 1).single();
+  const alertTo = String(st?.alert_phone || "").replace(/\D/g, "");
+  const now: Record<string, string> = {}, restarted: string[] = [];
+  for (const x of all || []) {
+    let r = await syncStatus(call, x.session);
+    if (["STOPPED", "FAILED"].includes(r.status)) { // cuba sambung semula tanpa scan
+      await call("POST", `/api/sessions/${x.session}/start`).catch(() => null); restarted.push(x.session);
+      await sleep(5000); r = await syncStatus(call, x.session);
+    }
+    now[x.session] = r.status;
+  }
+  const notify = async (exclude: string, text: string) => {
+    if (!alertTo) return false;
+    const from = (all || []).find((y: any) => now[y.session] === "WORKING" && y.session !== exclude && y.phone !== alertTo)
+      || (all || []).find((y: any) => now[y.session] === "WORKING" && y.session !== exclude);
+    if (!from) return false;
+    const r = await call("POST", "/api/sendText", { session: from.session, chatId: alertTo + "@c.us", text });
+    return r.ok;
+  };
+  const sent: string[] = [];
+  for (const x of all || []) {
+    const name = `${x.label}${x.phone ? " (" + x.phone + ")" : ""}`;
+    if (now[x.session] === "WORKING") {
+      if (x.down_since || x.alerted_at) {
+        if (x.alerted_at) await notify(x.session, `✅ WhatsApp ${name} sudah bersambung semula dengan sistem Abe Din Auto. AI kembali aktif di nombor ini.`);
+        await admin.from("wa_sessions").update({ down_since: null, alerted_at: null }).eq("session", x.session);
+      }
+      continue;
+    }
+    const since = x.down_since || new Date().toISOString();
+    if (!x.down_since) await admin.from("wa_sessions").update({ down_since: since }).eq("session", x.session);
+    if (Date.now() - new Date(since).getTime() < 5 * 60e3) continue; // beri masa sambung semula sendiri
+    if (x.alerted_at && Date.now() - new Date(x.alerted_at).getTime() < 6 * 3600e3) continue; // ulang amaran setiap 6 jam
+    const qr = now[x.session] === "SCAN_QR_CODE";
+    const ok = await notify(x.session, `⚠️ WhatsApp ${name} TERPUTUS daripada sistem Abe Din Auto (status: ${now[x.session]}). AI dan inbox tidak berfungsi untuk nombor ini.\n` +
+      (qr ? "Sila scan QR semula: buka www.abedinauto.my → WhatsApp → Peranti → Scan QR, kemudian di telefon: WhatsApp → Peranti dipautkan → Pautkan peranti." : "Sistem sedang cuba sambung semula. Jika masih terputus, buka WhatsApp → Peranti dalam sistem."));
+    if (ok) { await admin.from("wa_sessions").update({ alerted_at: new Date().toISOString() }).eq("session", x.session); sent.push(x.session); }
+  }
+  return json({ ok: true, status: now, restarted, alerted: sent });
+}
+
 // ---------- Pusingan kempen (maks. satu mesej setiap panggilan) ----------
 async function runCampaigns() {
   if (!(await inOpenHours())) return json({ skip: "luar_waktu" });
@@ -382,11 +428,12 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = new URL(req.url);
-    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix");
-    if (hook || run || fix) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix });
+    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch");
+    if (hook || run || fix || watch) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
+      if (watch) return await watchdog();
       return hook ? await handleHook(await req.json().catch(() => ({}))) : await runCampaigns();
     }
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");

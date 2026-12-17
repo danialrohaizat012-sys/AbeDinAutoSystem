@@ -60,6 +60,19 @@ async function go(v) {
   view = v; clearInterval(timer); clearInterval(qrTimer); timer = qrTimer = null;
   renderNav(); const m = $('main'); m.replaceChildren();
   try { await VIEWS[v](m); } catch (e) { m.append(mk('p', 'mut', 'Ralat: ' + (e.message || e))); }
+  downBanner(m);
+}
+// Banner merah bila mana-mana nombor terputus (dikemas kini oleh watchdog setiap 3 minit)
+async function downBanner(m) {
+  const v0 = view;
+  const { data } = await client.from('wa_sessions').select('session,label,phone,status');
+  const down = (data || []).filter((x) => x.status !== 'WORKING');
+  if (!down.length || view !== v0 || m.querySelector('.downb')) return;
+  const b = mk('div', 'card downb'); b.style.cssText = 'background:#fde8e8;border:1px solid #e0a3a3;color:#8a1c1c';
+  const r = mk('div', 'row'); r.append(mk('b', '', '⚠️ Terputus: ' + down.map((x) => x.label + (x.phone ? ' (' + x.phone + ')' : '') + ' – ' + x.status).join(', ')), mk('span', 'sp'));
+  if (view !== 'peranti') r.append(btn('Sambung semula →', 'sm', () => go('peranti')));
+  b.append(r, mk('div', 'mut', 'AI dan inbox tidak berfungsi untuk nombor ini. Jika status SCAN_QR_CODE, scan QR semula di Peranti.'));
+  m.prepend(b);
 }
 
 // ---------- Dashboard ----------
@@ -591,6 +604,11 @@ async function vTetapan(m) {
     pc.append(r1, per);
   }
   m.append(pc);
+  // --- Amaran terputus ---
+  const ac = mk('div', 'card'), ap = mk('input'); ap.value = s.alert_phone || ''; ap.placeholder = 'cth. 60146081909'; ap.style.width = '180px';
+  const ar = mk('div', 'row'); ar.append(mk('span', 'mut', 'Hantar amaran ke nombor'), ap, mk('span', 'sp'), btn('Simpan', 'pri', async () => { const { error } = await client.rpc('wa_alert_phone_set', { p_phone: ap.value }); if (error) throw error; alert(ap.value.trim() ? 'Amaran akan dihantar ke ' + ap.value.trim() + '.' : 'Amaran dimatikan.'); }));
+  ac.append(mk('b', '', '🔔 Amaran bila nombor terputus'), mk('p', 'mut', 'Sistem semak semua nombor setiap 3 minit. Jika sesi berhenti, ia cuba sambung semula sendiri. Jika masih terputus lebih 5 minit (atau perlu scan QR), mesej WhatsApp amaran dihantar ke nombor ini daripada nombor lain yang masih bersambung, dan mesej sekali lagi bila sudah pulih. Kosongkan untuk matikan.'), ar);
+  m.append(ac);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');
   await loadSessions();
