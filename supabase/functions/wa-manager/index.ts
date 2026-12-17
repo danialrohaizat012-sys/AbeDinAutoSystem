@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V198: mesej follow-up (staff mula semula perbualan / kempen) AKTIFKAN AI untuk chat itu; balasan biasa staff jeda AI 12 jam.
 // V197: watchdog (?watch=, cron 3 minit): mula semula sesi yang STOPPED/FAILED; beri amaran WhatsApp ke alert_phone bila nombor terputus / perlu scan QR.
 // V196: tetapan AI ikut nombor (wa_session_ai): profil bisnes/peribadi, hidup/mati, persona & panduan sendiri.
 // V195: Follow-up AI – mesej susulan peribadi setiap pelanggan (pratonton dahulu, ikut had batch + rehat).
@@ -289,6 +290,19 @@ async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
   await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 24 * 3600e3).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(0, 500) }).eq("id", c.id);
 }
+// Follow-up = staff memulakan semula perbualan: tiada mesej pelanggan yang belum dijawab (mesej terakhir dari kedai) atau mesej pelanggan terakhir > 12 jam lalu.
+async function isFollowup(session: string, chatId: string) {
+  const { data } = await admin.from("wa_messages").select("direction,created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
+  const last = data?.[0];
+  return !last || last.direction === "out" || Date.now() - new Date(last.created_at).getTime() > 12 * 3600e3;
+}
+// Selepas staff hantar: follow-up -> AI aktif (kecuali peringkat Tempah/Beli); balasan biasa -> jeda AI 12 jam.
+async function afterStaffSend(session: string, chatId: string, followup: boolean) {
+  const { data: c } = await admin.from("wa_contacts").select("id,stage,tags").eq("session", session).eq("chat_id", chatId).maybeSingle();
+  if (!c) return;
+  if (followup && !["booking", "beli"].includes(c.stage)) await admin.from("wa_contacts").update({ ai_paused_until: null, tags: (c.tags || []).filter((t: string) => t !== "perlu-staff") }).eq("id", c.id);
+  else await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("id", c.id);
+}
 const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch(() => null)); else return p; };
 
 async function handleHook(ev: any) {
@@ -309,11 +323,13 @@ async function handleHook(ev: any) {
   if (m.fromMe) { // mesej dihantar dari telefon / sistem
     const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
     const upd: Record<string, unknown> = { unread: 0 };
-    if (!same) { // staff menaip dari telefon: rekod & jeda AI 12 jam untuk chat ini
+    let fu: boolean | null = null;
+    if (!same) { // staff menaip dari telefon: rekod; follow-up -> AI aktif, balasan biasa -> jeda 12 jam
+      fu = await isFollowup(session, chatId);
       await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
-      upd.ai_paused_until = new Date(Date.now() + 12 * 3600e3).toISOString();
     }
     await admin.from("wa_contacts").update(upd).eq("session", session).eq("chat_id", chatId);
+    if (fu !== null) await afterStaffSend(session, chatId, fu);
     return json({ ok: true });
   }
   const { data: ins, error: dup } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "in", body, waha_id: m.id || null }).select("created_at").single();
@@ -409,6 +425,7 @@ async function runCampaigns() {
       text = g.message;
     } else text = fill(c.templates[Math.floor(Math.random() * c.templates.length)], ct.name || "");
     const r = await sendText(call, c.session, ct.chat_id, text, c.created_by, "campaign");
+    if (r.ok) await afterStaffSend(c.session, ct.chat_id, true); // kempen/follow-up: AI sedia jawab balasan pelanggan
     await admin.from("wa_campaign_recipients").update({ status: r.ok ? "sent" : "failed", error: r.ok ? null : r.text, sent_at: new Date().toISOString(), body: text }).eq("id", rec.id);
     const sent = c.sent_in_batch + 1, restNow = sent >= c.batch_size;
     const gap = c.gap_min + Math.random() * Math.max(0, c.gap_max - c.gap_min);
@@ -483,8 +500,10 @@ Deno.serve(async (req) => {
       case "reply": { // balasan manual dari Inbox
         const s = sess(), chatId = String(b.chat_id || ""), text = String(b.text || "").trim().slice(0, 4000);
         if (!/^\d+@c\.us$/.test(chatId) || !text) return json({ error: "Mesej atau chat tidak sah." }, 400);
+        const fu = await isFollowup(s, chatId);
         const r = await sendText(call, s, chatId, text, uid, null);
-        if (r.ok) await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("session", s).eq("chat_id", chatId);
+        if (r.ok) await afterStaffSend(s, chatId, fu);
+        if (r.ok) return json({ ok: true, followup: fu });
         return r.ok ? json({ ok: true }) : json({ error: `WAHA ${r.status}: ${r.text}` }, 502);
       }
       case "sync": { // tarik sejarah chat secara berperingkat (UI ulang sehingga done=true). Tiada auto-reply, tiada hantaran.

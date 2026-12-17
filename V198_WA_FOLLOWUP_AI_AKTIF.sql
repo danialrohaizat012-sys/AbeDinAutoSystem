@@ -1,0 +1,5 @@
+-- V198: tiada perubahan skema. Logik dalam wa-manager:
+-- mesej staff yang memulakan semula perbualan (mesej terakhir dari kedai, atau mesej pelanggan terakhir > 12 jam) = follow-up
+--   -> AI diaktifkan untuk chat itu (ai_paused_until = null, buang tag perlu-staff), kecuali peringkat booking/beli.
+-- balasan biasa staff -> AI dijeda 12 jam (seperti dahulu). Kempen/Follow-up AI juga mengaktifkan AI selepas dihantar.
+-- Butang "Follow-up selesai" juga sambung AI.

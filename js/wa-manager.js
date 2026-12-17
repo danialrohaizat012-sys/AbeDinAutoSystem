@@ -188,7 +188,14 @@ function buildChat(c) {
   const fu = mk('input'); fu.type = 'datetime-local'; fu.title = 'Tarikh follow-up'; if (c.follow_up_at) fu.value = toLocalInput(c.follow_up_at);
   const saveFu = async (v) => { const { error } = await client.from('wa_contacts').update({ follow_up_at: v }).eq('id', c.id); if (error) throw error; loadList(); };
   fu.onchange = guard(() => saveFu(fu.value ? new Date(fu.value).toISOString() : null));
-  const fuDone = btn('✓ Follow-up selesai', 'sm', async () => { fu.value = ''; await saveFu(null); });
+  const fuDone = btn('✓ Follow-up selesai', 'sm', async () => {
+    fu.value = ''; await saveFu(null);
+    if (!['booking', 'beli'].includes(c.stage)) { // selepas follow-up, AI sambung jawab balasan pelanggan
+      const t = (c.tags || []).filter((x) => x !== 'perlu-staff');
+      const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error;
+      buildChat({ ...c, follow_up_at: null, ai_paused_until: null, tags: t }); openChat(c.id, true);
+    }
+  });
   const as = mk('select'); as.title = 'Assign kepada staff';
   for (const p of [{ id: '', full_name: '— tiada assign —' }, ...staff]) { const o = mk('option', '', p.full_name || 'Staff'); o.value = p.id; as.append(o); }
   as.value = c.assigned_to || ''; as.onchange = guard(async () => { await client.from('wa_contacts').update({ assigned_to: as.value || null }).eq('id', c.id); });
@@ -223,7 +230,7 @@ function buildChat(c) {
   const send = mk('button', 'btn pri', 'Hantar');
   send.onclick = guard(async () => {
     if (!ta.value.trim() || send.disabled) return; send.disabled = true;
-    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; await openChat(c.id, true); } finally { send.disabled = false; ta.focus(); }
+    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; const { data: c2 } = await client.from('wa_contacts').select('*').eq('id', c.id).maybeSingle(); if (c2) buildChat(c2); await openChat(c.id, true); } finally { send.disabled = false; ta.focus(); }
   });
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
   const r4 = mk('div', 'row'); r4.append(tp, mk('span', 'sp'), send);
