@@ -355,7 +355,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
       <p class="lead">Perkara penting daripada Terma &amp; Syarat:</p>
       <div class="key">
         <div><b>Umur pemandu 23–65 tahun</b>Lesen percubaan (P) tidak diterima</div>
-        <div><b>Sewa minimum 24 jam</b>Lebih 12 jam dikira sehari penuh</div>
+        <div><b>Sewa minimum 24 jam</b>Separuh hari (≤12 jam) untuk kereta terpilih · lebih 12 jam dikira sehari penuh</div>
         <div><b>Deposit RM300–RM3,000</b>Dipulangkan 10–14 hari bekerja</div>
         <div><b>Bahan api paras sama</b>Surcaj sehingga RM300</div>
         <div><b>Dilarang merokok &amp; haiwan</b>Penalti RM500</div>
@@ -531,6 +531,7 @@ function binaPilihan() {
 function paparHarga() {
   const m = selectedModel(), pk = m && Array.isArray(m.pakej) ? m.pakej : [];
   $('#model-harga').innerHTML = isAgen() ? '' : pk.length ? 'Harga sehari: ' + pk.map((x, i) => `<b>${x.hari} hari${i === pk.length - 1 && pk.length > 1 ? '+' : ''} ${rmF(x.harga)}</b>`).join(' · ') : (m && Number(m.harga_hari) > 0 ? `Harga sewa: <b>${rmF(m.harga_hari)} sehari</b>` : '');
+  if (!isAgen() && m && Number(m.harga_separuh) > 0) $('#model-harga').innerHTML += `<br>Separuh hari (sehingga 12 jam): <b>${rmF(m.harga_separuh)}</b>`;
 }
 $('#is_agen').addEventListener('change', () => {
   $('#w-agen').hidden = !isAgen(); $('#nama_agen').required = isAgen(); $('#harga_jual_agen').required = isAgen(); clearBad($('#nama_agen')); clearBad($('#harga_jual_agen'));
@@ -654,13 +655,17 @@ $('#ambil_lokasi').addEventListener('input', e => { if ($('#sama').checked) $('#
 // ---------- Tempoh ----------
 function dt(t, m) { return t && m ? new Date(`${t}T${m}`) : null; }
 let BAYARAN = null;
-// Kiraan ikut Terma & Syarat: minimum sehari (24 jam); baki melebihi 12 jam dikira sehari penuh;
-// baki 12 jam ke bawah dicaj ikut harga sejam (tidak melebihi harga sehari).
+// Kiraan ikut Terma & Syarat: sewa sehingga 12 jam = harga separuh hari (jika kereta ada harga separuh hari),
+// selain itu minimum sehari (24 jam); baki melebihi 12 jam dikira sehari penuh;
+// baki 12 jam ke bawah dicaj ikut harga sejam (tidak melebihi harga separuh hari / sehari).
 function kiraBayaran(m, a, b) {
   if (!m || !a || !b || !(b > a)) return null;
-  const hJam = Number(m.harga_jam) || 0, deposit = Number(m.deposit) || 0;
+  const hJam = Number(m.harga_jam) || 0, deposit = Number(m.deposit) || 0, sep = Number(m.harga_separuh) || 0;
   const t = (Array.isArray(m.pakej) ? m.pakej : []).map(x => ({ hari: +x.hari, harga: +x.harga })).filter(x => x.hari > 0 && x.harga > 0).sort((x, y) => x.hari - y.hari);
   const jam = (b - a) / 36e5;
+  if (sep > 0 && jam <= 12 + 1e-9) {
+    return { hari: 0, separuh: true, baki: 0, hJam, sewa: sep, label: 'Sewa separuh hari (sehingga 12 jam)', tambahan: 0, jumlahSewa: sep, deposit, total: Math.round((sep + deposit) * 100) / 100 };
+  }
   let hari = Math.floor(jam / 24), baki = Math.ceil(jam - hari * 24 - 1e-9);
   if (hari === 0) { hari = 1; baki = 0; }
   if (baki > 12) { hari += 1; baki = 0; }
@@ -668,7 +673,7 @@ function kiraBayaran(m, a, b) {
   if (t.length) { const base = [...t].reverse().find(x => x.hari <= hari) || t[0]; kadar = base.harga; sewa = Math.round(hari * kadar * 100) / 100; label = `Sewa ${hari} hari × ${rmF(kadar)}`; }
   else if (Number(m.harga_hari) > 0) { kadar = Number(m.harga_hari); sewa = hari * kadar; label = `Sewa ${hari} hari × ${rmF(kadar)}`; }
   else return null;
-  const tambahan = baki ? Math.min(hJam ? baki * hJam : kadar, kadar) : 0;
+  const tambahan = baki ? Math.min(hJam ? baki * hJam : kadar, sep > 0 ? sep : kadar, kadar) : 0;
   const jumlahSewa = Math.round((sewa + tambahan) * 100) / 100;
   return { hari, baki, hJam, sewa, label, tambahan, jumlahSewa, deposit, total: Math.round((jumlahSewa + deposit) * 100) / 100 };
 }
@@ -694,13 +699,14 @@ function tempoh() {
   $('#tempoh').textContent = `Tempoh sewaan: ${d ? d + ' hari ' : ''}${r ? r + ' jam' : ''}`.trim();
   const m = selectedModel(), an = $('#anggar'), k = isAgen() ? null : kiraBayaran(m, a, b);
   BAYARAN = k;
+  if (k && k.separuh) $('#tempoh').textContent += ' · Sewa separuh hari';
   paparPreviewHarga(k,a,b);
   $('#pb-dep').textContent = k && k.deposit ? `Deposit ${rmF(k.deposit)} sekarang, baki ${rmF(k.jumlahSewa)} semasa ambil kenderaan` : 'Baki dibayar semasa ambil kenderaan';
   $('#pb-penuh').textContent = k ? `${rmF(k.total)} sekali gus (sewa + deposit)` : 'Sewa + deposit sekali gus';
   amaunBayar();
   if (!k) { an.hidden = true; return; }
   an.innerHTML = `<h4>Ringkasan Bayaran</h4>
-    <div class="r"><span>Jumlah sewa</span><span>${rmF(k.jumlahSewa)}</span></div>
+    <div class="r"><span>${k.separuh ? 'Sewa separuh hari <small>(sehingga 12 jam)</small>' : 'Jumlah sewa'}</span><span>${rmF(k.jumlahSewa)}</span></div>
     ${k.deposit ? `<div class="r"><span>Sekuriti deposit <small>(dipulangkan)</small></span><span>${rmF(k.deposit)}</span></div>` : ''}
     <div class="tot"><span>Jumlah perlu dibayar</span><b>${rmF(k.total)}</b></div>
     <div class="note">Caj penghantaran &amp; pengambilan (RM15 dalam 10KM), pemandu tambahan dan perlindungan imbuhan (jika ada) akan dimaklumkan oleh Abe Din Car Rental.</div>`;

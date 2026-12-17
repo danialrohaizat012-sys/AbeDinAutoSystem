@@ -172,7 +172,7 @@ const rm = v => v === null || v === undefined || v === '' ? '' : 'RM ' + Number(
 const km = v => v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('ms-MY') + ' km';
 function hariSewa(r) {
   const a = new Date(`${r.ambil_tarikh}T${hm(r.ambil_masa)}`), b = new Date(`${r.pulang_tarikh}T${hm(r.pulang_masa)}`);
-  const h = (b - a) / 36e5; return h > 0 ? Math.max(1, Math.ceil(h / 24)) : '';
+  const h = (b - a) / 36e5; return h > 0 ? (h <= 12 ? 0.5 : Math.max(1, Math.ceil(h / 24))) : '';
 }
 const KSTATUS = { aktif: 'Aktif', servis: 'Servis', tidak_aktif: 'Tidak Aktif' };
 const fmtRM = v => 'RM ' + Number(v || 0).toLocaleString('ms-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -190,17 +190,20 @@ function kiraPakej(t, n, fallbackHari) {
   const base = [...t].reverse().find(x => x.hari <= n) || t[0], kadar = base.harga;
   return { total: +(n * kadar).toFixed(2), kadar, label: `${n} hari × ${fmtRM(kadar)}` };
 }
-// Kiraan caj (ikut T&C): minimum sehari; baki >12 jam = sehari penuh; baki ≤12 jam × harga sejam (had kadar sehari)
+// Kiraan caj (ikut T&C): sewa ≤12 jam = harga separuh hari (jika ada); selain itu minimum sehari;
+// baki >12 jam = sehari penuh; baki ≤12 jam × harga sejam (had harga separuh hari / kadar sehari)
 function kiraHarga(k, jenis, a, b) {
   const jam = (b - a) / 36e5; if (!k || !(jam > 0)) return null;
   const hJam = Number(jenis === 'agen' ? k.harga_jam_agen : k.harga_jam_customer) || 0;
+  const sep = Number(jenis === 'agen' ? k.harga_separuh_agen : k.harga_separuh_customer) || 0;
+  if (sep > 0 && jam <= 12 + 1e-9) return { hari: 0.5, separuh: true, baki: 0, caj_sewa: +sep.toFixed(2), tambahan_masa: 0, deposit: Number(k.deposit) || 0, hHari: sep, terang: `Separuh hari (${Math.ceil(jam - 1e-9)} jam, sehingga 12 jam) × ${fmtRM(sep)}` };
   let hari = Math.floor(jam / 24), baki = Math.ceil(jam - hari * 24 - 1e-9);
   if (hari === 0) { hari = 1; baki = 0; }
   if (baki > 12) { hari += 1; baki = 0; }
   const p = kiraPakej(pakejTier(k, jenis), hari, Number(jenis === 'agen' ? k.harga_hari_agen : k.harga_hari_customer) || 0);
   if (!p) return null;
-  const tambahan = baki ? Math.min(hJam ? baki * hJam : p.kadar, p.kadar) : 0;
-  const terang = p.label + (baki ? ` + ${baki} jam ${hJam ? '× ' + fmtRM(hJam) : '(dikira sehari)'}` : '');
+  const tambahan = baki ? Math.min(hJam ? baki * hJam : p.kadar, sep > 0 ? sep : p.kadar, p.kadar) : 0;
+  const terang = p.label + (baki ? ` + ${baki} jam ${sep > 0 && tambahan === sep && (!hJam || baki * hJam > sep) ? '(had harga separuh hari ' + fmtRM(sep) + ')' : hJam ? '× ' + fmtRM(hJam) : '(dikira sehari)'}` : '');
   return { hari, baki, caj_sewa: +p.total.toFixed(2), tambahan_masa: +tambahan.toFixed(2), deposit: Number(k.deposit) || 0, hHari: p.kadar, terang };
 }
 // Terma: baris "## Tajuk" = tajuk bahagian, "1. teks" = klausa bernombor
@@ -645,7 +648,8 @@ export function mountSewa(host, ctx) {
     ['ambil_tarikh', 'ambil_masa', 'pulang_tarikh', 'pulang_masa'].forEach(k => g(k).addEventListener('change', () => { semakTindih(); kira(); }));
     g('sewa_hari').addEventListener('input', () => {
       const k = keretaOf(g('kereta').value), d = num('sewa_hari'); if (!k || d === null) return;
-      set('caj_sewa', (d * Number(jh() === 'agen' ? k.harga_hari_agen : k.harga_hari_customer)).toFixed(2)); total();
+      const sep = Number(jh() === 'agen' ? k.harga_separuh_agen : k.harga_separuh_customer) || 0;
+      set('caj_sewa', (d === 0.5 && sep > 0 ? sep : d * Number(jh() === 'agen' ? k.harga_hari_agen : k.harga_hari_customer)).toFixed(2)); total();
     });
     semakTindih(); untung();
     // kira automatik bila dibuka kali pertama dan caj belum diisi
@@ -689,7 +693,7 @@ export function mountSewa(host, ctx) {
         return `<button class="item" data-kereta="${esc(k.id)}"${owner ? '' : ' style="cursor:default"'}><div><span class="ref">${esc(k.no_pendaftaran)}</span><br><b>${esc(k.model)}</b></div>${kst(k)}
           <span class="sub">${[k.kumpulan, k.warna, k.tahun].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</span>
           <div class="sub" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
-            ${[['customer', 'Customer', 'gold'], ['agen', 'Agen', 'blue']].map(([j, l, c]) => { const t = pakejTier(k, j); return `<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px"><small style="display:block">${l}</small>${t.length ? t.map(x => `<div style="display:flex;justify-content:space-between;gap:6px"><span>${x.hari} hari${x === t[t.length - 1] ? '+' : ''}</span><b style="color:var(--${c})">${fmtRM(x.harga)}<small style="font-weight:500">/hari</small></b></div>`).join('') : `<b style="color:var(--${c});font-size:15px">${fmtRM(k['harga_hari_' + j])}</b>/hari`}<div style="margin-top:3px">${fmtRM(k['harga_jam_' + j])}/jam</div></div>`; }).join('')}</div>
+            ${[['customer', 'Customer', 'gold'], ['agen', 'Agen', 'blue']].map(([j, l, c]) => { const t = pakejTier(k, j); return `<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px"><small style="display:block">${l}</small>${t.length ? t.map(x => `<div style="display:flex;justify-content:space-between;gap:6px"><span>${x.hari} hari${x === t[t.length - 1] ? '+' : ''}</span><b style="color:var(--${c})">${fmtRM(x.harga)}<small style="font-weight:500">/hari</small></b></div>`).join('') : `<b style="color:var(--${c});font-size:15px">${fmtRM(k['harga_hari_' + j])}</b>/hari`}${Number(k['harga_separuh_' + j]) > 0 ? `<div style="margin-top:3px">½ hari ${fmtRM(k['harga_separuh_' + j])}</div>` : ''}<div style="margin-top:3px">${fmtRM(k['harga_jam_' + j])}/jam</div></div>`; }).join('')}</div>
           <span class="sub">Deposit ${fmtRM(k.deposit)}${now ? ` · <b style="color:var(--warn)">Sedang disewa (${esc(now.ref_no)}) hingga ${dmy(now.pulang_tarikh)}</b>` : next ? ` · Tempahan seterusnya ${dmy(next.ambil_tarikh)}` : ' · Tiada tempahan'}</span></button>`;
       }).join('') || '<div class="empty">Belum ada kereta dalam stok.</div>'}</div>`;
   }
@@ -707,11 +711,12 @@ export function mountSewa(host, ctx) {
         <table class="pk"><thead><tr><th>Hari</th><th>Customer RM/hari</th><th>Agen RM/hari</th><th></th></tr></thead><tbody id="pk-body">${pakejRows(k)}</tbody></table>
         <div class="row" style="margin-top:10px;align-items:center"><button type="button" class="btn sm" data-a="pk-add">+ Tambah tempoh</button><span class="mute" id="k-untung"></span></div>
         <p class="mute" style="margin-top:10px">Jumlah = bilangan hari × harga sehari tempoh itu. Tempoh lebih panjang daripada baris terakhir guna harga baris terakhir (cth 6 hari × harga 4 hari).</p><div id="k-contoh" class="mute" style="margin-top:6px"></div></section>
-      <section class="card"><h3>Tambahan Masa & Deposit</h3><div class="ed">
+      <section class="card"><h3>Separuh Hari, Tambahan Masa & Deposit</h3><div class="ed">
+        ${f('harga_separuh_customer', 'Customer: harga separuh hari (RM)', { type: 'number', ph: '0 = tiada' })}${f('harga_separuh_agen', 'Agen: harga separuh hari (RM)', { type: 'number', ph: '0 = tiada' })}
         ${f('harga_jam_customer', 'Customer: harga sejam (RM)', { type: 'number', ph: '0.00' })}${f('harga_jam_agen', 'Agen: harga sejam (RM)', { type: 'number', ph: '0.00' })}
         ${f('deposit', 'Sekuriti Deposit (RM)', { type: 'number', ph: '0.00' })}<div></div>
         <div class="full"><label for="k-nota">Nota</label><textarea id="k-nota" data-kk="nota" maxlength="1000">${esc(k.nota || '')}</textarea></div>
-      </div><p class="mute" style="margin-top:10px">Baki 12 jam ke bawah dicaj ikut harga sejam (tidak melebihi kadar sehari). Baki lebih 12 jam dikira sehari penuh.</p></section>
+      </div><p class="mute" style="margin-top:10px"><b>Separuh hari:</b> sewa sehingga 12 jam dicaj harga separuh hari (isi 0 jika kereta ini tiada pakej separuh hari — minimum sehari). Baki 12 jam ke bawah selepas hari penuh dicaj ikut harga sejam (tidak melebihi harga separuh hari / sehari). Baki lebih 12 jam dikira sehari penuh.</p></section>
       <div class="savebar"><button class="btn pri" data-a="save-kereta">Simpan</button>${S.kid !== 'baru' ? '<button class="btn danger" data-a="del-kereta">Padam</button>' : ''}<span class="msg" id="k-msg"></span></div>`;
   }
   function pakejRow(x = {}) {
