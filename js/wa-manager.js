@@ -21,7 +21,7 @@ const TEMP = { panas: ['🔥 Panas', 'bad'], suam: ['☀ Suam', 'warn'], sejuk: 
 const aiPaused = (c) => c.ai_paused_until && new Date(c.ai_paused_until) > new Date();
 const stageName = (k) => (STAGES.find((s) => s[0] === k) || [k, k])[1];
 
-let me = null, isOwner = false, view = 'dashboard', sessions = [], templates = [], staff = [], timer = null, qrTimer = null;
+let me = null, isOwner = false, view = 'dashboard', sessions = [], sessAi = {}, templates = [], staff = [], timer = null, qrTimer = null;
 const autoSynced = new Set(); let hooksChecked = false;
 
 async function api(action, body = {}) {
@@ -32,10 +32,11 @@ async function api(action, body = {}) {
   return j;
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(e.message || e); } };
-async function loadSessions() { const { data } = await client.from('wa_sessions').select('*').order('created_at'); sessions = data || []; }
+async function loadSessions() { const [{ data }, { data: ai }] = await Promise.all([client.from('wa_sessions').select('*').order('created_at'), client.from('wa_session_ai').select('*')]); sessions = data || []; sessAi = {}; for (const x of ai || []) sessAi[x.session] = x; }
+const isPersonal = (s) => sessAi[s]?.profile === 'peribadi';
 async function loadTemplates() { const { data } = await client.from('wa_templates').select('*').order('name'); templates = data || []; }
 const sessLabel = (s) => (sessions.find((x) => x.session === s) || {}).label || s;
-const sessSelect = (all) => { const s = mk('select'); if (all) { const o = mk('option', '', 'Semua nombor'); o.value = ''; s.append(o); } for (const x of sessions) { const o = mk('option', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')); o.value = x.session; s.append(o); } return s; };
+const sessSelect = (all, bizOnly) => { const s = mk('select'); if (all) { const o = mk('option', '', 'Semua nombor'); o.value = ''; s.append(o); } for (const x of sessions) { if (bizOnly && isPersonal(x.session)) continue; const o = mk('option', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')); o.value = x.session; s.append(o); } return s; };
 function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div'); l.append(mk('h1', '', title), mk('p', 'sub', sub)); const r = mk('div', 'row'); r.append(...actions.filter(Boolean)); h.append(l, r); return h; }
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
@@ -248,7 +249,7 @@ async function vBlaster(m) {
   if (!isOwner) { m.append(head('Message Blaster', 'Hanya owner boleh hantar blast.')); return; }
   const w = mk('div', 'blast'), h = mk('h1', '', 'Hai ' + (me.full_name || '') + ','); h.append(mk('em', '', 'sedia untuk capai lebih ramai pelanggan?'));
   w.append(h, mk('p', 'sub', 'Taip mesej, pilih penerima, dan sistem hantar berperingkat (batch + rehat) dalam waktu operasi sahaja.'));
-  const ses = sessSelect(false); const sr = mk('div', 'row'); sr.style.cssText = 'justify-content:flex-end;margin-top:18px'; sr.append(mk('span', 'mut', 'Hantar dari'), ses);
+  const ses = sessSelect(false, true); const sr = mk('div', 'row'); sr.style.cssText = 'justify-content:flex-end;margin-top:18px'; sr.append(mk('span', 'mut', 'Hantar dari'), ses);
   const box = mk('div', 'box'), ta = mk('textarea'); ta.placeholder = 'Taip mesej WhatsApp di sini… Guna {nama} untuk nama pelanggan dan {Hai|Salam} untuk variasi rawak.';
   const bar = mk('div', 'bar'), out = mk('div'); out.style.cssText = 'text-align:left;margin-top:14px';
   bar.append(mk('span', 'mut', 'Enter = baris baharu'), mk('span', 'sp'),
@@ -299,7 +300,7 @@ async function vFollowup(m) {
   await loadSessions();
   m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
-  const c = mk('div', 'card'), ses = sessSelect(false), days = mk('input'), goal = mk('textarea'), cnt = mk('b', 'pill y'), out = mk('div');
+  const c = mk('div', 'card'), ses = sessSelect(false, true), days = mk('input'), goal = mk('textarea'), cnt = mk('b', 'pill y'), out = mk('div');
   days.type = 'number'; days.value = 3; days.style.width = '70px';
   goal.rows = 2; goal.placeholder = 'Tujuan follow-up (pilihan). Cth: promosi hujung minggu deposit RM0, stok Axia baru masuk, ajak datang test drive.';
   const boxes = {}; const st = mk('div', 'row');
@@ -570,12 +571,35 @@ async function vTetapan(m) {
   const aiSt = mk('span', 'pill ' + (s.ai_enabled ? 'ok' : 'bad'), s.ai_enabled ? 'HIDUP' : 'MATI'); const aiH = mk('div', 'row'); aiH.append(mk('b', '', '🤖 AI chatbot'), aiSt);
   ai.append(aiH, mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff, AI dijeda 24 jam) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI berhenti untuk chat itu selama 12 jam.'), aiL, aiEx, aiR);
   m.append(ai);
+  // --- AI ikut nombor ---
+  await loadSessions();
+  const pc = mk('div', 'card'); pc.append(mk('b', '', '📱 AI ikut nombor'), mk('p', 'mut', 'Pilih jenis setiap nombor. Perniagaan: AI jual kereta guna katalog. Peribadi: AI hanya balas sembang ringan dengan gaya anda sendiri (belajar dari chat nombor itu sahaja), tiada stok/harga, dan diam serta serah kepada anda untuk perkara penting. Nombor peribadi tidak boleh guna Blaster atau Follow-up AI.'));
+  for (const x of sessions) {
+    const cur = sessAi[x.session] || {}, prof = mk('select'), en = mk('input'), per = mk('textarea');
+    for (const [v, t] of [['bisnes', 'Perniagaan (Abe Din Auto)'], ['peribadi', 'Peribadi']]) { const o = mk('option', '', t); o.value = v; prof.append(o); }
+    prof.value = cur.profile || 'bisnes'; en.type = 'checkbox'; en.checked = cur.enabled !== false;
+    per.rows = 2; per.value = cur.persona || ''; per.placeholder = 'Tentang nombor ini (pilihan). Cth peribadi: saya Danial, owner kedai kereta, panggil kawan "bro", jangan janji apa-apa.';
+    const el = mk('label', 'mut'); el.append(en, ' AI aktif untuk nombor ini');
+    const r1 = mk('div', 'row'); r1.style.cssText = 'padding-top:10px;border-top:1px solid var(--ln);margin-top:10px';
+    r1.append(mk('b', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')), prof, el, mk('span', 'sp'), btn('Simpan', 'pri sm', async () => {
+      const { error } = await client.rpc('wa_session_ai_set', { p_session: x.session, p_profile: prof.value, p_enabled: en.checked, p_persona: per.value });
+      if (error) throw error;
+      if (en.checked) await client.from('wa_contacts').update({ ai_paused_until: null }).eq('session', x.session).gt('ai_paused_until', new Date(Date.now() + 2 * 864e5).toISOString());
+      await loadSessions();
+      alert('Disimpan: ' + x.label + ' = ' + (prof.value === 'peribadi' ? 'Peribadi' : 'Perniagaan') + ', AI ' + (en.checked ? 'AKTIF' : 'MATI') + (prof.value === 'peribadi' && en.checked && !sessAi[x.session]?.guide ? '.\n\nNota: nombor ini belum ada panduan gaya sendiri. Jalankan "Belajar dari chat lama" untuk nombor ini dahulu supaya AI tiru gaya anda.' : '.'));
+    }));
+    pc.append(r1, per);
+  }
+  m.append(pc);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');
   await loadSessions();
   const lSes = sessSelect(true); lSes.options[0].textContent = 'Semua nombor';
   if (sessions.length > 1) lSes.value = sessions[0].session;
-  gTa.rows = 14; gTa.value = s.ai_guide || ''; gTa.placeholder = 'Panduan akan muncul di sini selepas AI belajar. Anda boleh edit sebelum simpan.';
+  const gInfo = mk('span', 'mut');
+  const loadGuide = () => { const v = lSes.value, sa = v ? sessAi[v] : null; gTa.value = v ? (sa?.guide || (isPersonal(v) ? '' : s.ai_guide || '')) : (s.ai_guide || ''); gInfo.textContent = v ? (isPersonal(v) ? 'Panduan PERIBADI untuk ' + sessLabel(v) + (sa?.guide_at ? ' · disimpan ' + fmt(sa.guide_at) : ' · belum disimpan') : 'Panduan khas ' + sessLabel(v) + (sa?.guide ? ' · disimpan ' + fmt(sa.guide_at) : ' (tiada; guna panduan umum)')) : (s.ai_guide_at ? 'Panduan umum · disimpan ' + fmt(s.ai_guide_at) : 'Belum ada panduan umum.'); };
+  lSes.onchange = loadGuide;
+  gTa.rows = 14; gTa.placeholder = 'Panduan akan muncul di sini selepas AI belajar. Anda boleh edit sebelum simpan.';
   const lPer = mk('select'); for (const [d, t] of [[7, '1 minggu'], [14, '2 minggu'], [21, '3 minggu'], [30, '1 bulan'], [60, '2 bulan'], [90, '3 bulan']]) { const o = mk('option', '', t); o.value = d; lPer.append(o); } lPer.value = '60';
   const perTxt = () => lPer.options[lPer.selectedIndex].textContent;
   const learnB = btn('📚 Mula belajar', 'pri', async () => {
@@ -592,14 +616,20 @@ async function vTetapan(m) {
       const notes = []; let offset = 0, used = 0;
       for (let i = 0; i < 40; i++) { prog.textContent = `Langkah 2/3 · AI membaca perbualan… (${used} chat dibaca)`; const j = await api('ai_learn_batch', { offset, session: pick || undefined, days: pd }); if (j.notes) notes.push(j.notes); used += j.used; offset = j.next; if (j.done) break; }
       prog.textContent = `Langkah 3/3 · Menyusun panduan daripada ${used} perbualan…`;
-      const j = await api('ai_learn_merge', { notes });
+      const j = await api('ai_learn_merge', { notes, session: pick || undefined });
       gTa.value = j.guide; prog.textContent = `Siap. AI belajar daripada ${used} perbualan. Semak dan edit panduan di bawah, kemudian tekan "Simpan panduan" supaya AI mula guna.`;
       gTa.scrollIntoView({ behavior: 'smooth' });
     } catch (e) { prog.textContent = 'Gagal: ' + (e.message || e); throw e; } finally { learnB.disabled = false; }
   });
   const lRow = mk('div', 'row'); lRow.append(mk('span', 'mut', 'Belajar daripada'), lSes, mk('span', 'mut', 'Tempoh'), lPer, learnB);
-  const saveG = btn('Simpan panduan', 'pri', async () => { const { error } = await client.rpc('wa_ai_guide_set', { p_guide: gTa.value }); if (error) throw error; alert(gTa.value.trim() ? 'Panduan disimpan. AI chatbot kini ikut gaya ini.' : 'Panduan dikosongkan.'); });
-  const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(mk('span', 'mut', s.ai_guide_at ? 'Kali terakhir disimpan: ' + fmt(s.ai_guide_at) : 'Belum ada panduan disimpan.'), mk('span', 'sp'), saveG);
+  const saveG = btn('Simpan panduan', 'pri', async () => {
+    const v = lSes.value;
+    if (v) { const { error } = await client.rpc('wa_session_guide_set', { p_session: v, p_guide: gTa.value }); if (error) throw error; }
+    else { const { error } = await client.rpc('wa_ai_guide_set', { p_guide: gTa.value }); if (error) throw error; s.ai_guide = gTa.value; s.ai_guide_at = new Date().toISOString(); }
+    await loadSessions(); loadGuide();
+    alert(gTa.value.trim() ? 'Panduan disimpan untuk ' + (v ? sessLabel(v) : 'semua nombor perniagaan') + '.' : 'Panduan dikosongkan.');
+  });
+  const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(gInfo, mk('span', 'sp'), saveG); loadGuide();
   lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 3 bulan; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
   const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
