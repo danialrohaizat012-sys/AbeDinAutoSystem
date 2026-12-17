@@ -95,6 +95,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 .anggar .tot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;background:var(--navy);color:#fff;border-radius:11px;padding:12px 14px}
 .anggar .tot span{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
 .anggar .tot b{font-size:24px;color:#e8c875;letter-spacing:.02em}
+.tm-info{margin-top:10px;background:#fff;border:1px solid #e6d6ad;border-radius:11px;padding:10px 12px;font-size:12.5px;color:var(--ink);line-height:1.5}
+.tm-info b:first-child{color:var(--navy)}.tm-info p{margin:5px 0}.tm-info ul{margin:6px 0 0;padding-left:18px;color:var(--muted)}.tm-info li{margin:2px 0}
 .anggar .note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
 .done .bayar{display:inline-block;margin:0 0 12px;font-size:15px}
 .done .thanks{font-size:16px;color:var(--ink);margin:6px auto 0;max-width:460px}
@@ -666,16 +668,27 @@ function kiraBayaran(m, a, b) {
   if (sep > 0 && jam <= 12 + 1e-9) {
     return { hari: 0, separuh: true, baki: 0, hJam, sewa: sep, label: 'Sewa separuh hari (sehingga 12 jam)', tambahan: 0, jumlahSewa: sep, deposit, total: Math.round((sep + deposit) * 100) / 100 };
   }
-  let hari = Math.floor(jam / 24), baki = Math.ceil(jam - hari * 24 - 1e-9);
-  if (hari === 0) { hari = 1; baki = 0; }
-  if (baki > 12) { hari += 1; baki = 0; }
+  let hari = Math.floor(jam / 24), baki = Math.ceil(jam - hari * 24 - 1e-9), bulat = 0, kurang = 0;
+  if (hari === 0) { kurang = baki; hari = 1; baki = 0; }
+  if (baki > 12) { bulat = baki; hari += 1; baki = 0; }
   let sewa, kadar, label;
   if (t.length) { const base = [...t].reverse().find(x => x.hari <= hari) || t[0]; kadar = base.harga; sewa = Math.round(hari * kadar * 100) / 100; label = `Sewa ${hari} hari × ${rmF(kadar)}`; }
   else if (Number(m.harga_hari) > 0) { kadar = Number(m.harga_hari); sewa = hari * kadar; label = `Sewa ${hari} hari × ${rmF(kadar)}`; }
   else return null;
-  const tambahan = baki ? Math.min(hJam ? baki * hJam : kadar, sep > 0 ? sep : kadar, kadar) : 0;
+  const had = Math.min(sep > 0 ? sep : kadar, kadar), asal = hJam ? baki * hJam : kadar;
+  const tambahan = baki ? Math.min(asal, had) : 0;
+  // Penerangan ringkas supaya pelanggan faham dari mana datang caj tambahan masa
+  let terangTambahan = '';
+  if (baki) {
+    if (hJam && asal <= had) terangTambahan = `Lebihan ${baki} jam selepas ${hari} hari penuh × ${rmF(hJam)} sejam = ${rmF(tambahan)}.`;
+    else if (hJam) terangTambahan = `Lebihan ${baki} jam × ${rmF(hJam)} sejam = ${rmF(asal)}, tetapi caj dihadkan kepada harga ${sep > 0 && had === sep ? 'separuh hari' : 'sehari'} iaitu ${rmF(had)}.`;
+    else terangTambahan = `Lebihan ${baki} jam selepas ${hari} hari penuh dikira ${sep > 0 && had === sep ? 'harga separuh hari' : 'harga sehari'} (${rmF(had)}).`;
+  }
+  let terangBulat = '';
+  if (bulat) terangBulat = `Lebihan ${bulat} jam melebihi 12 jam, jadi dikira sehari penuh (jumlah ${hari} hari).`;
+  else if (kurang) terangBulat = `Tempoh ${kurang} jam dikira sehari (sewa minimum 24 jam${sep > 0 ? '' : ' untuk model ini'}).`;
   const jumlahSewa = Math.round((sewa + tambahan) * 100) / 100;
-  return { hari, baki, hJam, sewa, label, tambahan, jumlahSewa, deposit, total: Math.round((jumlahSewa + deposit) * 100) / 100 };
+  return { hari, baki, hJam, sewa, label, tambahan, terangTambahan, terangBulat, had, sep, jumlahSewa, deposit, total: Math.round((jumlahSewa + deposit) * 100) / 100 };
 }
 function paparPreviewHarga(k,a,b) {
   const empty=$('#preview-empty'),values=$('#preview-values');
@@ -687,7 +700,7 @@ function paparPreviewHarga(k,a,b) {
   const fmt=d=>d.toLocaleDateString('ms-MY',{day:'numeric',month:'short',year:'numeric'})+' '+d.toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'});
   $('#preview-dates').textContent=fmt(a)+' → '+fmt(b);
   $('#preview-duration').textContent=$('#tempoh').textContent.replace('Tempoh sewaan: ','');
-  $('#preview-rent').textContent=rmF(k.jumlahSewa);
+  $('#preview-rent').textContent=rmF(k.jumlahSewa)+(k.baki?` (termasuk tambahan ${k.baki} jam ${rmF(k.tambahan)})`:'');
   $('#preview-deposit').textContent=rmF(k.deposit);
   $('#preview-total').textContent=rmF(k.total);
 }
@@ -706,9 +719,18 @@ function tempoh() {
   amaunBayar();
   if (!k) { an.hidden = true; return; }
   an.innerHTML = `<h4>Ringkasan Bayaran</h4>
-    <div class="r"><span>${k.separuh ? 'Sewa separuh hari <small>(sehingga 12 jam)</small>' : 'Jumlah sewa'}</span><span>${rmF(k.jumlahSewa)}</span></div>
+    ${k.separuh ? `<div class="r"><span>Sewa separuh hari <small>(sehingga 12 jam)</small></span><span>${rmF(k.jumlahSewa)}</span></div>`
+      : `<div class="r"><span>${k.label}</span><span>${rmF(k.sewa)}</span></div>
+    ${k.baki ? `<div class="r"><span>Tambahan masa <small>(${k.baki} jam)</small></span><span>${rmF(k.tambahan)}</span></div>` : ''}
+    ${k.baki ? `<div class="r"><span><b>Jumlah sewa</b></span><span>${rmF(k.jumlahSewa)}</span></div>` : ''}`}
     ${k.deposit ? `<div class="r"><span>Sekuriti deposit <small>(dipulangkan)</small></span><span>${rmF(k.deposit)}</span></div>` : ''}
     <div class="tot"><span>Jumlah perlu dibayar</span><b>${rmF(k.total)}</b></div>
+    ${k.terangTambahan || k.terangBulat ? `<div class="tm-info"><b>ⓘ Penerangan tambahan masa</b>
+      ${k.terangBulat ? `<p>${k.terangBulat}</p>` : ''}${k.terangTambahan ? `<p>${k.terangTambahan}</p>` : ''}
+      <ul><li>Sewa dikira setiap <b>24 jam</b> dari masa ambil kenderaan.</li>
+      <li>Lebihan <b>12 jam ke bawah</b> dicaj ikut harga sejam${k.hJam ? ` (${rmF(k.hJam)}/jam)` : ''}, tetapi tidak melebihi harga ${k.sep > 0 ? `separuh hari (${rmF(k.sep)})` : 'sehari'}.</li>
+      <li>Lebihan <b>lebih 12 jam</b> dikira sehari penuh.</li>
+      <li>Tip: pulangkan kenderaan pada jam yang sama anda ambil untuk elak caj tambahan masa.</li></ul></div>` : ''}
     <div class="note">Caj penghantaran &amp; pengambilan (RM15 dalam 10KM), pemandu tambahan dan perlindungan imbuhan (jika ada) akan dimaklumkan oleh Abe Din Car Rental.</div>`;
   an.hidden = false;
 }
@@ -832,7 +854,7 @@ function renderBookingReview(){
  const rows=[['Kenderaan',v('model')],['Pelanggan',v('nama')],['Ambil',dmy(v('ambil_tarikh'))+' '+v('ambil_masa')],['Lokasi ambil',v('ambil_lokasi')],['Pulang',dmy(v('pulang_tarikh'))+' '+v('pulang_masa')],['Lokasi pulang',v('pulang_lokasi')],['Pilihan bayaran',choice==='penuh'?'Bayar penuh':choice==='deposit'?'Deposit dahulu':'Belum dipilih']];
  if(isAgen())rows.push(['Tandatangan pelanggan',signLater()?'Melalui pautan selepas borang dihantar':'Di peranti ini']);
  if(isAgen())rows.push(['Agen',v('nama_agen')],['Harga agen kepada pelanggan',Number(v('harga_jual_agen'))>0?rmF(Number(v('harga_jual_agen'))):'']);
- if(k){rows.push(['Jumlah sewa',rmF(k.jumlahSewa)],['Deposit',rmF(k.deposit)],['Jumlah sewa + deposit',rmF(k.total)],['Anggaran bayaran pilihan',rmF(choice==='penuh'?k.total:k.deposit)])}
+ if(k){if(k.baki)rows.push(['Tambahan masa',`${k.baki} jam — ${rmF(k.tambahan)}`]);rows.push(['Jumlah sewa',rmF(k.jumlahSewa)],['Deposit',rmF(k.deposit)],['Jumlah sewa + deposit',rmF(k.total)],['Anggaran bayaran pilihan',rmF(choice==='penuh'?k.total:k.deposit)])}
  list.replaceChildren();for(const [label,value] of rows){const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value||'—';row.append(dt,dd);list.append(row)}
 }
 $('#review-edit').addEventListener('click',()=>showBookingStep(0));
