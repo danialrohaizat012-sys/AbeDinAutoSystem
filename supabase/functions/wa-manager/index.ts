@@ -454,12 +454,23 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = new URL(req.url);
-    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch");
-    if (hook || run || fix || watch) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch });
+    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup");
+    if (hook || run || fix || watch || catchup) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
+      if (catchup) { // AI jawab mesej pelanggan terakhir yang belum berjawab (senarai chat dari owner/admin)
+        const b = await req.json().catch(() => ({})); const list = (Array.isArray(b.chats) ? b.chats : []).slice(0, 30);
+        const jobs: Promise<unknown>[] = [];
+        for (const x of list) {
+          if (!SESSION.test(String(x.session || "")) || !/^\d+@c\.us$/.test(String(x.chat_id || ""))) continue;
+          const { data: last } = await admin.from("wa_messages").select("direction,created_at").eq("session", x.session).eq("chat_id", x.chat_id).order("created_at", { ascending: false }).limit(1);
+          if (last?.[0]?.direction === "in") jobs.push(runAi(x.session, x.chat_id, last[0].created_at).catch(() => null));
+        }
+        background(Promise.all(jobs));
+        return json({ ok: true, queued: jobs.length });
+      }
       return hook ? await handleHook(await req.json().catch(() => ({}))) : await runCampaigns();
     }
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
