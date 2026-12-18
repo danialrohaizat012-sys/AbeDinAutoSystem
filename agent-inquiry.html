@@ -64,6 +64,8 @@ let selectedCar=null;
 const validCar=car.length>=1&&car.length<=80&&/^[a-zA-Z0-9_-]+$/.test(car);
 const validRef=(/^ADA-AG-[0-9]{4,}$/.test(ref)&&ref.length<=30)||/^[a-f0-9]{32}$/.test(ref);
 function status(msg,bad=false){$('notice').textContent=msg;$('notice').className='notice'+(bad?' error':'');}
+// Daftar Minat hanya melalui link ejen: tanpa kod ejen, pelanggan dibawa ke halaman kereta.
+if(validCar&&!ref){location.replace('/?car='+encodeURIComponent(car));return;}
 if(!validCar||(ref&&!validRef)){status('Pautan kereta atau kod ejen tidak sah. Dapatkan pautan terbaru daripada AbeDin Auto.',true);return;}
 $('agentCode').value=validRef?ref:'';
 // Referral code is held invisibly; the server checks the actual agent record.

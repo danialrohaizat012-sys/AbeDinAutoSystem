@@ -14,7 +14,8 @@ test('owner-only admin switch exists and persists state',()=>{
  assert.match(app,/\.eq\('id',true\)\.select\('enabled'\)\.single\(\)/);
 });
 test('public catalogue hides both card and car details when OFF',()=>{
- assert.match(app,/const showInterestButton=visibilityResult\.error\?true:visibilityResult\.data\?\.enabled!==false/);
+ assert.match(app,/let showInterestButton=visibilityResult\.error\?true:visibilityResult\.data\?\.enabled!==false/);
+ assert.match(app,/showInterestButton=showInterestButton&&!!agentReferralCode&&agentRefValid/);
  assert.match(app,/const referralButton=v=>showInterestButton&&publicStatus\(v\)==='available'/);
  assert.match(app,/if\(showInterestButton&&detailActions&&current&&publicStatus\(current\)==='available'\)/);
  assert.match(app,/client\.from\('catalogue_interest_button_settings'\)/);
