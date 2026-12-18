@@ -2027,7 +2027,7 @@ async function loadPublicSettings(){
 async function loadCatalogueSocialLinks(){try{const {data,error}=await client.rpc('get_catalogue_social_links');if(error)throw error;const x=Array.isArray(data)?data[0]:data;if(x){publicSettings.tiktok_url=String(x.tiktok_url||'');publicSettings.maps_url=String(x.maps_url||'')}}catch(e){console.warn('Social links unavailable',e)}}
 function cleanWhatsAppNumber(v){const n=String(v||'').replace(/[^0-9]/g,'');return n.startsWith('0')?'6'+n:n}
 const agentReferralCode=(()=>{const K='ada_agent_ref',ok=v=>(/^ADA-AG-[0-9]{4,}$/.test(v)&&v.length<=30)||/^[a-f0-9]{32}$/.test(v);const v=new URLSearchParams(location.search).get('ref')||'';if(ok(v)){try{localStorage.setItem(K,JSON.stringify({r:v,t:Date.now()}))}catch(e){}return v}try{const s=JSON.parse(localStorage.getItem(K)||'null');if(s&&ok(s.r)&&Date.now()-s.t<30*864e5)return s.r;localStorage.removeItem(K)}catch(e){}return ''})();
-let agentRefLabel='',agentRefValid=!!agentReferralCode;const agentRefLabelP=agentReferralCode?Promise.resolve(client.rpc('public_agent_ref_label_v1',{p_token:agentReferralCode})).then(({data,error})=>{if(data?.code)agentRefLabel=data.code+(data.name?' ('+data.name+')':'');else if(!error)agentRefValid=false}).catch(()=>{}):Promise.resolve();
+let agentRefLabel='',agentRefPhone='',agentRefValid=!!agentReferralCode;const agentRefLabelP=agentReferralCode?Promise.resolve(client.rpc('public_agent_ref_label_v1',{p_token:agentReferralCode})).then(({data,error})=>{if(data?.code){agentRefLabel=data.code+(data.name?' ('+data.name+')':'');agentRefPhone=cleanWhatsAppNumber(data.phone)}else if(!error)agentRefValid=false}).catch(()=>{}):Promise.resolve();
 const agentReferralSuffix=()=>agentReferralCode?'&ref='+encodeURIComponent(agentReferralCode):'';
 function vehiclePublicLink(vehicleId){const u=new URL(location.origin+'/k/'+encodeURIComponent(vehicleId)+'/');if(agentReferralCode)u.searchParams.set('ref',agentReferralCode);return u.href}
 function whatsappText(v,link){const template=publicSettings.whatsapp_message||'Hi Abe Din Auto, saya berminat dengan kereta ini: {link}';const message=template.replaceAll('{link}',link).replaceAll('{vehicle}',v?`${v.make||''} ${v.model||''}`.trim():'').replaceAll('{price}',v?money(publicOfferPrice(v)):'');return agentRefLabel?message+'\nRuj. ejen: '+agentRefLabel:message}
@@ -2341,6 +2341,9 @@ async function openPublicCatalogue(vehicleId=null){
       const imgs=Array.isArray(v.images)?[...v.images].sort((a,b)=>(b.is_cover?1:0)-(a.is_cover?1:0)):[],cover=imgs[0],coverUrl=cover?PUBLIC_BUCKET+cover.storage_path:'';
       const t=safe(titleOf(v)),st=publicStatus(v),[bl,bc]=badgeOf(v),km=Number(v.mileage_km||0).toLocaleString('en-MY');
       const link=vehiclePublicLink(v.vehicle_id),waCar=whatsappUrl(v,link)||wa(`Hi Abe Din Auto, saya berminat dengan ${titleOf(v)} (${v.vehicle_id}). ${link}`);
+      // Link ejen: WhatsApp & Telefon terus ke nombor ejen, bukan nombor rasmi.
+      const agentPhone=agentReferralCode&&agentRefValid&&/^\d{9,15}$/.test(agentRefPhone)?agentRefPhone:'';
+      const waDetail=agentPhone?`https://wa.me/${agentPhone}?text=${encodeURIComponent(whatsappText(v,link))}`:waCar,telDetail=agentPhone?'tel:+'+agentPhone:'tel:+601156366925';
       const disc=publicDiscountPct(v),inst=instOf(v);
       const stText=st==='sold'?'Telah dijual':st==='reserved'?'Sedang ditempah':'Sedia untuk dijual';
       const main=coverUrl?`<img id="ada-public-main-image" src="${safe(coverUrl)}" alt="${t}" decoding="async" fetchpriority="high">`:`<span class="abx-noimg">${ico.car}<small>Foto akan dikemas kini</small></span>`;
@@ -2361,8 +2364,8 @@ async function openPublicCatalogue(vehicleId=null){
           <div class="abx-d-price abx-d-split${inst>0?'':' abx-d-solo'}"><div class="abx-pc abx-pc-cash"><span class="abx-pl">Harga cash</span>${disc>0?`<div class="abx-d-was"><span class="abx-old">${money(Number(v.asking_price||0))}</span><span class="abx-off">${disc}% OFF</span></div>`:''}<strong>${money(publicOfferPrice(v))}</strong><small>Harga kereta sahaja</small></div>${inst>0?`<div class="abx-pc abx-pc-loan"><span class="abx-pl">Loan</span><em>Ansuran dari</em><strong>RM${inst.toLocaleString('en-MY')}<span>/ bulan</span></strong><small>Termasuk roadtax, insurans, Puspakom, tukar nama dan processing fees</small></div>`:''}</div>
           <div class="abx-d-actions">
             ${st==='sold'?`<div class="abx-sold-note">Kereta ini telah dijual. Hubungi kami untuk unit yang serupa.</div>`:''}
-            <a class="abx-btn abx-btn-wa" href="${safe(waCar)}" target="_blank" rel="noopener">${ico.wa}WhatsApp Tanya Kereta Ini</a>
-            <div class="abx-d-row"><a class="abx-btn abx-btn-dark" href="tel:+601156366925">${ico.phone}Telefon</a><a class="abx-btn abx-btn-line" href="#abx-kira">${ico.calc}Kira Ansuran</a></div>
+            <a class="abx-btn abx-btn-wa" href="${safe(waDetail)}" target="_blank" rel="noopener">${ico.wa}WhatsApp Tanya Kereta Ini</a>
+            <div class="abx-d-row"><a class="abx-btn abx-btn-dark" href="${safe(telDetail)}">${ico.phone}Telefon</a><a class="abx-btn abx-btn-line" href="#abx-kira">${ico.calc}Kira Ansuran</a></div>
             <div class="abx-d-row"><button id="ada-share-public-car" type="button" class="abx-btn abx-btn-line" data-public-share-id="${safe(v.vehicle_id)}" data-public-share-make="${safe(v.make||'')}" data-public-share-model="${safe(v.model||'')}"><svg viewBox="0 0 24 24"><path d="M12 16V3"/><path d="m7.5 7.5 4.5-4.5 4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>Kongsi</button><a class="abx-btn abx-btn-line" href="${safe(waTrade)}" target="_blank" rel="noopener">${ico.swap}Trade-In</a></div>
           </div>
           <ul class="abx-d-trust"><li>${ico.shield}Diperiksa &amp; disahkan</li><li>${ico.loan}Bantuan loan</li><li>${ico.swap}Trade-in diterima</li></ul>
