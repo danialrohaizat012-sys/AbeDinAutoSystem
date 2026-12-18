@@ -28,3 +28,6 @@ create policy "owner update interest visibility"
     and p.role='owner' and p.enabled=true
   ));
 commit;
+-- Suis owner untuk bahagian "Hot Deals Minggu Ini" di katalog awam (default ON).
+alter table public.catalogue_interest_button_settings
+  add column if not exists hot_deals_enabled boolean not null default true;
