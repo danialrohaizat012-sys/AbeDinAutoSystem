@@ -5,7 +5,7 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
 import { CSS, HUB_CSS } from "./staff.js?v=35";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=24";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=25";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -81,7 +81,7 @@ export function mountStaffMe(host, ctx) {
     const month = S.month;
     S.slipBusy = true; S.slipErr = ""; S.slip = null; S.payroll = null; render();
     try {
-      const m = await import("./kehadiran.js?v=33");
+      const m = await import("./kehadiran.js?v=34");
       const result = await loadPayrollSlip({client,profile:me,staffId:uid,month,computeSlip:m.computeSlip});
       if (S.slipToken !== token) return;
       S.payroll = result; S.slip = result.kind === "estimate" ? result.slip : null; S.sigs = {};
@@ -128,7 +128,7 @@ export function mountStaffMe(host, ctx) {
     return `<div class="tiles"><div class="tile go" data-tab="cuti"><small>Baki cuti tahunan</small><b>${al.rem}/${al.ent}</b><small>hari</small></div><div class="tile t-g go" data-tab="cuti"><small>Baki cuti sakit</small><b>${mc.rem}/${mc.ent}</b><small>hari</small></div>
       <div class="tile t-y go" data-tab="claim"><small>Tuntutan menunggu</small><b>${rm(cp.reduce((t, c) => t + +c.amount, 0))}</b><small>${cp.length} tuntutan${ca.length ? ` · ${ca.length} diluluskan` : ""}</small></div>
       <div class="tile t-b go" data-tab="advance"><small>Potongan advance ${esc(monthName(cur))}</small><b>${rm(advNow)}</b><small>${act.length} pelan aktif</small></div>
-      <div class="tile t-p go" data-tab="gaji"><small>Gaji asas</small><b>${S.pay ? rm(S.pay.rate) : "–"}</b><small>${S.pay ? { daily: "sehari", hourly: "sejam", monthly: "sebulan" }[S.pay.pay_type] : "belum ditetapkan"} · lihat slip</small></div></div>
+      <div class="tile t-p go" data-tab="gaji"><small>Gaji asas</small><b>${S.pay ? rm(S.pay.rate) : "–"}</b><small>${S.pay ? { daily: "sehari", hourly: "sejam", weekly: "seminggu", monthly: "sebulan" }[S.pay.pay_type] : "belum ditetapkan"} · lihat slip</small></div></div>
       <div class="row" style="margin-top:4px"><button class="btn pri" data-tab="cuti" data-new="1">+ Mohon cuti</button><button class="btn" data-tab="claim" data-new="1">+ Hantar tuntutan</button><button class="btn" data-tab="gaji">Slip gaji</button></div>
       <div class="sec"><h4>Aktiviti terkini</h4><div class="list2">${recent.map(r => `<div class="it row"><span class="grow">${esc(r.h)}</span>${chip(r.s)}</div>`).join("") || `<p class="note">Belum ada permohonan.</p>`}</div></div>`;
   }

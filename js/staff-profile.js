@@ -72,7 +72,9 @@ export const EMP_TYPE = { permanent: "Tetap", probation: "Percubaan", contract: 
 export const CONTRACT = { active: "Aktif", notice: "Notis berhenti", resigned: "Letak jawatan", terminated: "Ditamatkan", ended: "Tamat kontrak" };
 const GENDER = { male: "Lelaki", female: "Perempuan" };
 const MARITAL = { single: "Bujang", married: "Berkahwin", divorced: "Bercerai", widowed: "Balu / Duda" };
-const PAY = { daily: "Harian", hourly: "Sejam", monthly: "Bulanan" };
+const PAY = { daily: "Harian", hourly: "Sejam", weekly: "Mingguan", monthly: "Bulanan" };
+const PAYDAY = { 4: "Khamis", 5: "Jumaat", 6: "Sabtu", 0: "Ahad", 1: "Isnin", 2: "Selasa", 3: "Rabu" };
+const COMM = { none: "Tiada komisen", percent: "% daripada jualan", per_unit: "RM tetap setiap unit / kereta", manual: "Manual (isi setiap minggu)" };
 const SOCSO = { tiada: "Tiada (tidak ambil PERKESO)", jenis1: "Jenis Pertama (Bencana + Ilat)", jenis2: "Jenis Kedua (Bencana sahaja, umur 60+)" };
 const STAT = { default: "Auto / Lalai", custom: "Custom (pilih potongan)" };
 const CHRONO = { lantikan: "Lantikan", pengesahan: "Pengesahan jawatan", kenaikan_gaji: "Kenaikan gaji", naik_pangkat: "Naik pangkat", tukar_jawatan: "Tukar jawatan", tukar_lokasi: "Tukar lokasi", amaran: "Surat amaran", disiplin: "Tindakan disiplin", penghargaan: "Penghargaan", berhenti: "Berhenti", lain: "Lain-lain" };
@@ -93,7 +95,8 @@ const F = {
   job: [["join_date", "Tarikh mula kerja", "date"], ["confirm_date", "Tarikh pengesahan", "date"], ["department", "Jabatan", "list", ["Pengurusan", "HR", "Jualan", "Operasi", "Servis / Bengkel", "Akaun", "Sewa Kereta"]],
     ["position", "Jawatan", "text"], ["category", "Kategori staff", "sel", CATEGORY], ["shift", "Syif (Kehadiran)", "attendance"], ["work_location", "Lokasi kerja (Kehadiran)", "attendance"]],
   contract: [["employment_type", "Jenis pekerjaan", "sel", EMP_TYPE], ["contract_status", "Status kontrak", "sel", CONTRACT], ["probation_months", "Tempoh percubaan (bulan)", "num"], ["contract_end", "Tarikh tamat kontrak", "date"]],
-  payroll: [["pay_type", "Jenis gaji", "sel", PAY, "pay"], ["rate", "Kadar gaji (RM)", "money", null, "pay"], ["allowance", "Elaun tetap sebulan (RM)", "money", null, "pay"],
+  payroll: [["pay_type", "Jenis gaji", "sel", PAY, "pay"], ["rate", "Kadar gaji (RM) — sebulan / seminggu / sehari / sejam ikut jenis", "money", null, "pay"], ["pay_day", "Hari bayaran (gaji mingguan & komisen)", "sel", PAYDAY, "pay"],
+    ["commission_type", "Komisen", "sel", COMM, "pay"], ["commission_rate", "Kadar komisen (% atau RM seunit)", "money", null, "pay"], ["allowance", "Elaun tetap sebulan (RM)", "money", null, "pay"],
     ["bank_name", "Nama bank", "list", BANKS], ["bank_account", "No. akaun bank", "text"], ["epf_no", "No. KWSP", "text"], ["socso_no", "No. PERKESO", "text"], ["sip_no", "No. SIP / EIS", "text"], ["tax_no", "No. cukai (LHDN)", "text"],
     ["statutory_mode", "Potongan statutori", "sel", STAT], ["socso_type", "Jenis caruman PERKESO", "sel", SOCSO], ["deduct_epf", "KWSP", "yesno", { 1: "Ambil KWSP (potong)", 0: "Tak ambil KWSP" }], ["deduct_socso", "Potong PERKESO", "bool"], ["deduct_sip", "Potong SIP / EIS", "bool"]],
   leave: [["al_days", "Cuti tahunan asas (isi selepas pendaftaran)", "dec"], ["al_extra", "Cuti tahunan tambahan", "dec"], ["al_carry", "Bawa ke hadapan (CF)", "dec"], ["mc_days", "Cuti sakit (kosong = ikut Akta)", "dec"],
@@ -257,7 +260,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (["al_extra", "al_carry"].includes(k) && P.hr.al_days == null && +v === 0) v = "";
     const n = `name="${k}"`, cls = `class="field"`;
     let h;
-    if (type === "sel") h = `<select ${cls} ${n}><option value="">-</option>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${v === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
+    if (type === "sel") h = `<select ${cls} ${n}><option value="">-</option>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${String(v) === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
     else if (type === "list") h = `<input ${cls} ${n} list="dl_${k}" value="${esc(v)}"><datalist id="dl_${k}">${opt.map(o => `<option value="${esc(o)}">`).join("")}</datalist>`;
     else if (type === "area") h = `<textarea ${cls} ${n} rows="2">${esc(v)}</textarea>`;
     else if (type === "yesno") h = `<select ${cls} ${n}>${Object.entries(opt).map(([a, b]) => `<option value="${a}" ${(v === false ? "0" : "1") === a ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
@@ -385,7 +388,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     const month = P.slipMonth;
     P.slipBusy = true; P.slipErr = ""; P.slip = null; P.payroll = null; P.previousPayroll = null; render();
     try {
-      const [k, sl] = await Promise.all([import("./kehadiran.js?v=33"), import("./slip.js?v=2")]);
+      const [k, sl] = await Promise.all([import("./kehadiran.js?v=34"), import("./slip.js?v=2")]);
       const result = await loadPayrollSlip({client,profile:me,staffId:id,month,computeSlip:k.computeSlip});
       if (P.slipToken !== token) return;
       P.slipHtml = sl.slipHtml; P.printSlip = sl.printSlip; P.payroll = result; P.slip = result.kind === "estimate" ? result.slip : null; P.sigs = {};
@@ -397,7 +400,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (P.slipBusy || me.role !== "owner" || P.payroll?.kind !== "recorded") return;
     const prev=P.payroll.record, month=P.slipMonth, token=(P.slipToken||0)+1; P.slipToken=token;
     P.slipBusy=true; P.slipErr=""; render();
-    try { const k=await import("./kehadiran.js?v=33"); const estimate=await k.computeSlip(client,me,id,month); if(P.slipToken!==token)return; P.previousPayroll=prev; P.payroll=null; P.slip=estimate; }
+    try { const k=await import("./kehadiran.js?v=34"); const estimate=await k.computeSlip(client,me,id,month); if(P.slipToken!==token)return; P.previousPayroll=prev; P.payroll=null; P.slip=estimate; }
     catch(e){if(P.slipToken!==token)return;P.slipErr=e?.message||String(e);}
     P.slipBusy=false;render();
   }
@@ -505,7 +508,8 @@ export function mountProfile(app, ctx, staff, onBack) {
       run(async () => {
         if (Object.keys(pay).length) {
           const base = P.pay || { pay_type: "monthly", rate: 0, ot_rate: 0, late_mode: "none", late_rate: 0, monthly_workdays: 26, allowance: 0 };
-          const v = { ...base, staff_id: id, pay_type: pay.pay_type || base.pay_type, rate: pay.rate ?? 0, allowance: pay.allowance ?? 0, updated_at: new Date().toISOString() };
+          const v = { ...base, staff_id: id, pay_type: pay.pay_type || base.pay_type, rate: pay.rate ?? 0, allowance: pay.allowance ?? 0,
+            pay_day: pay.pay_day == null ? (base.pay_day ?? 4) : +pay.pay_day, commission_type: pay.commission_type || "none", commission_rate: pay.commission_rate ?? 0, updated_at: new Date().toISOString() };
           const { data, error } = await client.from("staff_pay").upsert(v, { onConflict: "staff_id" }).select().single(); if (error) throw error; P.pay = data;
         }
         await saveHr(hr);

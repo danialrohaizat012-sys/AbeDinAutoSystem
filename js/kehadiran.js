@@ -214,6 +214,7 @@ td.who{white-space:normal;min-width:120px;font-weight:600}td.act{white-space:now
 .gj .green{--c:#22c55e}.gj .red{--c:#f43f5e}.gj .blue{--c:#3b82f6}.gj .orange{--c:#f97316}.gj .purple{--c:#a855f7}.gj .pink{--c:#ec4899}.gj .gold{--c:#eab308}
 .gj-top{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
 .gj-top>div:first-child{flex:1 1 180px}.gj-top .field{width:auto}.gj-tools{display:flex;gap:8px;flex-wrap:wrap}
+.wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}.wk-card{display:flex;flex-direction:column;gap:6px;min-width:0}
 .gj-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .gj-kpi{position:relative;border-radius:18px;padding:14px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:linear-gradient(145deg,color-mix(in srgb,var(--c) 30%,var(--card)),color-mix(in srgb,var(--c) 7%,var(--card)));min-width:0}
 .gj-kpi>span{position:absolute;right:12px;top:10px;font-size:20px}.gj-kpi small,.gj-kpi em{display:block;font-size:12px;font-style:normal;color:var(--mute)}.gj-kpi small{padding-right:28px}
@@ -247,7 +248,9 @@ td.who{white-space:normal;min-width:120px;font-weight:600}td.act{white-space:now
 `;
 
 const DAYS = ["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"];
-const PAY_LABEL = { daily:"Harian", hourly:"Sejam", monthly:"Bulanan" };
+const PAY_LABEL = { daily:"Harian", hourly:"Sejam", monthly:"Bulanan", weekly:"Mingguan" };
+const COMM_LABEL = { none:"Tiada komisen", percent:"% daripada jualan", per_unit:"RM tetap setiap unit / kereta", manual:"Manual (isi setiap minggu)" };
+const salaried = p => p.pay_type === "monthly" || p.pay_type === "weekly";
 const KL = 8 * 3600000;
 const BUCKET = "attendance-selfies";
 
@@ -301,14 +304,16 @@ async function loadBase() {
   S.locs = lc.data || [];
   S.pay = {}; (py.data || []).forEach(p => S.pay[p.staff_id] = p);
   const own = q => S.owner ? q : q.eq("staff_id", S.me);
-  const [adv, lv, cl, sh, as, hol] = await Promise.all([
+  const [adv, lv, cl, sh, as, hol, cm] = await Promise.all([
     optional(own(c.from("staff_advances").select("*").neq("status", "cancelled"))),
     optional(own(c.from("staff_leaves").select("*").eq("status", "approved"))),
     optional(own(c.from("staff_claims").select("*").in("status", ["approved","paid"]))),
     optional(c.from("attendance_shifts").select("*").order("start_time")),
     optional(own(c.from("attendance_staff").select("*"))),
     optional(c.from("attendance_holidays").select("*").order("day")),
+    optional(own(c.from("staff_commissions").select("*").gte("pay_date", addDays(nowKey(), -400)).order("pay_date"))),
   ]);
+  S.comm = cm;
   S.adv = adv; S.leaves = lv; S.claims = cl; S.shifts = sh;
   S.astaff = {}; as.forEach(a => S.astaff[a.staff_id] = a);
   S.holidays = {}; hol.forEach(h => S.holidays[h.day] = h);
@@ -432,7 +437,14 @@ function leaveMap(sid) {
   return m;
 }
 const schedMin = sc => Math.max(0, sc.end - sc.start - sc.brk);
-function computePay(days, pay, sid) {
+// Hari kerja seminggu staff (untuk kadar sehari gaji mingguan)
+const weekWorkdays = sid => { const a = (S.astaff || {})[sid] || {}, wd = a.work_days && a.work_days.length ? a.work_days : (S.settings?.work_days || [0,1,2,3,4,6]); return wd.length || 6; };
+// Tarikh hari bayaran (pay_day) dalam bulan m
+const paydaysIn = (m, pd) => { const [a, b] = monthRange(m), out = []; for (let k = a; k < b; k = nextDay(k)) if (dow(k) === pd) out.push(k); return out; };
+const payDayOf = p => p && p.pay_day != null ? +p.pay_day : 4;
+// opts.week = tarikh bayaran (kiraan untuk satu minggu sahaja)
+function computePay(days, pay, sid, opts = {}) {
+  const wk = opts.week || null;
   const st = S.settings, p = pay || { pay_type:"daily", rate:0, ot_rate:0, late_mode:"none", late_rate:0, monthly_workdays:26, allowance:0 };
   const presentDays = days.filter(d => d.present).length;
   const lm = sid ? leaveMap(sid) : {};
@@ -462,6 +474,11 @@ function computePay(days, pay, sid) {
     const regCap = p.late_mode === "pay_rate" ? days.reduce((a, d) => a + Math.min(d.regular, 480), 0) : regMin;
     base = regCap / 60 * rate; baseNote = `${(regCap / 60).toFixed(2)} jam × ${rm(rate)}${p.late_mode === "pay_rate" ? " (maks 8 jam sehari)" : ""}`;
     leavePay = leaveMin / 60 * rate; holidayPay = phDays.reduce((a, d) => a + schedMin(d.sched), 0) / 60 * rate;
+  } else if (p.pay_type === "weekly") {
+    const wd = weekWorkdays(sid), pd = payDayOf(p);
+    if (wk) { base = rate; baseNote = `Gaji seminggu (bayar ${DAYS[pd]} ${dayLabel(wk).split(", ")[1]})`; }
+    else { const n = paydaysIn(S.month, pd).length; base = n * rate; baseNote = `${n} × ${DAYS[pd]} × ${rm(rate)}`; }
+    absentDeduct = absent * rate / wd; unpaidDeduct = unpaidLeave * rate / wd;
   } else {
     base = rate; absentDeduct = absent * rate / (+p.monthly_workdays || 26); unpaidDeduct = unpaidLeave * rate / (+p.monthly_workdays || 26); baseNote = "Gaji bulanan";
   }
@@ -470,7 +487,7 @@ function computePay(days, pay, sid) {
   const otPay = otPayBy.normal + otPayBy.rest + otPayBy.ph;
   // V110: "pay_rate" — gaji maksimum 8 jam sehari; jam kerja kurang daripada 8 jam dikira kekurangan & dipotong ikut kadar gaji seminit.
   const FULL_MIN = 480;
-  const dayRateOf = d => p.pay_type === "daily" ? rate : p.pay_type === "monthly" ? rate / (+p.monthly_workdays || 26) : rate / 60 * FULL_MIN;
+  const dayRateOf = d => p.pay_type === "daily" ? rate : p.pay_type === "monthly" ? rate / (+p.monthly_workdays || 26) : p.pay_type === "weekly" ? rate / weekWorkdays(sid) : rate / 60 * FULL_MIN;
   const perMinOf = d => dayRateOf(d) / FULL_MIN;
   let shortMin = 0, shortDays = 0, latePayRate = 0;
   if (p.late_mode === "pay_rate") for (const d of days) {
@@ -480,13 +497,16 @@ function computePay(days, pay, sid) {
     sm = Math.round(sm); if (!sm) continue;
     shortMin += sm; shortDays++; latePayRate += sm * perMinOf(d);
   }
-  const latePerMin = (p.pay_type === "hourly" ? rate / 60 : p.pay_type === "monthly" ? rate / (+p.monthly_workdays || 26) / FULL_MIN : rate / FULL_MIN);
+  const latePerMin = (p.pay_type === "hourly" ? rate / 60 : p.pay_type === "monthly" ? rate / (+p.monthly_workdays || 26) / FULL_MIN : p.pay_type === "weekly" ? rate / weekWorkdays(sid) / FULL_MIN : rate / FULL_MIN);
   const lateDeduct = p.late_mode === "pay_rate" ? latePayRate : p.late_mode === "per_minute" ? lateMin * (+p.late_rate || 0) : p.late_mode === "per_late" ? lateCount * (+p.late_rate || 0) : 0;
-  const allowance = +p.allowance || 0;
-  const adv = sid ? advanceFor(sid) : [], advDeduct = adv.reduce((t, a) => t + a.amt, 0);
-  const claims = sid ? (S.claims || []).filter(x => x.staff_id === sid && x.pay_month === S.month) : [], claimPay = claims.reduce((t, x) => t + +x.amount, 0);
-  const net = claimPay + base + leavePay + holidayPay + otPay + allowance - lateDeduct - absentDeduct - unpaidDeduct - advDeduct;
-  return { claims, claimPay, adv, advDeduct, paidLeave, unpaidLeave, leavePay, unpaidDeduct, holidayPay, phDays:phDays.length, presentDays, absent, workedMin, regMin,
+  // Mingguan: elaun, advance & claim bulanan dikira pada hari bayaran terakhir bulan tersebut sahaja.
+  const wkMonth = wk ? wk.slice(0, 7) : S.month, lastWk = wk ? paydaysIn(wkMonth, payDayOf(p)).slice(-1)[0] === wk : true;
+  const allowance = lastWk ? +p.allowance || 0 : 0;
+  const adv = sid && lastWk ? advanceFor(sid, wkMonth) : [], advDeduct = adv.reduce((t, a) => t + a.amt, 0);
+  const claims = sid && lastWk ? (S.claims || []).filter(x => x.staff_id === sid && x.pay_month === wkMonth) : [], claimPay = claims.reduce((t, x) => t + +x.amount, 0);
+  const comm = sid ? (S.comm || []).filter(x => x.staff_id === sid && (wk ? x.pay_date === wk : String(x.pay_date).slice(0, 7) === S.month)) : [], commPay = comm.reduce((t, x) => t + +x.amount, 0);
+  const net = commPay + claimPay + base + leavePay + holidayPay + otPay + allowance - lateDeduct - absentDeduct - unpaidDeduct - advDeduct;
+  return { comm, commPay, lastWk, claims, claimPay, adv, advDeduct, paidLeave, unpaidLeave, leavePay, unpaidDeduct, holidayPay, phDays:phDays.length, presentDays, absent, workedMin, regMin,
     otMin, otRaw, otBy, otPayBy, otPendingMin, lateMin, latePerMin, shortMin, shortDays, lateCount, lateExcusedCount, openCount, openDays, restOverCount, base, baseNote, otPay, lateDeduct, absentDeduct, allowance, net, pay:p, hasPay:!!pay };
 }
 // V123: gaji sebenar satu hari (asas + OT − potongan lewat/kurang jam), selari dengan computePay.
@@ -496,11 +516,11 @@ function dayPay(d, sid) {
   const res = { base:0, ot:0, ded:0, net:0, short:0, notes:[], pending:false, leave:!!d.leave };
   if (d.future && !d.present) { res.pending = true; return res; }
   if (d.present && d.open) res.pending = true;
-  const dayRate = p.pay_type === "daily" ? rate : p.pay_type === "monthly" ? rate / wd : rate / 60 * FULL;
+  const dayRate = p.pay_type === "daily" ? rate : p.pay_type === "monthly" ? rate / wd : p.pay_type === "weekly" ? rate / weekWorkdays(sid) : rate / 60 * FULL;
   if (p.pay_type === "daily") { if (d.present && (d.type === "work" || (d.type === "rest" && !st.ot_offday_all))) { res.base = rate; res.notes.push(`Gaji harian ${rm(rate)}`); } else if (d.type === "ph" && d.sched.normallyWork) { res.base = rate; res.notes.push("Cuti umum berbayar"); } }
   else if (p.pay_type === "hourly") { const m = p.late_mode === "pay_rate" ? Math.min(d.regular, FULL) : d.regular; res.base = m / 60 * rate; res.notes.push(`${(m / 60).toFixed(2)} jam × ${rm(rate)}`); }
-  else { if (d.workday && (d.present || (d.leave && d.leave.kind !== "unpaid"))) { res.base = dayRate; res.notes.push(`Gaji bulanan ÷ ${wd} hari`); } else if (d.workday && !d.present) res.notes.push("Tidak hadir — tiada gaji"); }
-  if (!d.present && d.leave && p.pay_type !== "monthly" && d.leave.kind !== "unpaid" && d.workday) { res.base = p.pay_type === "daily" ? rate * d.leave.w : schedMin(d.sched) * d.leave.w / 60 * rate; res.notes.push("Cuti berbayar"); }
+  else { if (d.workday && (d.present || (d.leave && d.leave.kind !== "unpaid"))) { res.base = dayRate; res.notes.push(p.pay_type === "weekly" ? `Gaji mingguan ÷ ${weekWorkdays(sid)} hari` : `Gaji bulanan ÷ ${wd} hari`); } else if (d.workday && !d.present) res.notes.push("Tidak hadir — tiada gaji"); }
+  if (!d.present && d.leave && !salaried(p) && d.leave.kind !== "unpaid" && d.workday) { res.base = p.pay_type === "daily" ? rate * d.leave.w : schedMin(d.sched) * d.leave.w / 60 * rate; res.notes.push("Cuti berbayar"); }
   const or = +p.ot_rate || 0, mult = d.otKind === "rest" ? +st.ot_restday_mult || 1 : d.otKind === "ph" ? +st.ot_ph_mult || 1 : 1;
   res.ot = d.otPaid / 60 * or * mult; if (res.ot) res.notes.push(`OT ${fmtMin(d.otPaid)}`);
   if (d.otStatus === "pending" && !d.otPaid && d.ot) res.notes.push(`OT ${fmtMin(d.ot)} menunggu kelulusan`);
@@ -668,6 +688,7 @@ function payBox(c) {
     ${c.allowance ? `<span>Elaun</span><span>${rm(c.allowance)}</span>` : ""}
     ${p.late_mode !== "none" ? `<span>Potongan lewat <small class="mute">${p.late_mode === "pay_rate" ? `kurang jam ${fmtMin(c.shortMin)} (${c.shortDays} hari) × ${rm(c.latePerMin)}/min` : p.late_mode === "per_minute" ? `${Math.round(c.lateMin)} min × ${rm(p.late_rate)}` : `${c.lateCount} kali × ${rm(p.late_rate)}`}${c.lateExcusedCount ? ` · ${c.lateExcusedCount} dimaafkan` : ""}</small></span><span>−${rm(c.lateDeduct)}</span>` : ""}
     ${c.claimPay ? `<span>Tuntutan (claim) <small class="mute">${c.claims.length} resit</small></span><span>${rm(c.claimPay)}</span>` : ""}
+    ${c.commPay ? `<span>Komisen <small class="mute">${c.comm.length} rekod${p.pay_type === "weekly" ? " · dibayar setiap " + DAYS[payDayOf(p)] : ""}</small></span><span>${rm(c.commPay)}</span>` : ""}
     ${c.adv.map(a => `<span>Potongan advance <small class="mute">ansuran ${a.n}/${a.of} · ${rm(a.total)}${a.note ? " · " + esc(a.note) : ""}</small></span><span>−${rm(a.amt)}</span>`).join("")}
     <span class="tot">Jumlah bersih</span><span class="tot">${rm(c.net)}</span></div>`;
 }
@@ -827,7 +848,7 @@ function viewKalendar() {
 
 /* --- Gaji & laporan (Owner) --- */
 function gjTotals(c) {
-  const earn = c.base + c.leavePay + c.holidayPay + c.otPay + c.allowance + c.claimPay;
+  const earn = c.base + c.leavePay + c.holidayPay + c.otPay + c.allowance + c.claimPay + (c.commPay || 0);
   const ded = c.lateDeduct + c.absentDeduct + c.unpaidDeduct + c.advDeduct;
   return { earn, ded };
 }
@@ -841,7 +862,7 @@ function gjFlags(c) {
   return f;
 }
 const gjMoney = n => (n < -0.004 ? "−" : "") + rm(Math.abs(n));
-const GJ_FILTERS = [["all","Semua"],["check","Perlu semak"],["ok","Sedia"],["daily","Harian"],["monthly","Bulanan"],["hourly","Sejam"]];
+const GJ_FILTERS = [["all","Semua"],["check","Perlu semak"],["ok","Sedia"],["daily","Harian"],["weekly","Mingguan"],["monthly","Bulanan"],["hourly","Sejam"]];
 const gjMatch = (r, f) => f === "check" ? r.flags.length > 0 : f === "ok" ? !r.flags.length : f === "all" ? true : r.c.hasPay && r.c.pay.pay_type === f;
 function gjCard({ s, days, c, flags }) {
   const open = S.payOpen[s.id], more = S.payOpen["g" + s.id], id = esc(s.id), nm = tcase(s.full_name || "Staff");
@@ -868,6 +889,55 @@ function gjCard({ s, days, c, flags }) {
       <button class="gj-btn purple" data-act="report" data-staff="${id}">⎙ PDF</button></div>
     ${open ? dayTable(days, s.id) : ""}</article>`;
 }
+
+/* --- V205: Bayaran mingguan (gaji mingguan + komisen) --- */
+const nextPayday = (pd = 4) => { let k = nowKey(); while (dow(k) !== pd) k = nextDay(k); return k; };
+const wkRange = wk => [addDays(wk, -6), nextDay(wk)];
+function wkStaff() {
+  const pd = dow(S.wkDate);
+  return activeStaff().map(s => ({ s, p: S.pay[s.id] })).filter(({ p }) => p && ((p.pay_type === "weekly" && payDayOf(p) === pd) || (p.commission_type && p.commission_type !== "none")));
+}
+function wkCard({ s, p }) {
+  const wk = S.wkDate, [ws, we] = wkRange(wk), id = esc(s.id), nm = tcase(s.full_name || "Staff");
+  const weekly = p.pay_type === "weekly" && payDayOf(p) === dow(wk);
+  const c = weekly ? computePay(computeDays(S.wkPunches || [], s.id, ws, we), p, s.id, { week: wk }) : null;
+  const comm = (S.comm || []).filter(x => x.staff_id === s.id && x.pay_date === wk), commSum = comm.reduce((t, x) => t + +x.amount, 0);
+  const total = weekly ? c.net : commSum, ct = p.commission_type || "none", cr = +p.commission_rate || 0;
+  const line = (l, sub, v, neg) => `<span>${l}${sub ? ` <small class="mute">${sub}</small>` : ""}</span><span>${neg ? "−" : ""}${rm(v)}</span>`;
+  const basisLbl = ct === "percent" ? `Jumlah jualan (RM) × ${cr}%` : ct === "per_unit" ? `Bilangan unit × ${rm(cr)}` : "";
+  return `<div class="box wk-card"><div class="r"><b>${esc(nm)}</b><span class="chip ${weekly ? "pri" : "blue"}">${weekly ? `Mingguan ${rm(p.rate)}` : `${PAY_LABEL[p.pay_type]} · komisen sahaja`}</span></div>
+    <div class="kv">
+      ${weekly ? line("Gaji asas", `${dayLabel(ws)} – ${dayLabel(wk)}`, c.base) : ""}
+      ${weekly && c.absentDeduct ? line("Potongan tidak hadir", `${c.absent} hari × ${rm(c.base / weekWorkdays(s.id))}`, c.absentDeduct, 1) : ""}
+      ${weekly && c.unpaidDeduct ? line("Cuti tanpa gaji", `${c.unpaidLeave} hari`, c.unpaidDeduct, 1) : ""}
+      ${weekly && c.otPay ? line("OT", fmtMin(c.otMin), c.otPay) : ""}
+      ${weekly && c.lateDeduct ? line("Potongan lewat / kurang jam", "", c.lateDeduct, 1) : ""}
+      ${weekly && c.allowance ? line("Elaun bulanan", "minggu terakhir bulan", c.allowance) : ""}
+      ${weekly && c.claimPay ? line("Tuntutan (claim)", `${c.claims.length} resit`, c.claimPay) : ""}
+      ${weekly ? c.adv.map(a => line("Potongan advance", `ansuran ${a.n}/${a.of}`, a.amt, 1)).join("") : ""}
+      ${comm.map(x => `<span>Komisen <small class="mute">${esc(x.note || "")}${x.basis != null ? ` · asas ${esc(x.basis)}` : ""}</small> <button class="sm bad" data-act="commdel" data-id="${esc(x.id)}" title="Padam" style="padding:2px 8px">✕</button></span><span>${rm(x.amount)}</span>`).join("")}
+      ${!comm.length ? `<span class="mute">Komisen</span><span class="mute">${rm(0)}</span>` : ""}
+      <span class="tot">Bayar ${DAYS[dow(wk)]} ${dayLabel(wk).split(", ")[1]}</span><span class="tot">${gjMoney(total)}</span></div>
+    ${weekly && c.openCount ? `<div class="notice">⚠ ${c.openCount} hari tiada punch balik minggu ini.</div>` : ""}
+    ${weekly && c.lastWk ? `<p class="mute" style="font-size:12.5px;margin:0">Bayaran terakhir bulan ini — elaun, claim & advance bulan dikira di sini. Potong KWSP/PERKESO ikut jumlah gaji sebulan.</p>` : ""}
+    ${ct !== "none" ? `<form class="f-comm" data-staff="${id}" data-ct="${esc(ct)}" data-cr="${cr}" style="display:grid;gap:8px;margin-top:8px">
+      <div class="g2">${basisLbl ? `<div><label>${basisLbl}</label><input class="field" type="number" step="0.01" min="0" name="basis"></div>` : ""}
+      <div><label>Komisen (RM)</label><input class="field" type="number" step="0.01" min="0" name="amount" required></div></div>
+      <input class="field" name="note" placeholder="Catatan (cth. Axia ABC1234)"><button class="sm go" type="submit">+ Tambah komisen</button></form>` : ""}</div>`;
+}
+function viewMingguan() {
+  if (!S.owner) return "";
+  const list = wkStaff(), wk = S.wkDate, future = wk > nowKey();
+  if (!list.length && !Object.values(S.pay).some(p => p.pay_type === "weekly" || (p.commission_type && p.commission_type !== "none"))) return "";
+  const total = list.reduce((t, r) => { const p = r.p, weekly = p.pay_type === "weekly" && payDayOf(p) === dow(wk);
+    const comm = (S.comm || []).filter(x => x.staff_id === r.s.id && x.pay_date === wk).reduce((a, x) => a + +x.amount, 0);
+    if (!weekly) return t + comm; const [ws, we] = wkRange(wk); return t + computePay(computeDays(S.wkPunches || [], r.s.id, ws, we), p, r.s.id, { week: wk }).net; }, 0);
+  return `<div class="card full wk"><div class="r"><div><h3 style="margin:0">💵 Bayaran Mingguan</h3><span class="mute">Gaji mingguan & komisen · ${dayLabel(addDays(wk, -6))} – ${dayLabel(wk)}</span></div>
+    <input type="date" class="field" id="wkdate" value="${esc(wk)}" style="max-width:180px"></div>
+    ${future ? `<div class="notice">Minggu ini belum habis — jumlah akan berubah ikut punch sehingga ${dayLabel(wk)}.</div>` : ""}
+    <div class="r" style="margin:8px 0"><span>Jumlah perlu dibayar</span><b style="font-size:20px">${gjMoney(total)}</b></div>
+    <div class="wk-grid">${list.map(wkCard).join("") || `<p class="mute">Tiada staff gaji mingguan untuk hari ${DAYS[dow(wk)]}. Pilih tarikh hari bayaran yang betul.</p>`}</div></div>`;
+}
 function viewGaji() {
   const rows = activeStaff().map(s => { const { days, c } = staffMonth(s.id); return { s, days, c, flags:gjFlags(c) }; });
   let net = 0, earn = 0, ded = 0;
@@ -886,6 +956,7 @@ function viewGaji() {
       ${kpi("red", "📉", "Potongan", rm(ded), "Lewat, tidak hadir, advance")}
       ${kpi("purple", "🔎", "Perlu semak", `${check} staff`, check ? "Semak sebelum bayar" : "Semua sedia")}
     </div>
+    ${viewMingguan()}
     <div class="gj-bar"><input class="field" type="search" data-gjq placeholder="🔍 Cari nama staff…" aria-label="Cari nama staff" value="${esc(S.gjQ || "")}">
       <div class="gj-filters">${GJ_FILTERS.map(([k, l]) => `<button data-act="gjfilter" data-f="${k}" aria-pressed="${f === k}">${l} <i>${rows.filter(r => gjMatch(r, k)).length}</i></button>`).join("")}</div></div>
     <div class="gj-grid">${cards || `<div class="card"><p class="mute">${rows.length ? "Tiada staff dalam tapisan ini." : "Belum ada staff."}</p></div>`}</div></div>`;
@@ -1134,7 +1205,7 @@ function payForm(s) {
     <span class="ps-main"><b class="ps-name">${esc(nm)}</b>
       <span class="ps-chips"><span class="ps-chip">${sh ? `<i style="background:${esc(sh.color || "#888")}"></i>${esc(sh.name)} ${String(sh.start_time).slice(0, 5)}–${String(sh.end_time).slice(0, 5)}` : "🕘 Waktu biasa"}</span>
       <span class="ps-chip">📅 ${days.length} hari${days.length && days.length < 7 ? ` · ${days.map(d => DAYS[d].slice(0, 3)).join(" ")}` : ""}</span>
-      ${set ? `<span class="ps-chip gold">💰 ${PAY_LABEL[p.pay_type]} ${rm(p.rate)}</span>${+p.ot_rate ? `<span class="ps-chip">OT ${rm(p.ot_rate)}/j</span>` : ""}${+p.allowance ? `<span class="ps-chip">Elaun ${rm(p.allowance)}</span>` : ""}${LATE[p.late_mode] ? `<span class="ps-chip">${LATE[p.late_mode]}</span>` : ""}` : `<span class="ps-chip red">⚠ Gaji belum ditetapkan</span>`}</span></span>
+      ${set ? `<span class="ps-chip gold">💰 ${PAY_LABEL[p.pay_type]} ${rm(p.rate)}${p.pay_type === "weekly" ? " · " + DAYS[payDayOf(p)] : ""}</span>${p.commission_type && p.commission_type !== "none" ? `<span class="ps-chip">Komisen</span>` : ""}${+p.ot_rate ? `<span class="ps-chip">OT ${rm(p.ot_rate)}/j</span>` : ""}${+p.allowance ? `<span class="ps-chip">Elaun ${rm(p.allowance)}</span>` : ""}${LATE[p.late_mode] ? `<span class="ps-chip">${LATE[p.late_mode]}</span>` : ""}` : `<span class="ps-chip red">⚠ Gaji belum ditetapkan</span>`}</span></span>
     <span class="ps-chev">›</span></summary>
     <form class="f-pay" data-staff="${esc(s.id)}" style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
       <div class="ps-sec">📅 Syif & hari kerja</div>
@@ -1142,8 +1213,11 @@ function payForm(s) {
       <div><label class="sw" style="margin-top:22px"><input type="checkbox" name="own_days" ${own ? "checked" : ""}> Hari kerja sendiri</label></div></div>
       <div class="days">${[1,2,3,4,5,6,0].map(d => `<label><input type="checkbox" name="swd" value="${d}" ${wd.includes(d) ? "checked" : ""}> ${DAYS[d].slice(0, 3)}</label>`).join("")}</div>
       <div class="ps-sec">💰 Gaji</div>
-      <div class="g2"><div><label>Cara gaji</label><select class="field" name="pay_type">${opt("daily","Harian (RM sehari)",p.pay_type)}${opt("hourly","Sejam (RM sejam)",p.pay_type)}${opt("monthly","Bulanan (RM sebulan)",p.pay_type)}</select></div>
+      <div class="g2"><div><label>Cara gaji</label><select class="field" name="pay_type">${opt("daily","Harian (RM sehari)",p.pay_type)}${opt("hourly","Sejam (RM sejam)",p.pay_type)}${opt("weekly","Mingguan (RM seminggu)",p.pay_type)}${opt("monthly","Bulanan (RM sebulan)",p.pay_type)}</select></div>
       <div><label>Kadar (RM)</label><input class="field" type="number" step="0.01" min="0" name="rate" value="${p.rate}"></div></div>
+      <div class="g2"><div><label>Hari bayaran (gaji mingguan & komisen)</label><select class="field" name="pay_day">${[4,5,6,0,1,2,3].map(d => `<option value="${d}" ${payDayOf(p) === d ? "selected" : ""}>${DAYS[d]}</option>`).join("")}</select></div>
+      <div><label>Komisen</label><select class="field" name="commission_type">${Object.entries(COMM_LABEL).map(([k, l]) => opt(k, l, p.commission_type || "none")).join("")}</select></div></div>
+      <div><label>Kadar komisen rujukan (% atau RM seunit)</label><input class="field" type="number" step="0.01" min="0" name="commission_rate" value="${+p.commission_rate || 0}"></div>
       <div class="ps-sec">⏱ OT, elaun & potongan</div>
       <div class="g2"><div><label>Kadar OT (RM sejam, hari biasa)</label><input class="field" type="number" step="0.01" min="0" name="ot_rate" value="${p.ot_rate}"></div>
       <div><label>Elaun tetap sebulan (RM)</label><input class="field" type="number" step="0.01" min="0" name="allowance" value="${p.allowance}"></div></div>
@@ -1463,9 +1537,9 @@ function locPreview() {
   });
 }
 function csv() {
-  const rows = [["Staff","Cara gaji","Kadar","Hari hadir","Tidak hadir","Jam kerja","Lewat (kali)","Lewat (minit)","OT biasa (jam)","OT hari rehat (jam)","OT cuti umum (jam)","Gaji asas","Bayaran cuti umum","Potongan tidak hadir","OT (RM)","Elaun","Potongan lewat","Cuti berbayar (hari)","Bayaran cuti","Cuti tanpa gaji (hari)","Potongan cuti tanpa gaji","Potongan advance","Tuntutan","Bersih"]];
+  const rows = [["Staff","Cara gaji","Kadar","Hari hadir","Tidak hadir","Jam kerja","Lewat (kali)","Lewat (minit)","OT biasa (jam)","OT hari rehat (jam)","OT cuti umum (jam)","Gaji asas","Bayaran cuti umum","Potongan tidak hadir","OT (RM)","Elaun","Potongan lewat","Cuti berbayar (hari)","Bayaran cuti","Cuti tanpa gaji (hari)","Potongan cuti tanpa gaji","Potongan advance","Tuntutan","Komisen","Bersih"]];
   activeStaff().forEach(s => { const { c } = staffMonth(s.id);
-    rows.push([s.full_name, c.hasPay ? PAY_LABEL[c.pay.pay_type] : "-", c.pay.rate, c.presentDays, c.absent, (c.workedMin / 60).toFixed(2), c.lateCount, Math.round(c.lateMin), (c.otBy.normal / 60).toFixed(2), (c.otBy.rest / 60).toFixed(2), (c.otBy.ph / 60).toFixed(2), c.base.toFixed(2), c.holidayPay.toFixed(2), c.absentDeduct.toFixed(2), c.otPay.toFixed(2), c.allowance.toFixed(2), c.lateDeduct.toFixed(2), c.paidLeave, c.leavePay.toFixed(2), c.unpaidLeave, c.unpaidDeduct.toFixed(2), c.advDeduct.toFixed(2), c.claimPay.toFixed(2), c.net.toFixed(2)]); });
+    rows.push([s.full_name, c.hasPay ? PAY_LABEL[c.pay.pay_type] : "-", c.pay.rate, c.presentDays, c.absent, (c.workedMin / 60).toFixed(2), c.lateCount, Math.round(c.lateMin), (c.otBy.normal / 60).toFixed(2), (c.otBy.rest / 60).toFixed(2), (c.otBy.ph / 60).toFixed(2), c.base.toFixed(2), c.holidayPay.toFixed(2), c.absentDeduct.toFixed(2), c.otPay.toFixed(2), c.allowance.toFixed(2), c.lateDeduct.toFixed(2), c.paidLeave, c.leavePay.toFixed(2), c.unpaidLeave, c.unpaidDeduct.toFixed(2), c.advDeduct.toFixed(2), c.claimPay.toFixed(2), (c.commPay || 0).toFixed(2), c.net.toFixed(2)]); });
   const txt = "﻿" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
   const a2 = document.createElement("a"); a2.href = URL.createObjectURL(new Blob([txt], { type:"text/csv" })); a2.download = `gaji-${S.month}.csv`; a2.click();
 }
@@ -1480,7 +1554,13 @@ async function loadTab(silent) {
     else if (S.tab === "tetapan") [a, b] = [S.week, addDays(S.week, 7)];
     else [a, b] = [t, nextDay(t)];
     S.punches = S.tab === "tetapan" ? [] : await loadPunches(a, b);
-    await loadAux(a < t ? a : t, b > addDays(t, 8) ? b : addDays(t, 8));
+    let lo = a < t ? a : t, hi = b > addDays(t, 8) ? b : addDays(t, 8);
+    if (S.tab === "gaji" && S.owner) {
+      if (!S.wkDate) S.wkDate = nextPayday(4);
+      const [ws, we] = wkRange(S.wkDate); S.wkPunches = await loadPunches(ws, we);
+      if (ws < lo) lo = ws; if (we > hi) hi = we;
+    }
+    await loadAux(lo, hi);
     if (S.owner || S.tab === "rekod") await loadRequests();
     S.err = "";
   } catch (e) { S.err = errMsg(e); }
@@ -1514,6 +1594,7 @@ function onClick(e) {
   else if (a === "gjfilter") { S.gjFilter = t.dataset.f; render(); }
   else if (a === "gjset") { app.querySelector('[data-tab="tetapan"]')?.click(); }
   else if (a === "csv") csv();
+  else if (a === "commdel") { if (!confirm("Padam rekod komisen ini?")) return; run(async () => { const { error } = await S.client.from("staff_commissions").delete().eq("id", t.dataset.id); if (error) throw error; S.comm = (S.comm || []).filter(x => x.id !== t.dataset.id); }, "Komisen dipadam"); }
   else if (a === "report") printReport(t.dataset.staff ? [t.dataset.staff] : activeStaff().map(s => s.id));
   else if (a === "dayshift") { S.day = addDays(S.day, +t.dataset.n); S.loaded = false; render(); loadTab(); }
   else if (a === "wk") { S.week = addDays(S.week, +t.dataset.n); S.loaded = false; render(); loadTab(); }
@@ -1548,6 +1629,7 @@ function onClick(e) {
 async function onChange(e) {
   const t = e.target;
   if (t.name === "late_mode") { const f = t.closest("form") || t.closest("details") || app; const r = f.querySelector("[data-late-rate]"), n = f.querySelector("[data-late-note]"); if (r) r.hidden = t.value === "pay_rate" || t.value === "none"; if (n) n.hidden = t.value !== "pay_rate"; return; }
+  if (t.id === "wkdate" && t.value) { S.wkDate = t.value; S.loaded = false; render(); loadTab(); return; }
   if (t.id === "month" && t.value) { S.month = t.value; S.loaded = false; render(); loadTab(); }
   else if (t.id === "day" && t.value) { S.day = t.value; S.loaded = false; render(); loadTab(); }
   else if (t.dataset.roster) {
@@ -1560,6 +1642,7 @@ async function onChange(e) {
   }
 }
 function onInput(e) {
+  if (e.target.name === "basis") { const f = e.target.form, b = +e.target.value || 0, r = +f.dataset.cr || 0; f.amount.value = b ? (f.dataset.ct === "percent" ? b * r / 100 : b * r).toFixed(2) : ""; return; }
   if (e.target.matches?.("[data-gjq]")) { S.gjQ = e.target.value; gjSearch(); return; } if (e.target.name === "coord") locPreview(); }
 function onToggle(e) { const d = e.target.closest?.("details[data-pd]"); if (d) S.payOpen["f" + d.dataset.pd] = d.open; }
 async function onSubmit(e) {
@@ -1610,9 +1693,15 @@ async function onSubmit(e) {
     } else if (f.id === "f-hol") {
       const v = { day:fd.get("day"), name:String(fd.get("name")).trim(), kind:fd.get("kind") };
       const { data, error } = await S.client.from("attendance_holidays").upsert(v, { onConflict:"day" }).select().single(); if (error) throw error; S.holidays[data.day] = data; toast("Cuti ditambah");
+    } else if (f.classList.contains("f-comm")) {
+      const amt = +fd.get("amount"); if (!(amt > 0)) throw new Error("Masukkan jumlah komisen.");
+      const v = { staff_id:f.dataset.staff, pay_date:S.wkDate, amount:amt, basis:fd.get("basis") ? +fd.get("basis") : null, note:String(fd.get("note") || "").trim() || null, created_by:S.me };
+      const { data, error } = await S.client.from("staff_commissions").insert(v).select().single(); if (error) throw error;
+      (S.comm = S.comm || []).push(data); toast("Komisen ditambah");
     } else if (f.classList.contains("f-pay")) {
       const id = f.dataset.staff;
-      const v = { staff_id:id, pay_type:fd.get("pay_type"), rate:+fd.get("rate") || 0, ot_rate:+fd.get("ot_rate") || 0, late_mode:fd.get("late_mode"), late_rate:+fd.get("late_rate") || 0, monthly_workdays:+fd.get("monthly_workdays") || 26, allowance:+fd.get("allowance") || 0, updated_at:new Date().toISOString() };
+      const v = { staff_id:id, pay_type:fd.get("pay_type"), rate:+fd.get("rate") || 0, ot_rate:+fd.get("ot_rate") || 0, late_mode:fd.get("late_mode"), late_rate:+fd.get("late_rate") || 0, monthly_workdays:+fd.get("monthly_workdays") || 26, allowance:+fd.get("allowance") || 0,
+        pay_day:+(fd.get("pay_day") ?? 4), commission_type:fd.get("commission_type") || "none", commission_rate:+fd.get("commission_rate") || 0, updated_at:new Date().toISOString() };
       const { data, error } = await S.client.from("staff_pay").upsert(v, { onConflict:"staff_id" }).select().single(); if (error) throw error;
       S.pay[id] = data;
       const as = { staff_id:id, shift_id:fd.get("shift_id") || null, work_days:fd.has("own_days") ? fd.getAll("swd").map(Number) : null, updated_at:new Date().toISOString() };
@@ -1645,6 +1734,7 @@ export async function computeSlip(client, profile, staffId, month) {
       if (c.otBy.ph) lines.push(["OT cuti umum", (c.otBy.ph / 60).toFixed(2) + " jam × " + rm(c.pay.ot_rate) + " × " + (+st.ot_ph_mult), c.otPayBy.ph]);
       if (c.allowance) lines.push(["Elaun tetap", "", c.allowance]);
       if (c.claimPay) lines.push(["Tuntutan (claim)", c.claims.length + " resit", c.claimPay]);
+      if (c.commPay) lines.push(["Komisen", c.comm.length + " rekod" + (c.pay.pay_type === "weekly" ? " · dibayar setiap " + DAYS[payDayOf(c.pay)] : ""), c.commPay]);
       if (c.absentDeduct) lines.push(["Potongan tidak hadir", c.absent + " hari", -c.absentDeduct]);
       if (c.unpaidDeduct) lines.push(["Potongan cuti tanpa gaji", c.unpaidLeave + " hari", -c.unpaidDeduct]);
       if (c.lateDeduct) lines.push(c.pay.late_mode === "pay_rate" ? ["Potongan kurang jam (8 jam/hari)", c.shortDays + " hari · " + Math.round(c.shortMin) + " min × " + rm(c.latePerMin), -c.lateDeduct] : ["Potongan lewat", c.lateCount + " kali · " + Math.round(c.lateMin) + " min", -c.lateDeduct]);
