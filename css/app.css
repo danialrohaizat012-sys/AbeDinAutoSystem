@@ -2006,7 +2006,13 @@ html.ada-light:not(.ada-public-route) #ada-cloud-gate .cloud-hero :is([class*=ey
 .ada-sales-filters label{display:grid;gap:4px;margin:0;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.85}
 .ada-sales-filters select{min-height:42px!important;padding:6px 32px 6px 12px!important;border-radius:12px!important;font-size:13.5px!important;letter-spacing:0;text-transform:none;min-width:160px;width:auto!important;margin:0!important}
 .ada-sales-filters button{min-height:42px!important;margin:0!important;padding:0 14px!important}
-.ada-sales-summary{display:grid;grid-template-columns:repeat(3,1fr) auto;gap:10px;margin:0 0 14px}
+.ada-sales-summary{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:10px;margin:0 0 14px}
+.ada-sales-summary>.ada-claim-sum{all:unset;box-sizing:border-box;cursor:pointer;border:1px solid #f5c84299;background:#f5c84214;border-radius:14px;padding:12px 14px;display:grid;gap:4px;text-align:left}
+.ada-claim-sum strong{color:#f5c842}
+.ada-claim-sum small{font-size:11px;opacity:.75;line-height:1.35}
+.ada-claim-sum.on{border-color:#f5c842;box-shadow:0 0 0 2px #f5c84266}
+html.ada-light .ada-sales-summary>.ada-claim-sum{background:#fff8dc}html.ada-light .ada-claim-sum strong{color:#a16207}
+@media(max-width:1200px){.ada-sales-summary{grid-template-columns:repeat(4,1fr)}.ada-sales-states{grid-column:1/-1}}
 .ada-sales-summary>div{border:1px solid var(--ada-line,#ffffff1f);border-radius:14px;padding:12px 14px;display:grid;gap:4px}
 .ada-sales-summary span{font-size:11.5px;opacity:.7}
 .ada-sales-summary strong{font-size:19px}
