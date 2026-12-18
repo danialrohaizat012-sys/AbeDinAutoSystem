@@ -446,7 +446,14 @@ const payDayOf = p => p && p.pay_day != null ? +p.pay_day : 4;
 function computePay(days, pay, sid, opts = {}) {
   const wk = opts.week || null;
   const st = S.settings, p = pay || { pay_type:"daily", rate:0, ot_rate:0, late_mode:"none", late_rate:0, monthly_workdays:26, allowance:0 };
-  const presentDays = days.filter(d => d.present).length;
+  // V206: gaji mingguan manual — minggu yang diisi manual tidak dikira ikut kehadiran (tiada potongan/OT).
+  const allDays = days, manual = {};
+  if (p.pay_type === "weekly" && sid) {
+    (S.comm || []).forEach(x => { if (x.staff_id === sid && x.kind === "salary") manual[x.pay_date] = (manual[x.pay_date] || 0) + +x.amount; });
+    const pd = payDayOf(p), weekOf = k => { while (dow(k) !== pd) k = nextDay(k); return k; };
+    days = days.filter(d => manual[weekOf(d.key)] == null);
+  }
+  const presentDays = allDays.filter(d => d.present).length;
   const lm = sid ? leaveMap(sid) : {};
   let paidLeave = 0, unpaidLeave = 0, absent = 0, leaveMin = 0;
   for (const d of days) {
@@ -459,7 +466,7 @@ function computePay(days, pay, sid, opts = {}) {
     else if (!d.present) absent++;
   }
   const phDays = days.filter(d => d.type === "ph" && d.sched.normallyWork && !d.future);
-  const workedMin = days.reduce((a, d) => a + d.worked, 0), regMin = days.reduce((a, d) => a + d.regular, 0);
+  const workedMin = allDays.reduce((a, d) => a + d.worked, 0), regMin = days.reduce((a, d) => a + d.regular, 0);
   const otRaw = days.reduce((a, d) => a + d.ot, 0), otMin = days.reduce((a, d) => a + d.otPaid, 0);
   const otBy = { normal:0, rest:0, ph:0 }; days.forEach(d => { otBy[d.otKind] = (otBy[d.otKind] || 0) + d.otPaid; });
   const otPendingMin = days.filter(d => d.otStatus === "pending").reduce((a, d) => a + d.ot, 0);
@@ -476,8 +483,8 @@ function computePay(days, pay, sid, opts = {}) {
     leavePay = leaveMin / 60 * rate; holidayPay = phDays.reduce((a, d) => a + schedMin(d.sched), 0) / 60 * rate;
   } else if (p.pay_type === "weekly") {
     const wd = weekWorkdays(sid), pd = payDayOf(p);
-    if (wk) { base = rate; baseNote = `Gaji seminggu (bayar ${DAYS[pd]} ${dayLabel(wk).split(", ")[1]})`; }
-    else { const n = paydaysIn(S.month, pd).length; base = n * rate; baseNote = `${n} × ${DAYS[pd]} × ${rm(rate)}`; }
+    if (wk) { const mv = manual[wk]; base = mv ?? rate; baseNote = mv != null ? "Gaji manual minggu ini" : `Gaji seminggu (bayar ${DAYS[pd]} ${dayLabel(wk).split(", ")[1]})`; }
+    else { const ks = paydaysIn(S.month, pd), nm = ks.filter(k => manual[k] != null).length; base = ks.reduce((t, k) => t + (manual[k] ?? rate), 0); baseNote = nm ? `${ks.length} × ${DAYS[pd]} (${nm} manual)` : `${ks.length} × ${DAYS[pd]} × ${rm(rate)}`; }
     absentDeduct = absent * rate / wd; unpaidDeduct = unpaidLeave * rate / wd;
   } else {
     base = rate; absentDeduct = absent * rate / (+p.monthly_workdays || 26); unpaidDeduct = unpaidLeave * rate / (+p.monthly_workdays || 26); baseNote = "Gaji bulanan";
@@ -504,9 +511,9 @@ function computePay(days, pay, sid, opts = {}) {
   const allowance = lastWk ? +p.allowance || 0 : 0;
   const adv = sid && lastWk ? advanceFor(sid, wkMonth) : [], advDeduct = adv.reduce((t, a) => t + a.amt, 0);
   const claims = sid && lastWk ? (S.claims || []).filter(x => x.staff_id === sid && x.pay_month === wkMonth) : [], claimPay = claims.reduce((t, x) => t + +x.amount, 0);
-  const comm = sid ? (S.comm || []).filter(x => x.staff_id === sid && (wk ? x.pay_date === wk : String(x.pay_date).slice(0, 7) === S.month)) : [], commPay = comm.reduce((t, x) => t + +x.amount, 0);
+  const comm = sid ? (S.comm || []).filter(x => x.staff_id === sid && x.kind !== "salary" && (wk ? x.pay_date === wk : String(x.pay_date).slice(0, 7) === S.month)) : [], commPay = comm.reduce((t, x) => t + +x.amount, 0);
   const net = commPay + claimPay + base + leavePay + holidayPay + otPay + allowance - lateDeduct - absentDeduct - unpaidDeduct - advDeduct;
-  return { comm, commPay, lastWk, claims, claimPay, adv, advDeduct, paidLeave, unpaidLeave, leavePay, unpaidDeduct, holidayPay, phDays:phDays.length, presentDays, absent, workedMin, regMin,
+  return { manual:wk ? manual[wk] ?? null : Object.keys(manual).length, comm, commPay, lastWk, claims, claimPay, adv, advDeduct, paidLeave, unpaidLeave, leavePay, unpaidDeduct, holidayPay, phDays:phDays.length, presentDays, absent, workedMin, regMin,
     otMin, otRaw, otBy, otPayBy, otPendingMin, lateMin, latePerMin, shortMin, shortDays, lateCount, lateExcusedCount, openCount, openDays, restOverCount, base, baseNote, otPay, lateDeduct, absentDeduct, allowance, net, pay:p, hasPay:!!pay };
 }
 // V123: gaji sebenar satu hari (asas + OT − potongan lewat/kurang jam), selari dengan computePay.
@@ -897,17 +904,18 @@ function wkStaff() {
   const pd = dow(S.wkDate);
   return activeStaff().map(s => ({ s, p: S.pay[s.id] })).filter(({ p }) => p && ((p.pay_type === "weekly" && payDayOf(p) === pd) || (p.commission_type && p.commission_type !== "none")));
 }
+const manualRow = sid => (S.comm || []).find(x => x.staff_id === sid && x.pay_date === S.wkDate && x.kind === "salary");
 function wkCard({ s, p }) {
   const wk = S.wkDate, [ws, we] = wkRange(wk), id = esc(s.id), nm = tcase(s.full_name || "Staff");
   const weekly = p.pay_type === "weekly" && payDayOf(p) === dow(wk);
   const c = weekly ? computePay(computeDays(S.wkPunches || [], s.id, ws, we), p, s.id, { week: wk }) : null;
-  const comm = (S.comm || []).filter(x => x.staff_id === s.id && x.pay_date === wk), commSum = comm.reduce((t, x) => t + +x.amount, 0);
+  const comm = (S.comm || []).filter(x => x.staff_id === s.id && x.pay_date === wk && x.kind !== "salary"), commSum = comm.reduce((t, x) => t + +x.amount, 0);
   const total = weekly ? c.net : commSum, ct = p.commission_type || "none", cr = +p.commission_rate || 0;
   const line = (l, sub, v, neg) => `<span>${l}${sub ? ` <small class="mute">${sub}</small>` : ""}</span><span>${neg ? "−" : ""}${rm(v)}</span>`;
   const basisLbl = ct === "percent" ? `Jumlah jualan (RM) × ${cr}%` : ct === "per_unit" ? `Bilangan unit × ${rm(cr)}` : "";
   return `<div class="box wk-card"><div class="r"><b>${esc(nm)}</b><span class="chip ${weekly ? "pri" : "blue"}">${weekly ? `Mingguan ${rm(p.rate)}` : `${PAY_LABEL[p.pay_type]} · komisen sahaja`}</span></div>
     <div class="kv">
-      ${weekly ? line("Gaji asas", `${dayLabel(ws)} – ${dayLabel(wk)}`, c.base) : ""}
+      ${weekly ? (c.manual != null ? `<span>Gaji manual <small class="mute">${esc(manualRow(s.id)?.note || "")}</small> <button class="sm bad" data-act="commdel" data-id="${esc(manualRow(s.id)?.id)}" title="Padam gaji manual" style="padding:2px 8px">✕</button></span><span>${rm(c.base)}</span>` : line("Gaji asas", `${dayLabel(ws)} – ${dayLabel(wk)} · ikut kehadiran`, c.base)) : ""}
       ${weekly && c.absentDeduct ? line("Potongan tidak hadir", `${c.absent} hari × ${rm(c.base / weekWorkdays(s.id))}`, c.absentDeduct, 1) : ""}
       ${weekly && c.unpaidDeduct ? line("Cuti tanpa gaji", `${c.unpaidLeave} hari`, c.unpaidDeduct, 1) : ""}
       ${weekly && c.otPay ? line("OT", fmtMin(c.otMin), c.otPay) : ""}
@@ -920,6 +928,9 @@ function wkCard({ s, p }) {
       <span class="tot">Bayar ${DAYS[dow(wk)]} ${dayLabel(wk).split(", ")[1]}</span><span class="tot">${gjMoney(total)}</span></div>
     ${weekly && c.openCount ? `<div class="notice">⚠ ${c.openCount} hari tiada punch balik minggu ini.</div>` : ""}
     ${weekly && c.lastWk ? `<p class="mute" style="font-size:12.5px;margin:0">Bayaran terakhir bulan ini — elaun, claim & advance bulan dikira di sini. Potong KWSP/PERKESO ikut jumlah gaji sebulan.</p>` : ""}
+    ${weekly ? `<form class="f-wkman" data-staff="${id}" style="display:grid;gap:8px;margin-top:8px"><div class="g2"><div><label>Gaji minggu ini (manual, RM)</label><input class="field" type="number" step="0.01" min="0" name="amount" required value="${c.manual != null ? c.manual : ""}"></div>
+      <div><label>Catatan</label><input class="field" name="note" value="${esc(manualRow(s.id)?.note || "")}" placeholder="pilihan"></div></div><button class="sm" type="submit">${c.manual != null ? "Kemas kini gaji manual" : "Simpan gaji manual"}</button>
+      ${c.manual == null ? `<small class="mute">Kosong = sistem kira ikut kehadiran. Bila diisi, potongan tidak hadir, lewat & OT minggu ini diabaikan.</small>` : ""}</form>` : ""}
     ${ct !== "none" ? `<form class="f-comm" data-staff="${id}" data-ct="${esc(ct)}" data-cr="${cr}" style="display:grid;gap:8px;margin-top:8px">
       <div class="g2">${basisLbl ? `<div><label>${basisLbl}</label><input class="field" type="number" step="0.01" min="0" name="basis"></div>` : ""}
       <div><label>Komisen (RM)</label><input class="field" type="number" step="0.01" min="0" name="amount" required></div></div>
@@ -930,7 +941,7 @@ function viewMingguan() {
   const list = wkStaff(), wk = S.wkDate, future = wk > nowKey();
   if (!list.length && !Object.values(S.pay).some(p => p.pay_type === "weekly" || (p.commission_type && p.commission_type !== "none"))) return "";
   const total = list.reduce((t, r) => { const p = r.p, weekly = p.pay_type === "weekly" && payDayOf(p) === dow(wk);
-    const comm = (S.comm || []).filter(x => x.staff_id === r.s.id && x.pay_date === wk).reduce((a, x) => a + +x.amount, 0);
+    const comm = (S.comm || []).filter(x => x.staff_id === r.s.id && x.pay_date === wk && x.kind !== "salary").reduce((a, x) => a + +x.amount, 0);
     if (!weekly) return t + comm; const [ws, we] = wkRange(wk); return t + computePay(computeDays(S.wkPunches || [], r.s.id, ws, we), p, r.s.id, { week: wk }).net; }, 0);
   return `<div class="card full wk"><div class="r"><div><h3 style="margin:0">💵 Bayaran Mingguan</h3><span class="mute">Gaji mingguan & komisen · ${dayLabel(addDays(wk, -6))} – ${dayLabel(wk)}</span></div>
     <input type="date" class="field" id="wkdate" value="${esc(wk)}" style="max-width:180px"></div>
@@ -1594,7 +1605,7 @@ function onClick(e) {
   else if (a === "gjfilter") { S.gjFilter = t.dataset.f; render(); }
   else if (a === "gjset") { app.querySelector('[data-tab="tetapan"]')?.click(); }
   else if (a === "csv") csv();
-  else if (a === "commdel") { if (!confirm("Padam rekod komisen ini?")) return; run(async () => { const { error } = await S.client.from("staff_commissions").delete().eq("id", t.dataset.id); if (error) throw error; S.comm = (S.comm || []).filter(x => x.id !== t.dataset.id); }, "Komisen dipadam"); }
+  else if (a === "commdel") { if (!confirm("Padam rekod ini?")) return; run(async () => { const { error } = await S.client.from("staff_commissions").delete().eq("id", t.dataset.id); if (error) throw error; S.comm = (S.comm || []).filter(x => x.id !== t.dataset.id); }, "Dipadam"); }
   else if (a === "report") printReport(t.dataset.staff ? [t.dataset.staff] : activeStaff().map(s => s.id));
   else if (a === "dayshift") { S.day = addDays(S.day, +t.dataset.n); S.loaded = false; render(); loadTab(); }
   else if (a === "wk") { S.week = addDays(S.week, +t.dataset.n); S.loaded = false; render(); loadTab(); }
@@ -1693,9 +1704,14 @@ async function onSubmit(e) {
     } else if (f.id === "f-hol") {
       const v = { day:fd.get("day"), name:String(fd.get("name")).trim(), kind:fd.get("kind") };
       const { data, error } = await S.client.from("attendance_holidays").upsert(v, { onConflict:"day" }).select().single(); if (error) throw error; S.holidays[data.day] = data; toast("Cuti ditambah");
+    } else if (f.classList.contains("f-wkman")) {
+      const amt = +fd.get("amount"); if (!(amt >= 0) || fd.get("amount") === "") throw new Error("Masukkan jumlah gaji.");
+      const sid = f.dataset.staff, ex = manualRow(sid), note = String(fd.get("note") || "").trim() || null;
+      const q = S.client.from("staff_commissions"), { data, error } = await (ex ? q.update({ amount:amt, note }).eq("id", ex.id) : q.insert({ staff_id:sid, pay_date:S.wkDate, kind:"salary", amount:amt, note, created_by:S.me })).select().single();
+      if (error) throw error; S.comm = (S.comm || []).filter(x => x.id !== data.id).concat(data); toast("Gaji manual disimpan");
     } else if (f.classList.contains("f-comm")) {
       const amt = +fd.get("amount"); if (!(amt > 0)) throw new Error("Masukkan jumlah komisen.");
-      const v = { staff_id:f.dataset.staff, pay_date:S.wkDate, amount:amt, basis:fd.get("basis") ? +fd.get("basis") : null, note:String(fd.get("note") || "").trim() || null, created_by:S.me };
+      const v = { staff_id:f.dataset.staff, pay_date:S.wkDate, kind:"commission", amount:amt, basis:fd.get("basis") ? +fd.get("basis") : null, note:String(fd.get("note") || "").trim() || null, created_by:S.me };
       const { data, error } = await S.client.from("staff_commissions").insert(v).select().single(); if (error) throw error;
       (S.comm = S.comm || []).push(data); toast("Komisen ditambah");
     } else if (f.classList.contains("f-pay")) {
