@@ -367,7 +367,7 @@ export function perjanjianHtml(r, opts = {}) {
         </div></div>
         <div class="card"><h3>Maklumat Kenderaan</h3><div class="bd fg c2">
           ${fld('Model', r.model, 's2')}${fld('No Pendaftaran', r.no_pendaftaran)}${fld('Kumpulan', r.kumpulan)}
-          ${fld('Jenis Sewaan', jenisTxt(r.jenis_sewa))}${fld('Tempoh', tempoh(r))}
+          ${fld('Jenis Sewaan', jenisTxt(r.jenis_sewa))}${r.tujuan_sewa ? fld('Tujuan Sewa', r.tujuan_sewa) : fld('Tempoh', tempoh(r))}
         </div></div>
         <div class="card"><h3>Aksesori</h3><div class="bd ak">${AKSESORI.map(([k, l]) => `<div><span>${l}</span>${akMark(ak[k])}</div>`).join('')}</div></div>
         <div class="card full"><h3>Penghantaran &amp; Pengambilan</h3><div class="bd"><table class="sched"><thead><tr><th></th><th>Ambil</th><th>Pulang</th></tr></thead><tbody>
@@ -496,7 +496,7 @@ export function mountSewa(host, ctx) {
         ['Model', r.model], ['Kumpulan', r.kumpulan],
         ['Ambil', `${r.ambil_lokasi}\n${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)}`],
         ['Pulang', `${r.pulang_lokasi}\n${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}`],
-        ['Tempoh', tempoh(r)], ['Remark pelanggan', r.remark]])}</section>
+        ['Tempoh', tempoh(r)], ['Tujuan sewa', r.tujuan_sewa], ['Remark pelanggan', r.remark]])}</section>
       <section class="card"><h3>Butiran Sewaan (diisi admin)</h3>${adminFilled(r) ? kv([
         ['No Pendaftaran', r.no_pendaftaran],
         ['Jenis Harga', r.jenis_harga === 'agen' ? 'Agen' + (r.nama_agen ? ' – ' + r.nama_agen : '') : r.jenis_harga === 'customer' ? 'Customer' : ''],
@@ -610,8 +610,8 @@ export function mountSewa(host, ctx) {
       <section class="card"><h3>Aksesori</h3><div class="ed">
         ${AKSESORI.map(([k, l], i) => `<div><label for="a-${k}">${i + 1}. ${l}</label><select id="a-${k}" data-ak="${k}"><option value="">-----pilih-----</option>${['Ada', 'Tiada', 'Rosak'].map(o => `<option${(ak[k] || 'Ada') === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`).join('')}
       </div></section>
-      <section class="card"><h3>Remark</h3><div class="ed">
-        ${inp('remark', 'Remark pelanggan', { ...C, area: true, full: true })}${inp('remark_admin', 'Remark admin (dicetak dalam perjanjian)', { area: true, full: true })}
+      <section class="card"><h3>Tujuan Sewa &amp; Remark</h3><div class="ed">
+        ${inp('tujuan_sewa', 'Tujuan sewa (diisi pelanggan)', { ...C, area: true, full: true, max: 300 })}        ${inp('remark', 'Remark pelanggan', { ...C, area: true, full: true })}${inp('remark_admin', 'Remark admin (dicetak dalam perjanjian)', { area: true, full: true })}
       </div></section>
       <div class="savebar"><button class="btn pri" data-a="save-edit">Update</button><button class="btn" data-a="save-print">Update & Cetak</button><span class="msg" id="e-msg"></span></div>`;
   }
