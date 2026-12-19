@@ -32,7 +32,7 @@ const CSS = `
   --y:#f5c400;--y-soft:#2e2608;--y-ink:#ffd84d;--ok:#3fae6b;
   --f:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
-.shell{color:var(--fg);font:15px/1.45 var(--f);max-width:760px;margin:0 auto}
+.shell{color:var(--fg);font:15px/1.45 var(--f);max-width:none;width:100%;margin:0}
 button,input,select{font:inherit;color:inherit}
 h2{margin:0;font-size:22px;font-weight:800}
 .kick{font-size:11px;letter-spacing:.14em;color:var(--y);font-weight:700;text-transform:uppercase}
@@ -87,7 +87,7 @@ tr.on td{color:var(--y-ink);font-weight:800}
 @media (prefers-reduced-motion:reduce){.note.warn{animation:none}}
 .toast{font-family:var(--f);position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000;color:#fff;border:1px solid var(--y);padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;display:none;z-index:50}
 .toast.show{display:block}
-@media(min-width:760px){.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}.grid2 .card,.grid2 .res{margin-bottom:0}}
+@media(min-width:760px){.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}.grid2 .card,.grid2 .res{margin-bottom:0}}
 `;
 
 // ---------- Kadar ----------
