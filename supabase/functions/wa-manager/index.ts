@@ -364,7 +364,7 @@ ${await stockText()}`;
 }
 async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
-  await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + (await isPeribadi(c.session) ? 30 * 60e3 : 24 * 3600e3)).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(0, 500) }).eq("id", c.id);
+  await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + (await isPeribadi(c.session) ? 30 * 60e3 : 24 * 3600e3)).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(-500) }).eq("id", c.id);
 }
 // Follow-up = staff memulakan semula perbualan: tiada mesej pelanggan yang belum dijawab (mesej terakhir dari kedai) atau mesej pelanggan terakhir > 12 jam lalu.
 async function isFollowup(session: string, chatId: string) {
