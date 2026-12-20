@@ -6,7 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
-// V207: nombor peribadi – pemilik menaip sendiri = AI senyap 12 jam (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
+// V207: nombor peribadi – pemilik menaip sendiri = AI senyap 5 minit (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
 // V203: Ilmu AI – belajar sendiri setiap malam (?learn=, cron 11:07 malam) daripada chat staff hari itu; ilmu baharu menunggu kelulusan owner; owner dimaklumkan melalui WhatsApp. Hanya ilmu diluluskan digunakan AI.
 // V202: model AI WhatsApp = claude-haiku-5-5.
 // V201: amaran WhatsApp ke alert_phone bila AI gagal (cth. kredit Anthropic habis), sekali setiap 6 jam.
@@ -383,7 +383,10 @@ async function afterStaffSend(session: string, chatId: string, followup: boolean
   const { data: c } = await admin.from("wa_contacts").select("id,stage,tags").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c) return;
   const { data: sa } = await admin.from("wa_session_ai").select("profile").eq("session", session).maybeSingle();
-  if (sa?.profile === "peribadi") followup = false; // nombor peribadi: pemilik sendiri berbual -> AI diam
+  if (sa?.profile === "peribadi") { // nombor peribadi: pemilik sendiri berbual -> AI diam 5 minit sahaja
+    await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 5 * 60e3).toISOString() }).eq("id", c.id);
+    return;
+  }
   if (followup && !["booking", "beli"].includes(c.stage)) await admin.from("wa_contacts").update({ ai_paused_until: null, tags: (c.tags || []).filter((t: string) => t !== "perlu-staff") }).eq("id", c.id);
   else await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("id", c.id);
 }
