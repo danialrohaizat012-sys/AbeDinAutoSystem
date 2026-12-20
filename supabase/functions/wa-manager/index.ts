@@ -73,7 +73,7 @@ async function syncStatus(call: any, session: string) {
   return { status, phone };
 }
 const ensureContact = (session: string, chatId: string) =>
-  admin.from("wa_contacts").upsert({ session, chat_id: chatId, phone: "+" + phoneOf(chatId) }, { onConflict: "session,chat_id", ignoreDuplicates: true });
+  admin.from("wa_contacts").upsert({ session, chat_id: chatId, phone: /@lid$/.test(chatId) ? null : "+" + phoneOf(chatId) }, { onConflict: "session,chat_id", ignoreDuplicates: true });
 async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null) {
   await call("POST", "/api/startTyping", { session, chatId }).catch(() => null);
   await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
@@ -114,7 +114,7 @@ async function resolveChat(m: any, session: string, own: string | null) {
   if (!c && lid) { const { data } = await admin.from("wa_lids").select("phone").eq("lid", lid).maybeSingle(); if (data?.phone) c = data.phone + "@c.us"; }
   if (!c && lid) { try { const { call } = await waha(); const r = await call("GET", `/api/${session}/lids/${encodeURIComponent(lid)}`); c = norm(r.json?.pn); } catch (_) { /* abaikan */ } }
   if (c && lid) await admin.from("wa_lids").upsert({ lid, phone: c.split("@")[0], updated_at: new Date().toISOString() });
-  return c;
+  return c || lid; // V210: username tanpa nombor -> @lid
 }
 // Iklan Click-to-WhatsApp: cari externalAdReply (sourceID, title, sourceURL) dalam payload
 function findAd(m: any) {
