@@ -56,7 +56,13 @@ async function updateBadge() {
   const { count } = await client.from('wa_contacts').select('id', { count: 'exact', head: true }).gt('unread', 0).eq('opted_out', false);
   const b = $('nav-badge'); if (b) { b.hidden = !count; b.textContent = count > 99 ? '99+' : String(count); }
 }
-async function go(v) {
+// V213: butang back telefon/iPhone kekal dalam modul (tutup chat -> balik senarai inbox -> tab sebelumnya), dan halaman ingat tab + chat terakhir bila dibuka semula
+const ST = { get: (k) => { try { return sessionStorage.getItem('wa_' + k) || localStorage.getItem('wa_' + k); } catch (_) { return null; } }, set: (k, v) => { try { v == null ? (sessionStorage.removeItem('wa_' + k), localStorage.removeItem('wa_' + k)) : (sessionStorage.setItem('wa_' + k, v), localStorage.setItem('wa_' + k, v)); } catch (_) { /* abaikan */ } } };
+function navUrl(v, c) { return '?v=' + v + (c ? '&c=' + c : ''); }
+async function go(v, fromPop) {
+  if (!fromPop && v !== view) history.pushState({ v }, '', navUrl(v));
+  if (v !== 'inbox') ST.set('chat', null);
+  ST.set('view', v);
   view = v; clearInterval(timer); clearInterval(qrTimer); timer = qrTimer = null;
   renderNav(); const m = $('main'); m.replaceChildren();
   try { await VIEWS[v](m); } catch (e) { m.append(mk('p', 'mut', 'Ralat: ' + (e.message || e))); }
@@ -104,14 +110,14 @@ async function vDashboard(m) {
 }
 
 // ---------- Inbox ----------
-let ixFilter = 'all', ixSel = null, ixSess = '';
+let ixFilter = 'all', ixSel = null, ixSess = (() => { try { return sessionStorage.getItem('wa_sess') || ''; } catch (_) { return ''; } })();
 async function vInbox(m) {
   await Promise.all([loadSessions(), loadTemplates()]);
   if (!staff.length) { const { data } = await client.from('profiles').select('id,full_name').eq('enabled', true); staff = data || []; }
   const box = mk('div', 'inbox'); box.id = 'ix';
   const il = mk('div', 'il'), top = mk('div', 'top');
   const t1 = mk('div', 'row'); t1.append(mk('b', '', 'Inbox'), mk('span', 'sp'));
-  const ss = sessSelect(true); ss.value = ixSess; ss.onchange = () => { ixSess = ss.value; loadList(); }; t1.append(ss);
+  const ss = sessSelect(true); ss.value = ixSess; ss.onchange = () => { ixSess = ss.value; try { sessionStorage.setItem('wa_sess', ixSess); } catch (_) { /* */ } loadList(); }; t1.append(ss);
   const q = mk('input'); q.id = 'ix-q'; q.placeholder = 'Cari perbualan'; let qt; q.oninput = () => { clearTimeout(qt); qt = setTimeout(loadList, 250); };
   const chips = mk('div', 'chips'); chips.id = 'ix-chips';
   for (const [k, t] of [['all', 'Semua'], ['reply', 'Perlu balas'], ['follow', 'Follow-up'], ['unread', 'Belum baca']]) {
@@ -164,7 +170,9 @@ async function loadList() {
 async function openChat(id, quiet) {
   const { data: c } = await client.from('wa_contacts').select('*').eq('id', id).maybeSingle(); if (!c || view !== 'inbox') return;
   const same = ixSel?.id === id && $('ix-th');
-  ixSel = c; $('ix')?.classList.add('open');
+  const wasOpen = $('ix')?.classList.contains('open') && ixSel?.id === id;
+  ixSel = c; $('ix')?.classList.add('open'); ST.set('chat', id);
+  if (!quiet && !wasOpen && !openChat.fromPop) history.pushState({ v: 'inbox', c: id }, '', navUrl('inbox', id));
   if (!same) buildChat(c);
   const { data: msgs } = await client.from('wa_messages').select('*').eq('session', c.session).eq('chat_id', c.chat_id).order('created_at', { ascending: false }).limit(80);
   const th = $('ix-th'); if (!th) return;
@@ -176,10 +184,17 @@ async function openChat(id, quiet) {
   if (c.unread) await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id);
   if (!quiet) loadList();
 }
+function closeChat() { $('ix')?.classList.remove('open'); ixSel = null; ST.set('chat', null); }
+window.addEventListener('popstate', async (e) => {
+  const st = e.state || { v: new URLSearchParams(location.search).get('v') || 'dashboard' };
+  const v = VIEWS[st.v] ? st.v : 'dashboard';
+  if (v !== view || !$('main').firstChild) await go(v, true);
+  if (v === 'inbox') { if (st.c) { openChat.fromPop = true; try { await openChat(st.c, true); } finally { openChat.fromPop = false; } } else closeChat(); }
+});
 function buildChat(c) {
   const ir = $('ix-r'); ir.replaceChildren();
   const hd = mk('div', 'hd'), r1 = mk('div', 'row');
-  const back = mk('button', 'btn sm back', '←'); back.onclick = () => $('ix').classList.remove('open');
+  const back = mk('button', 'btn sm back', '←'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
   const nm = mk('div'); nm.style.minWidth = '0'; nm.append(mk('b', '', c.name || c.phone), mk('div', 'mut', (c.phone || '') + ' · 📱 ' + sessLabel(c.session) + (c.opted_out ? ' · berhenti langganan' : '') + (c.ad_title || c.ad_id ? ' · iklan: ' + (c.ad_title || c.ad_id) : '')));
   r1.append(back, mk('div', 'av', initials(c.name || c.phone)), nm);
   const r2 = mk('div', 'row');
@@ -744,6 +759,10 @@ function liveRefresh() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
     .subscribe();
-  const start = new URLSearchParams(location.search).get('v');
-  go(VIEWS[start] ? start : 'dashboard');
+  const qs = new URLSearchParams(location.search);
+  let start = qs.get('v') || ST.get('view'); if (!VIEWS[start]) start = 'dashboard';
+  const chat = start === 'inbox' ? (qs.get('c') || ST.get('chat')) : null;
+  history.replaceState({ v: start }, '', navUrl(start));
+  view = start; await go(start, true);
+  if (chat) { history.pushState({ v: 'inbox', c: chat }, '', navUrl('inbox', chat)); openChat.fromPop = true; try { await openChat(chat, true); } finally { openChat.fromPop = false; } }
 })();
