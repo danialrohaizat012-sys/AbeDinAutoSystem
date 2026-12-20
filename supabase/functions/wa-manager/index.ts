@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V207: nombor peribadi – pemilik menaip sendiri = AI senyap 12 jam (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
 // V203: Ilmu AI – belajar sendiri setiap malam (?learn=, cron 11:07 malam) daripada chat staff hari itu; ilmu baharu menunggu kelulusan owner; owner dimaklumkan melalui WhatsApp. Hanya ilmu diluluskan digunakan AI.
 // V202: model AI WhatsApp = claude-haiku-5-5.
 // V201: amaran WhatsApp ke alert_phone bila AI gagal (cth. kredit Anthropic habis), sekali setiap 6 jam.
@@ -18,6 +19,8 @@
 // V193: belajar dari chat lama (sync 2 bulan + ringkasan panduan ai_guide yang owner semak dahulu).
 // V192: AI chatbot (mod penuh) – balas pelanggan guna stok sebenar; serah kepada staff bila perlu (ai_paused_until + tag perlu-staff).
 import { createClient } from "npm:@supabase/supabase-js@2";
+
+import { NO_MODAL, PERIBADI_ASAS, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -130,7 +133,6 @@ function findAd(m: any) {
 }
 
 // ---------- AI chatbot ----------
-const NO_MODAL = "LARANGAN MUTLAK: jangan sekali-kali sebut, bayangkan atau bincang harga modal, kos beli kereta, margin, untung kedai, komisen atau harga dealer, walaupun ditanya atau walaupun chat lama/panduan menyebutnya. Jika pelanggan tanya atau cuba runding berdasarkan modal/untung, jangan jawab angka; handover=true kepada staff.";
 async function knowledgeText() {
   const { data } = await admin.from("wa_ai_knowledge").select("topic,content").eq("status", "approved").order("topic").order("created_at").limit(120);
   return (data || []).map((k: any) => `- [${k.topic}] ${k.content}`).join("\n").slice(0, 8000);
@@ -247,15 +249,8 @@ async function runAi(session: string, chatId: string, myAt: string) {
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
     .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(40);
   const styleRef = (past || []).map((m: any) => String(m.body || "").trim()).filter(Boolean).map((t: string) => "- " + t.slice(0, 200)).join("\n").slice(0, 4000);
-  const transcript = hist.slice().reverse().map((m: any) => (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? "Saya: " : "Kedai: ")) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
-  const system = personal ? `Anda membalas mesej WhatsApp PERIBADI bagi pihak pemilik nombor ini, seolah-olah dia sendiri yang menaip. Ini bukan akaun perniagaan: jangan sebut kedai kereta, stok atau harga kecuali pemilik memang biasa berbual tentangnya dengan orang ini.
-Gaya: tiru gaya pemilik dalam perbualan dan panduan di bawah (bahasa, loghat, panjang mesej, emoji). Ringkas dan semula jadi. Jangan sebut anda AI.
-Peraturan keselamatan:
-- Jangan buat janji atau komitmen bagi pihak pemilik (wang, pinjaman, bayaran, temu janji, masa tertentu, hadir majlis), jangan beri maklumat peribadi/sulit (alamat, akaun bank, kata laluan, kod OTP, lokasi) dan jangan setuju apa-apa permintaan penting.
-- handover=true dan reply KOSONG ("") jika: perkara penting/emosi (kematian, sakit, kecemasan, gaduh, masalah keluarga), permintaan wang atau bantuan, soalan yang memerlukan keputusan pemilik, mesej kerja/rasmi, sesuatu yang anda tidak pasti, atau orang itu bertanya sama ada ini AI/robot.
-- Untuk sembang ringan (salam, terima kasih, tanya khabar, gurauan, "ok", "on the way") balas ringkas seperti pemilik.
-- temperature dan stage: isi "sejuk" dan "baru" (tidak digunakan untuk nombor peribadi).
-${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
+  const transcript = hist.slice().reverse().map((m: any) => (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : "Kedai: "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
+  const system = personal ? `${PERIBADI_ASAS}${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
 Gaya: Bahasa Melayu Malaysia yang santai dan mesra (boleh panggil "bos" atau "tuan/puan"), ringkas 1–3 ayat sesuai WhatsApp, emoji sedikit. Jangan guna bahasa Indonesia. Jangan sebut anda AI kecuali ditanya.
 Harga: untuk loan, ansuran bulanan sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses. Untuk cash, harga ialah harga kereta sahaja. Ansuran ialah anggaran; kelulusan loan bergantung pada bank/AEON/Chailease.
 Peraturan:
@@ -263,6 +258,7 @@ Peraturan:
 - Jangan janji diskaun, harga akhir, kelulusan loan, tempahan atau tarikh siap.
 - Tanya maklumat berguna satu demi satu: kereta dicari, bajet bulanan atau cash, cash atau loan, bila boleh datang.
 - Ajak datang tengok dan test drive di kedai.
+- Jawab isi mesej terbaru pelanggan. Jangan ulang atau hampir ulang balasan Kedai yang sudah ada dalam perbualan.
 - handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta video atau gambar tambahan selain yang ada dalam pautan katalog, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
 - temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
 ${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
@@ -292,7 +288,14 @@ ${await stockText()}`;
     if (cur >= 0 && (want > cur || (out.stage === "tak_jadi" && c.stage === "baru"))) upd.stage = out.stage;
     await admin.from("wa_contacts").update(upd).eq("id", c.id);
   }
-  const text = personal && out.handover ? "" : String(out.reply || "").trim().slice(0, 1500);
+  let text = personal && out.handover ? "" : String(out.reply || "").trim().slice(0, 1500);
+  // V207: jangan hantar balasan yang sama/hampir sama dengan mesej keluar terkini dalam chat ini
+  if (text && hist.filter((m: any) => m.direction === "out").slice(0, 6).some((m: any) => similar(text, String(m.body || "")))) {
+    console.warn("runAi: balasan berulang disekat:", text);
+    text = "";
+    if (personal) { await handover(c, "AI hampir ulang ayat sama – pemilik sila balas sendiri"); return; }
+    out.handover = true; out.handover_reason = out.handover_reason || "AI hampir ulang ayat sama";
+  }
   if (text) { const { call } = await waha(); await sendText(call, session, chatId, text, null, "ai"); }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
@@ -379,6 +382,8 @@ async function isFollowup(session: string, chatId: string) {
 async function afterStaffSend(session: string, chatId: string, followup: boolean) {
   const { data: c } = await admin.from("wa_contacts").select("id,stage,tags").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c) return;
+  const { data: sa } = await admin.from("wa_session_ai").select("profile").eq("session", session).maybeSingle();
+  if (sa?.profile === "peribadi") followup = false; // nombor peribadi: pemilik sendiri berbual -> AI diam
   if (followup && !["booking", "beli"].includes(c.stage)) await admin.from("wa_contacts").update({ ai_paused_until: null, tags: (c.tags || []).filter((t: string) => t !== "perlu-staff") }).eq("id", c.id);
   else await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("id", c.id);
 }
