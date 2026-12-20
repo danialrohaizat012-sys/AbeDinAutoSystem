@@ -2841,3 +2841,9 @@ html.ada-public-route:not(.ada-staff-embed):is(.ada-loader-hold,:not(:has(#ada-p
 @media (max-width:700px){html.ada-public-route:not(.ada-staff-embed):is(.ada-loader-hold,:not(:has(#ada-public-catalogue))) #ada-cloud-gate:before{background-size:auto 46px,auto;background-position:16px 13px,0 0;background-image:url("../assets/embedded-300045c966fa.png"),linear-gradient(#121417 0 72px,#f4f5f7 72px)}}
 @media (prefers-reduced-motion:reduce){html.ada-public-route:not(.ada-staff-embed):is(.ada-loader-hold,:not(:has(#ada-public-catalogue))) #ada-cloud-gate:after{animation:adaLoaderIn .2s ease .1s forwards}}
 html.ada-loader-hold,html.ada-loader-hold body{overflow:hidden!important}
+/* V215: butang Sasaran Bulanan di Dashboard */
+#ada-cloud-gate .adx-sasaran-btn{display:inline-flex!important;align-items:center;gap:8px;width:auto!important;min-height:44px!important;margin:0!important;padding:9px 16px!important;border-radius:12px!important;font-size:14px!important;font-weight:800!important;background:linear-gradient(135deg,#f5c400,#d9a514)!important;color:#141414!important;border:0!important;box-shadow:0 6px 18px rgba(245,196,0,.25)!important;cursor:pointer;white-space:nowrap}
+#ada-cloud-gate .adx-sasaran-btn small{font-size:11px;font-weight:700;opacity:.7}
+#ada-cloud-gate .adx-sasaran-btn svg{width:16px;height:16px}
+#ada-cloud-gate .adx-sasaran-btn:hover{filter:brightness(1.06)}
+@media(max-width:760px){#ada-cloud-gate .adx-sasaran-btn{grid-column:1/-1;justify-content:center;width:100%!important}}

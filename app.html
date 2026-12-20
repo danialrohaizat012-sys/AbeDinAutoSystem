@@ -89,7 +89,7 @@
 <link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm" crossorigin>
-<link rel="preload" as="image" href="assets/loader-mascot.webp?v=2"><link rel="stylesheet" href="css/app.css?v=58.3">
+<link rel="preload" as="image" href="assets/loader-mascot.webp?v=2"><link rel="stylesheet" href="css/app.css?v=58.4">
 <link rel="stylesheet" href="css/vehicle360.css?v=83.0">
 <link rel="stylesheet" href="css/admin-menu.css?v=83.6">
 <link rel="stylesheet" href="css/staff-dashboard.css?v=83.2">
@@ -582,8 +582,8 @@ function plLoad(force){
     const best=new Map();(p.data||[]).forEach(r=>{const k=r.staff_id+'|'+String(r.pay_month).slice(0,7);const o=best.get(k);if(!o||Number(r.revision||0)>Number(o.revision||0))best.set(k,r)});
     plData={exp:e.data||[],pay:[...best.values()],upah:u.data||[],names:Object.fromEntries((pr.data||[]).map(x=>[x.id,x.full_name])),err:[e.error,p.error,u.error].filter(Boolean).map(x=>x.message)};
     plLoadedAt=Date.now();plLoading=false;
-    if(current==='reports'&&reportTab==='pl'&&!liveDirty(el('ada-cloud-gate'))){const y=window.scrollY;renderCloud();window.scrollTo(0,y)}
-  },err=>{plLoading=false;plData={exp:[],pay:[],upah:[],names:{},err:[String(err?.message||err)]};if(current==='reports'&&reportTab==='pl')renderCloud()});
+    if(current==='reports'&&(reportTab==='pl'||reportTab==='sasaran')&&!liveDirty(el('ada-cloud-gate'))){const y=window.scrollY;renderCloud();window.scrollTo(0,y)}
+  },err=>{plLoading=false;plData={exp:[],pay:[],upah:[],names:{},err:[String(err?.message||err)]};if(current==='reports'&&(reportTab==='pl'||reportTab==='sasaran'))renderCloud()});
 }
 function plRange(){
   const y=reportYear,pad=n=>String(n).padStart(2,'0'),last=(yy,m)=>pad(new Date(Number(yy),m,0).getDate());
@@ -722,12 +722,77 @@ function bindPlReport(){
 }
 function reportsPageCloud(){
   const own=profile?.role==='owner';const tab=own?reportTab:'sales';
-  const tabs=own?'<div class="pl-tabs" role="tablist"><button type="button" role="tab" data-rtab="pl" aria-selected="'+(tab==='pl')+'" class="'+(tab==='pl'?'on':'')+'">📊 Untung Rugi</button><button type="button" role="tab" data-rtab="sales" aria-selected="'+(tab==='sales')+'" class="'+(tab==='sales'?'on':'')+'">🚗 Jualan</button></div>':'';
-  return tabs+(tab==='pl'?plReportCloud():salesReportCloud());
+  const tabs=own?'<div class="pl-tabs" role="tablist"><button type="button" role="tab" data-rtab="pl" aria-selected="'+(tab==='pl')+'" class="'+(tab==='pl'?'on':'')+'">📊 Untung Rugi</button><button type="button" role="tab" data-rtab="sales" aria-selected="'+(tab==='sales')+'" class="'+(tab==='sales'?'on':'')+'">🚗 Jualan</button><button type="button" role="tab" data-rtab="sasaran" aria-selected="'+(tab==='sasaran')+'" class="'+(tab==='sasaran'?'on':'')+'">🎯 Sasaran Bulanan</button></div>':'';
+  return tabs+(tab==='pl'?plReportCloud():tab==='sasaran'?sasaranReportCloud():salesReportCloud());
 }
 function bindReportsPage(){
-  document.querySelectorAll('[data-rtab]').forEach(b=>b.addEventListener('click',()=>{reportTab=b.dataset.rtab;try{localStorage.setItem('ada_report_tab',reportTab)}catch(e){}if(reportTab==='pl')plLoad(true);renderCloud()}));
-  if(profile?.role==='owner'&&reportTab==='pl'){plLoad();bindPlReport()}else bindSalesReportCloud();
+  document.querySelectorAll('[data-rtab]').forEach(b=>b.addEventListener('click',()=>{reportTab=b.dataset.rtab;try{localStorage.setItem('ada_report_tab',reportTab)}catch(e){}if(reportTab==='pl'||reportTab==='sasaran')plLoad(true);renderCloud()}));
+  if(profile?.role==='owner'&&reportTab==='pl'){plLoad();bindPlReport()}else if(profile?.role==='owner'&&reportTab==='sasaran'){bindSasaran()}else bindSalesReportCloud();
+}
+/* V215: Sasaran Untung Bulanan (Owner) — laporan harian jualan, kadar stok & umur stok */
+const SSR_KEY='ada_sasaran_untung';
+function ssrTarget(){try{const v=Number(localStorage.getItem(SSR_KEY));return v>0?v:100000}catch(e){return 100000}}
+function ssrWorkDays(y,m){/* Sabtu–Khamis, Jumaat tutup. m = 1..12 */const n=new Date(Date.UTC(y,m,0)).getUTCDate(),out=[];for(let i=1;i<=n;i++){if(new Date(Date.UTC(y,m-1,i)).getUTCDay()!==5)out.push(i)}return out}
+function sasaranReportCloud(){
+  const T=ssrTarget(),pad=n=>String(n).padStart(2,'0'),sf=v=>safe(String(v));
+  if(!plData)return adaRStyles()+'<div class="ada-r"><div class="ada-r-card"><h3>Sasaran Untung Bulanan</h3><p>Memuatkan data perbelanjaan & gaji…</p></div></div>';
+  const now=new Date(Date.now()+8*3600000),Y=now.getUTCFullYear(),M=now.getUTCMonth()+1,D=now.getUTCDate(),todayK=Y+'-'+pad(M)+'-'+pad(D),mFrom=Y+'-'+pad(M)+'-01',mTo=Y+'-'+pad(M)+'-'+pad(new Date(Date.UTC(Y,M,0)).getUTCDate());
+  const MN=['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];
+  const cur=plCompute(mFrom,mTo),all=plCompute('2000-01-01',todayK);
+  // 3 bulan lengkap sebelum ini (untuk purata belanja & kos jualan)
+  const prev=[1,2,3].map(i=>{const d=new Date(Date.UTC(Y,M-1-i,1)),yy=d.getUTCFullYear(),mm=d.getUTCMonth()+1;return plCompute(yy+'-'+pad(mm)+'-01',yy+'-'+pad(mm)+'-'+pad(new Date(Date.UTC(yy,mm,0)).getUTCDate()))}).filter(r=>r.cars.length||r.opex.total);
+  const avgOpex=prev.length?prev.reduce((a,r)=>a+r.opex.total,0)/prev.length:cur.opex.total;
+  const opexBase=Math.max(avgOpex,cur.opex.total);
+  const nAll=all.cars.length,avgUnit=nAll?all.gross/nAll:0,avgCostUnit=nAll?all.cogs.total/nAll:0,nCur=cur.cars.length,avgUnitCur=nCur?cur.gross/nCur:0;
+  const planUnit=avgUnit>0?avgUnit:5700;
+  const need=u=>u>0?Math.ceil((T+opexBase)/u):0;
+  const unitsNeed=need(planUnit);
+  // Hari kerja
+  const wd=ssrWorkDays(Y,M),wdTot=wd.length,wdDone=wd.filter(d=>d<=D).length,wdLeft=wd.filter(d=>d>D).length;
+  const daily=T/Math.max(1,wdTot),expectNow=daily*wdDone,net=cur.net,gap=net-expectNow,pace=wdDone?net/wdDone*wdTot:0;
+  const unitsExpect=Math.round(unitsNeed*wdDone/Math.max(1,wdTot)),unitsLeft=Math.max(0,unitsNeed-nCur);
+  const saleDays=new Set(cur.cars.map(c=>reportMYDate(c.x.sold_at||c.x.created_at))).size;
+  const pct=Math.max(0,Math.min(100,net/T*100)),pctTime=wdDone/Math.max(1,wdTot)*100;
+  // Stok
+  const soldIds=new Set(sales.filter(x=>!['cancelled','canceled','void'].includes(String(x.status||'').toLowerCase())).map(x=>x.vehicle_id));
+  const stock=vehicles.filter(v=>{const s=effStatus(v);return !(soldIds.has(v.id)||s==='sold'||s==='withdrawn')});
+  const capOwn=v=>{const rep=Number(inspCosts?.[v.id]?.kos||0),xc=extraCosts(v).total;return v.acquisition_type==='consignment'?rep+xc:Number(v.purchase_cost||0)+rep+xc};
+  const own=stock.filter(v=>v.acquisition_type!=='consignment'),cons=stock.length-own.length,capS=stock.reduce((a,v)=>a+capOwn(v),0);
+  const cogsMonth=prev.length?prev.reduce((a,r)=>a+r.cogs.total,0)/prev.length:0,cogsRef=Math.max(cogsMonth,cur.cogs.total/Math.max(1,wdDone)*wdTot);
+  const dos=cogsRef?Math.round(capS/cogsRef*30):0;
+  const idealLo=Math.round(unitsNeed*1.5),idealHi=Math.round(unitsNeed*2.3),over=Math.max(0,own.length-idealHi);
+  const age=v=>{const t=new Date(v.created_at);return isNaN(t)?0:Math.floor((Date.now()-t)/864e5)};
+  const B=[['0–45 hari',0,45,'#3ecf8e','Jual harga penuh','≥ '+money(planUnit)],['46–60 hari',46,60,'#f5c400','Promosi TikTok / FB Ads / Katalog, diskaun kecil','RM 4,000–5,000'],['61–90 hari',61,90,'#ff9f43','Turunkan harga, tolak ke semua lead','RM 2,000–3,000'],['90+ hari',91,1e9,'#fb7185','Jual harga modal, pusing semula duit','RM 0']].map(([l,a,b,c,act,tg])=>{const vs=stock.filter(v=>{const d=age(v);return d>=a&&d<=b});return{l,c,act,tg,n:vs.length,cap:vs.reduce((x,v)=>x+capOwn(v),0)}});
+  const old=[...stock].filter(v=>age(v)>45).sort((a,b)=>age(b)-age(a));
+  // Bayaran tertunggak
+  const paidBy={};payments.forEach(x=>{paidBy[x.sale_id]=(paidBy[x.sale_id]||0)+Number(x.amount||0)});
+  const owing=sales.filter(x=>!['cancelled','canceled','void'].includes(String(x.status||'').toLowerCase())&&Number(x.agreed_price||0)-(paidBy[x.id]||0)>0.5),owingAmt=owing.reduce((a,x)=>a+Number(x.agreed_price||0)-(paidBy[x.id]||0),0);
+  const buyWeek=Math.ceil(unitsNeed/4.33),modalMonth=unitsNeed*(avgCostUnit||12500);
+  const ok=gap>=0,cls=v=>v<0?'ssr-dn':'ssr-up';
+  const kpi=(l,v,s,c='')=>'<div class="ada-r-kpi"><small>'+l+'</small><strong class="'+c+'">'+v+'</strong><em>'+s+'</em></div>';
+  const vname=v=>sf(((v.make||'')+' '+(v.model||'')).trim()||'Kenderaan')+' <span class="ssr-plate">'+sf(v.plate||'')+'</span>';
+  const css='<style>.ssr-up{color:#4ade80!important}.ssr-dn{color:#fb7185!important}.ssr-bar{position:relative;height:14px;border-radius:20px;background:#293233;overflow:hidden;margin:10px 0 6px}.ssr-bar i{display:block;height:100%;background:linear-gradient(90deg,#3ecf8e,#4ade80);border-radius:20px}.ssr-bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#f8d77f}.ssr-leg{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#a9b4b4;flex-wrap:wrap}.ssr-plate{font-size:10px;color:#a9b4b4;border:1px solid #3a4545;border-radius:5px;padding:1px 5px;margin-left:4px}.ssr-tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}.ssr-chk{display:grid;gap:8px;margin:0;padding:0;list-style:none}.ssr-chk li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;background:#141a1b;border:1px solid #33403f;border-radius:11px;font-size:13px}.ssr-chk li span:first-child{flex:none;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:12px;font-weight:800}.ssr-ok{background:#163a28;color:#4ade80}.ssr-no{background:#3a1820;color:#fb7185}.ssr-chk small{display:block;color:#a9b4b4;font-size:11.5px;margin-top:2px}.ssr-form{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.ssr-form label{display:grid;gap:5px;font-size:12px;color:#c3cccc}.ssr-form input{min-height:40px;width:160px;border:1px solid #465151;border-radius:10px;background:#0d1314;color:#fff;padding:8px 10px;font:inherit}.ssr-form button{min-height:40px;width:auto!important;padding:8px 14px!important;margin:0!important}.ssr-cpr{cursor:pointer}.ssr-cpr:hover td{background:#1c2526}html[data-theme=light] .ssr-chk li{background:#fff;border-color:#e1e4e4}</style>';
+  const head='<div class="ada-r-head"><h2>🎯 Sasaran Untung '+money(T)+' Sebulan</h2><p>'+MN[M-1]+' '+Y+' · hari kerja ke-'+wdDone+' daripada '+wdTot+' (Sabtu–Khamis) · dikira automatik dari jualan Sold, kos kereta, gaji & perbelanjaan disahkan.</p></div>';
+  const prog='<section class="ada-r-card"><h3>Kemajuan bulan ini</h3><p>Untung bersih '+money(net)+' daripada sasaran '+money(T)+' · garis kuning = di mana anda patut berada hari ini</p><div class="ssr-bar"><i style="width:'+pct+'%"></i><b style="left:'+Math.min(99.5,pctTime)+'%"></b></div><div class="ssr-leg"><span>'+pct.toFixed(0)+'% dicapai</span><span>Patut setakat hari ini: '+money(expectNow)+'</span><span class="'+cls(gap)+'">'+(ok?'Lebih ':'Kurang ')+money(Math.abs(gap))+'</span></div></section>';
+  const kpis='<div class="ada-r-kpis">'+
+    kpi('Untung bersih bulan ini',money(net),nCur+' unit · kasar '+money(cur.gross)+' · belanja '+money(cur.opex.total),cls(net))+
+    kpi('Unjuran hujung bulan',money(pace),'Jika rentak sekarang kekal · '+(pace>=T?'capai sasaran':'kurang '+money(T-pace)),cls(pace-T))+
+    kpi('Sasaran harian',money(daily),'untung bersih setiap hari kerja · '+wdLeft+' hari kerja lagi')+
+    kpi('Hari ada jualan',saleDays+' / '+wdDone,'hari kerja setakat ini · sasaran ≥ '+Math.round(wdTot*0.6)+' sebulan')+'</div>';
+  const scen=[['Baik (rentak bulan ini)',avgUnitCur],['Biasa (purata sebenar)',avgUnit],['Konservatif',Math.min(5000,avgUnit||5000)]].filter(s=>s[1]>0);
+  const unitsCard='<section class="ada-r-card"><h3>Unit perlu dijual</h3><p>(Sasaran '+money(T)+' + belanja operasi ~'+money(opexBase)+') ÷ untung kasar seunit</p><div class="ada-r-scroll"><table class="ada-r-table" style="min-width:420px"><thead><tr><th>Senario</th><th>Untung/unit</th><th>Unit sebulan</th><th>Seminggu</th></tr></thead><tbody>'+scen.map(([l,u])=>'<tr><td>'+l+'</td><td>'+money(u)+'</td><td><b>'+need(u)+'</b></td><td>'+Math.ceil(need(u)/4.33)+'</td></tr>').join('')+'</tbody></table></div><p style="margin:12px 0 0">Bulan ini: <b>'+nCur+'</b> unit dijual · patut <b>'+unitsExpect+'</b> setakat hari ini · baki <b>'+unitsLeft+'</b> unit dalam '+wdLeft+' hari kerja'+(wdLeft&&unitsLeft?' (≈ 1 unit setiap '+(wdLeft/unitsLeft).toFixed(1)+' hari)':'')+'</p></section>';
+  const stockCard='<section class="ada-r-card"><h3>Kadar stok</h3><p>Hari stok = modal dalam stok ÷ kos kereta dijual sebulan × 30</p><div class="ada-r-scroll"><table class="ada-r-table" style="min-width:380px"><thead><tr><th>Ukuran</th><th>Sekarang</th><th>Sasaran</th></tr></thead><tbody><tr><td>Unit stok milik sendiri</td><td class="'+(over?'ssr-dn':'')+'">'+own.length+(cons?' <small>(+'+cons+' consignment)</small>':'')+'</td><td>'+idealLo+'–'+idealHi+'</td></tr><tr><td>Modal dalam stok</td><td>'+money(capS)+'</td><td>'+money(idealLo*(avgCostUnit||12500))+'–'+money(idealHi*(avgCostUnit||12500))+'</td></tr><tr><td>Hari stok</td><td class="'+(dos>60?'ssr-dn':'ssr-up')+'">'+(dos?dos+' hari':'–')+'</td><td>45–60 hari</td></tr><tr><td>Beli semula</td><td colspan="2">'+buyWeek+' unit seminggu · modal pusingan ~'+money(modalMonth)+' sebulan</td></tr></tbody></table></div>'+(over?'<p class="ada-r-note" style="margin:12px 0 0">Stok lebih ~'+over+' unit daripada ideal (~'+money(over*(avgCostUnit||12500))+' modal tersimpan). Jual stok lama dahulu sebelum tambah stok baharu.</p>':'')+'</section>';
+  const ageCard='<section class="ada-r-card"><h3>Umur stok & tindakan</h3><p>Purata umur ikut tarikh kereta dimasukkan ke inventori</p><div class="ada-r-scroll"><table class="ada-r-table" style="min-width:520px"><thead><tr><th>Umur</th><th>Unit</th><th>Modal</th><th>Tindakan</th><th>Sasaran untung</th></tr></thead><tbody>'+B.map(b=>'<tr><td><span class="ssr-tag" style="background:'+b.c+'22;color:'+b.c+'">'+b.l+'</span></td><td><b>'+b.n+'</b></td><td>'+money(b.cap)+'</td><td>'+b.act+'</td><td>'+b.tg+'</td></tr>').join('')+'</tbody></table></div></section>';
+  const oldCard='<section class="ada-r-card"><h3>Kereta perlu tindakan hari ini ('+old.length+')</h3><p>Stok melebihi 45 hari · ketik untuk buka profil kereta</p>'+(old.length?'<div class="ada-r-scroll"><table class="ada-r-table" style="min-width:480px"><thead><tr><th>Kereta</th><th>Umur</th><th>Modal</th><th>Harga jual</th><th>Tindakan</th></tr></thead><tbody>'+old.slice(0,30).map(v=>{const d=age(v),b=d<=45?B[0]:d<=60?B[1]:d<=90?B[2]:B[3];return '<tr class="ssr-cpr" data-cpr-open="'+sf(v.id)+'"><td>'+vname(v)+'</td><td style="color:'+b.c+'"><b>'+d+'</b> hari</td><td>'+money(capOwn(v))+'</td><td>'+money(v.asking_price)+'</td><td>'+b.act+'</td></tr>'}).join('')+'</tbody></table></div>'+(old.length>30?'<p style="margin:10px 0 0">+'+(old.length-30)+' lagi dalam Inventori</p>':''):'<p>Tiada — semua stok bawah 45 hari 👍</p>')+'</section>';
+  const chk=[[ok,'Untung bersih ikut sasaran',money(net)+' vs patut '+money(expectNow)],[nCur>=unitsExpect,'Unit dijual ikut sasaran',nCur+' unit vs patut '+unitsExpect],[!old.filter(v=>age(v)>60).length,'Tiada stok melebihi 60 hari',old.filter(v=>age(v)>60).length+' unit perlu turun harga'],[!owing.length,'Tiada bayaran tertunggak',owing.length?owing.length+' jualan · '+money(owingAmt)+' belum dibayar':'Semua jualan dibayar penuh'],[!over,'Stok dalam julat ideal',own.length+' unit · ideal '+idealLo+'–'+idealHi]];
+  const chkCard='<section class="ada-r-card"><h3>Semakan harian</h3><p>Status automatik hari ini · '+todayK+'</p><ul class="ssr-chk">'+chk.map(([g,t,s])=>'<li><span class="'+(g?'ssr-ok':'ssr-no')+'">'+(g?'✓':'!')+'</span><span><b>'+t+'</b><small>'+s+'</small></span></li>').join('')+'<li><span class="ssr-no">☐</span><span><b>Balas semua lead baharu hari ini</b><small>TikTok Lead, WhatsApp & Facebook Ads</small></span></li></ul></section>';
+  const setCard='<section class="ada-r-card"><h3>Tetapan sasaran</h3><p>Disimpan pada peranti ini</p><form class="ssr-form" id="ssr-form"><label>Sasaran untung bersih sebulan (RM)<input id="ssr-target" type="number" min="1000" step="1000" value="'+T+'"></label><button type="submit">Simpan</button></form>'+(cur.draftN?'<p class="ada-r-note" style="margin:12px 0 0">'+cur.draftN+' resit draf ('+money(cur.draftAmt)+') belum disahkan — tidak dikira dalam belanja.</p>':'')+'</section>';
+  return adaRStyles()+css+'<div class="ada-r">'+head+prog+kpis+'<div class="ada-r-grid">'+chkCard+unitsCard+'</div><div class="ada-r-grid">'+stockCard+ageCard+'</div>'+oldCard+setCard+'</div>';
+}
+function bindSasaran(){
+  plLoad();
+  el('ssr-form')?.addEventListener('submit',e=>{e.preventDefault();const v=Number(el('ssr-target')?.value);if(v>0){try{localStorage.setItem(SSR_KEY,String(Math.round(v)))}catch(_){}renderCloud()}});
+  document.querySelectorAll('#ada-cloud-view .ssr-cpr[data-cpr-open]').forEach(r=>r.addEventListener('click',()=>{vehicleProfileId=r.dataset.cprOpen;current='vehicleProfile';renderCloud();window.scrollTo(0,0)}));
 }
 function salesReportCloud(){
   const rows=sales.map(x=>{const vehicle=vehicles.find(v=>v.id===x.vehicle_id)||{};const pp=payments.filter(p=>p.sale_id===x.id);const paid=pp.reduce((v,p)=>v+Number(p.amount||0),0);const price=saleAmt(x);return {id:x.id,date:reportMYDate(x.created_at),soldDate:reportMYDate(x.sold_at),model:[vehicle.make,vehicle.model].filter(Boolean).join(' ')||'Tidak diketahui',plate:vehicle.plate||'-',price,paid,balance:Math.max(0,price-paid),status:x.status,advisor:x.advisor_id||'Tidak ditetapkan'}}).filter(x=>x.date);
@@ -798,7 +863,8 @@ const myYM=t=>{if(!t)return '';const d=new Date(new Date(t).getTime()+8*3600000)
 let dashPeriod='month',dashDayOff=0,dashExp=null,dashExpLoading=false;
 const ADX_PAL=['#5aa9ff','#a78bfa','#f472b6','#3ecf8e','#f5c400','#ff9f43','#22d3ee','#fb7185','#84cc16','#94a3b8'];
 function dashLoadExp(){if(dashExp||dashExpLoading||profile?.role!=='owner')return;dashExpLoading=true;client.from('expenses').select('receipt_date,amount,jenis,category,status,vehicle_id').eq('status','disahkan').limit(10000).then(({data,error})=>{dashExpLoading=false;dashExp=error?[]:(data||[]);if(current==='dashboard'&&!liveDirty(el('ada-cloud-gate')))renderCloud()},()=>{dashExpLoading=false;dashExp=[]})}
-if(!window.__adxClick){window.__adxClick=1;document.addEventListener('click',e=>{const t=e.target.closest?.('[data-adx-period],[data-adx-doff],[data-tip]');if(!t)return;
+if(!window.__adxClick){window.__adxClick=1;document.addEventListener('click',e=>{const t=e.target.closest?.('[data-adx-period],[data-adx-doff],[data-adx-sasaran],[data-tip]');if(!t)return;
+  if(t.dataset.adxSasaran){reportTab='sasaran';try{localStorage.setItem('ada_report_tab','sasaran')}catch(_){}plLoad(true);if(!(window.adaOpenPage&&window.adaOpenPage('reports'))){current='reports';renderCloud()}window.scrollTo(0,0);return}
   if(t.dataset.adxPeriod){dashPeriod=t.dataset.adxPeriod;renderCloud();return}
   if(t.dataset.adxDoff){dashDayOff=Math.min(0,dashDayOff+Number(t.dataset.adxDoff));renderCloud();return}
   const card=t.closest('.adx-card');const line=card&&card.querySelector('.adx-tipline');if(line){line.innerHTML=t.dataset.tip;line.classList.add('on');card.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));t.classList.add('sel')}},true);
@@ -968,7 +1034,7 @@ function ownerDash(){
   const A=adxAnalytics({live,capOf,ownCap,soldIds,st,I});
   const recentSales=[...live].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,5);
   return `<div class="adx">
-<header class="adx-head"><div><span class="adx-date">${today}</span><h1>${greet}, ${nm} 👋</h1><p>Ringkasan perniagaan Abe Din Auto hari ini.</p></div></header>
+<header class="adx-head"><div><span class="adx-date">${today}</span><h1>${greet}, ${nm} 👋</h1><p>Ringkasan perniagaan Abe Din Auto hari ini.</p></div>${profile?.role==='owner'?`<div class="adx-head-act"><button type="button" class="adx-sasaran-btn" data-adx-sasaran="1"><span aria-hidden="true">🎯</span> Sasaran ${money(ssrTarget())} <small>Laporan harian</small> ${I('arrow')}</button></div>`:''}</header>
 <section class="adx-grid adx-kpis">
  <div class="adx-hero"><div class="adx-hero-top"><span class="adx-lbl">Untung Kasar</span><span class="adx-pill ${profit<0?'neg':''}">${margin.toFixed(1)}% margin</span></div><b class="adx-hero-val ${profit<0?'neg':''}">${money(profit)}</b><div class="adx-hero-bar"><i style="width:${saleVal?Math.max(4,Math.min(100,capSold/saleVal*100)):0}%"></i></div><div class="adx-hero-legend"><span><i class="c1"></i>Modal ${money(capSold)}</span><span><i class="c2"></i>Jualan ${money(saleVal)}</span></div><span class="adx-foot">${soldVs.length} unit dijual · termasuk kos tukar nama, Puspakom, transport & baiki</span></div>
  ${tile('chart','Jualan bulan ini',money(cur.v),`${cur.n} unit${delta===null?'':` · <em class="${delta<0?'dn':'up'}">${delta<0?'▼':'▲'} ${Math.abs(delta).toFixed(0)}%</em> vs ${prev.l}`}`)}
