@@ -55,12 +55,15 @@ export async function kenalBanyak(admin: any, askTool: any, session: string | nu
   q = mod === "aktif" ? q.gte("last_in_at", new Date(Date.now() - 864e5).toISOString()) : q.is("ai_kenal", null).or("ai_kenal_n.is.null,ai_kenal_n.neq.-1");
   const { data } = await q;
   let done = 0;
-  for (const c of data || []) {
-    try {
-      const r = await kenalChat(admin, askTool, c, await personalOf(c.session));
-      if (!r && mod === "belum") await admin.from("wa_contacts").update({ ai_kenal_n: -1 }).eq("id", c.id); // terlalu sedikit mesej: langkau
-      done++;
-    } catch (e) { console.error("kenal:", c.id, String(e)); }
+  const list = data || [];
+  for (let i = 0; i < list.length; i += 4) { // 4 chat serentak supaya tak lepas had masa
+    await Promise.all(list.slice(i, i + 4).map(async (c: any) => {
+      try {
+        const r = await kenalChat(admin, askTool, c, await personalOf(c.session), mod === "aktif");
+        if (!r && mod === "belum") await admin.from("wa_contacts").update({ ai_kenal_n: -1 }).eq("id", c.id); // terlalu sedikit mesej: langkau
+        done++;
+      } catch (e) { console.error("kenal:", c.id, String(e)); }
+    }));
   }
   const { count } = mod === "belum" ? await (session ? admin.from("wa_contacts").select("id", { count: "exact", head: true }).eq("session", session) : admin.from("wa_contacts").select("id", { count: "exact", head: true }))
     .not("last_in_at", "is", null).is("ai_kenal", null).or("ai_kenal_n.is.null,ai_kenal_n.neq.-1") : { count: 0 };

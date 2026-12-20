@@ -536,13 +536,14 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = new URL(req.url);
-    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn");
-    if (hook || run || fix || watch || catchup || learn) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn });
+    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn"), kq = url.searchParams.get("kenal");
+    if (hook || run || fix || watch || catchup || learn || kq) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn || kq });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
-      if (learn) { const k = await learnKnowledge(false); const p = await kenalBanyak(admin, askTool, null, isPeribadi, "aktif", 60).catch(() => null); return json({ ...k, kenal: p }); }
+      if (kq) { const ss = url.searchParams.get("s"); return json(await kenalBanyak(admin, askTool, ss && SESSION.test(ss) ? ss : null, isPeribadi, "aktif", 12)); }
+      if (learn) { const k = await learnKnowledge(false); const p = await kenalBanyak(admin, askTool, null, isPeribadi, "aktif", 24).catch(() => null); return json({ ...k, kenal: p }); }
       if (catchup) { // AI jawab mesej pelanggan terakhir yang belum berjawab (senarai chat dari owner/admin)
         const b = await req.json().catch(() => ({})); const list = (Array.isArray(b.chats) ? b.chats : []).slice(0, 30);
         const jobs: Promise<unknown>[] = [];
