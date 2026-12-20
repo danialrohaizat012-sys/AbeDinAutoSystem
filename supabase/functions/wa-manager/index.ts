@@ -20,6 +20,7 @@
 // V192: AI chatbot (mod penuh) – balas pelanggan guna stok sebenar; serah kepada staff bila perlu (ai_paused_until + tag perlu-staff).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, bocorArahan, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -244,6 +245,7 @@ async function runAi(session: string, chatId: string, myAt: string) {
   if ((hour || 0) >= 8) { await handover(c, "AI capai had 8 balasan sejam untuk pelanggan ini"); return; }
   const { key, model } = await aiConfig();
   if (!key) return;
+  const kenal = await kenalChat(admin, askTool, c, personal).catch((e) => { console.error("kenal:", String(e)); return c.ai_kenal || ""; });
   // Rujukan gaya khas orang ini: mesej lama yang ditulis sendiri oleh pemilik/staff (bukan AI/kempen) dalam chat ini, sebelum transkrip semasa
   const oldest = hist[hist.length - 1]?.created_at;
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
@@ -274,7 +276,7 @@ ${await stockText()}`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
     body: aiJson({ model, max_tokens: 1500, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
+      messages: [{ role: "user", content: (kenal ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
@@ -300,6 +302,7 @@ ${await stockText()}`;
   if (text) { const { call } = await waha(); await sendText(call, session, chatId, text, null, "ai"); }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
+const isPeribadi = async (s: string) => (await admin.from("wa_session_ai").select("profile").eq("session", s).maybeSingle()).data?.profile === "peribadi";
 async function askTool(system: string, user: string, tool: any, maxTokens = 3000) {
   const { key, model } = await aiConfig();
   if (!key) throw new Error("AI belum disambung (kunci API tiada).");
@@ -539,7 +542,7 @@ Deno.serve(async (req) => {
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
-      if (learn) return json(await learnKnowledge(false));
+      if (learn) { const k = await learnKnowledge(false); const p = await kenalBanyak(admin, askTool, null, isPeribadi, "aktif", 60).catch(() => null); return json({ ...k, kenal: p }); }
       if (catchup) { // AI jawab mesej pelanggan terakhir yang belum berjawab (senarai chat dari owner/admin)
         const b = await req.json().catch(() => ({})); const list = (Array.isArray(b.chats) ? b.chats : []).slice(0, 30);
         const jobs: Promise<unknown>[] = [];
@@ -672,6 +675,7 @@ Deno.serve(async (req) => {
         await admin.from("wa_campaigns").update({ status: "running", approved_at: new Date().toISOString(), next_at: new Date(Date.now() + 60e3).toISOString() }).eq("id", id);
         return json({ ok: true, recipients: cts.length });
       }
+      case "ai_kenal_semua": { ownerOnly(); return json({ ok: true, ...(await kenalBanyak(admin, askTool, b.session && SESSION.test(String(b.session)) ? String(b.session) : null, isPeribadi, "belum", Math.min(20, Number(b.limit) || 10))) }); }
       case "knowledge_learn": { ownerOnly(); return json(await learnKnowledge(true)); }
       default: return json({ error: "Tindakan tidak dikenali." }, 400);
     }
