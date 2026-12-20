@@ -23,11 +23,11 @@ export async function kenalChat(admin: any, askTool: any, c: any, personal: bool
   if (lines.length < 4) return c.ai_kenal || "";
   const system = `Anda menganalisis SATU chat WhatsApp untuk membantu AI membalas chat ini kelak tepat seperti ${personal ? "pemilik nombor (\"Saya\")" : "kedai (\"Kedai\")"}. Setiap chat berbeza: orang lain, hubungan lain, isu lain. Tulis ringkas, padat, dalam Bahasa Melayu, berdasarkan bukti dalam chat sahaja (jangan reka).
 Privasi: jangan salin nombor IC, akaun bank, kata laluan, OTP, alamat penuh, atau butiran kesihatan/rahsia; sebut jenis perkara sahaja jika perlu (cth. "pernah urus hal dokumen").
-Balasan AI lama telah dibuang; hanya mesej sebenar ${me} digunakan sebagai contoh gaya.`;
+Loghat pemilik ialah Kelantan (klate) jika dia guna kata seperti kawe/ambo/gapo/mano/dok. Balasan AI lama telah dibuang; hanya mesej sebenar ${me} digunakan sebagai contoh gaya.`;
   const user = `Nama kenalan dalam telefon (label simpanan, bukan semestinya nama panggilan): ${c.name || "(tiada)"}\nChat (terbaru dahulu):\n${lines.join("\n")}`;
   const tool = { name: "kenal", description: "Profil chat ini.", input_schema: { type: "object", properties: {
     hubungan: { type: "string", description: `Siapa orang ini kepada ${me} (kawan rapat, keluarga, staff, pelanggan, rakan niaga...) dan tahap kemesraan` },
-    panggilan: { type: "string", description: `Nama/gelaran yang ${me} sendiri tulis untuk memanggil orang ini (tepat seperti ditulis). Kosong jika ${me} tak pernah sebut nama.` },
+    panggilan: { type: "string", description: `Nama/gelaran yang ${me} sendiri tulis untuk memanggil orang ini (tepat seperti ditulis). Mesti ada bukti: mesej ${me} sendiri yang menulis nama itu kepadanya; tulis nama, kemudian ' — bukti: "<mesej>"'. Nama yang DIA guna untuk ${me}, label kenalan, atau nama daripada balasan AI BUKAN panggilan. Kosong jika tiada bukti.` },
     kata_ganti: { type: "string", description: `Kata ganti yang ${me} guna untuk diri sendiri dan untuk orang ini (cth. aku/mu, kawe/demo, saya/bos)` },
     gaya: { type: "string", description: `Cara ${me} menulis kepada orang ini: panjang mesej, loghat, ejaan, ulangan huruf, emotikon, bahasa, + 3-6 contoh mesej sebenar ${me}` },
     topik: { type: "string", description: `Perkara/isu yang biasa dibincang dalam chat ini dan cara ${me} biasa respon setiap satu` },
@@ -35,6 +35,10 @@ Balasan AI lama telah dibuang; hanya mesej sebenar ${me} digunakan sebagai conto
     jangan: { type: "string", description: `Perkara yang ${me} selalu jawab sendiri/berhati-hati dalam chat ini, atau perkara yang AI tak patut sentuh` },
   }, required: ["hubungan", "panggilan", "kata_ganti", "gaya", "topik"] } };
   const o = await askTool(system, user, tool, 1500);
+  // panggilan yang sama dengan label kenalan (cth. "napi 2" -> "napi") atau tanpa bukti dibuang
+  const nama = String(o.panggilan || "").split(/—|-\s*bukti/)[0].trim().toLowerCase();
+  const label = String(c.name || "").toLowerCase().split(/[^\p{L}]+/u).filter((w: string) => w.length > 2);
+  if (!nama || !/bukti/i.test(String(o.panggilan)) || label.some((w: string) => nama.split(/[^\p{L}]+/u).includes(w))) o.panggilan = "";
   const txt = [
     `Hubungan: ${o.hubungan || "-"}`,
     `Panggilan untuk dia: ${o.panggilan || "(tiada – jangan sebut nama)"}`,
