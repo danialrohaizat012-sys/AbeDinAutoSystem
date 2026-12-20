@@ -68,18 +68,8 @@ textarea{resize:vertical;min-height:90px}
 @media (max-width:560px){.ed{grid-template-columns:1fr}}
 .ed label{display:block;font-size:12.5px;font-weight:600;color:var(--mute);margin-bottom:5px}
 .ed input:disabled,.ed select:disabled,.ed textarea:disabled{opacity:.6}
-.fuel label{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.fuel .fv{font-size:13px;color:#14204a;background:#f6e7bd;border-radius:999px;padding:2px 10px}
-.fuel.unset .fv{background:#eef0f4;color:#7a8394;font-weight:600}
-.fuel input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;padding:0;border:0;margin:4px 0 0;--p:100%}
-.fuel input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:999px;background:linear-gradient(90deg,#d9433b 0%,#e8a33a 35%,#3aa55d var(--p),#e3e6ec var(--p))}
-.fuel input[type=range]::-moz-range-track{height:10px;border-radius:999px;background:linear-gradient(90deg,#d9433b 0%,#e8a33a 35%,#3aa55d var(--p),#e3e6ec var(--p))}
-.fuel input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border-radius:50%;background:#fff;border:3px solid #14204a;box-shadow:0 2px 6px rgba(0,0,0,.25)}
-.fuel input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid #14204a}
-.fuel.unset input[type=range]::-webkit-slider-runnable-track{background:#e3e6ec}.fuel.unset input[type=range]::-webkit-slider-thumb{border-color:#9aa3b2}
-.fuel .fticks{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#7a8394;padding:0 6px}
-.fuel .fclr{background:none;border:0;padding:4px 0 0;font:inherit;font-size:11.5px;color:#7a8394;text-decoration:underline;cursor:pointer}
-.fuel.unset .fclr{display:none}
+.kmbox{position:relative}.kmbox input{padding-right:46px!important}
+.kmbox span{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-weight:700;color:#7a8394;pointer-events:none}
 .ed h4{grid-column:1/-1;margin:6px 0 -2px;font-size:15px;color:var(--fg)}
 .seg2{display:flex;gap:8px}
 .seg2 label{flex:1;display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0;color:var(--fg);font-size:14px;cursor:pointer}
@@ -386,7 +376,7 @@ export function perjanjianHtml(r, opts = {}) {
           <tr><th>Lokasi</th><td>${v(r.ambil_lokasi)}</td><td>${v(r.pulang_lokasi)}</td></tr>
           <tr><th>Tarikh &amp; Masa</th><td>${dmy(r.ambil_tarikh)} · ${hm(r.ambil_masa)}</td><td>${dmy(r.pulang_tarikh)} · ${hm(r.pulang_masa)}</td></tr>
           <tr><th>Jarak (odometer)</th><td>${v(km(r.ambil_jarak))}</td><td>${v(km(r.pulang_jarak))}</td></tr>
-          <tr><th>Minyak</th><td>${v(r.ambil_minyak)}</td><td>${v(r.pulang_minyak)}</td></tr></tbody></table></div></div>
+          <tr><th>Minyak (range)</th><td>${v(r.ambil_minyak)}</td><td>${v(r.pulang_minyak)}</td></tr></tbody></table></div></div>
         <div class="card"><h3>Caj Sewaan</h3><div class="bd"><table class="calc"><tr><th>Sewa (Hari)</th><td class="num">${v(r.sewa_hari ?? '')}</td></tr>${caj}
           <tr class="tot"><th>JUMLAH</th><td class="num">${v(rm(r.jumlah))}</td></tr>
           <tr class="dep"><th>Sekuriti Deposit</th><td class="num">${v(rm(r.deposit))}</td></tr></table>${terangMasa(r)}</div></div>
@@ -514,8 +504,8 @@ export function mountSewa(host, ctx) {
         ['Jenis Harga', r.jenis_harga === 'agen' ? 'Agen' + (r.nama_agen ? ' – ' + r.nama_agen : '') : r.jenis_harga === 'customer' ? 'Customer' : ''],
         ...(r.jenis_harga === 'agen' ? [['No Telefon Agen', r.telefon_agen], ['Harga Agen → Customer', rm(r.harga_jual_agen)],
           ['Agen bayar Abe Din (Jumlah)', rm(r.jumlah)], ['Untung Agen', untungAgen(r) == null ? '' : rm(untungAgen(r)) + (untungAgen(r) < 0 ? ' ⚠ rugi' : '')]] : []),
-        ['Ambil: Jarak / Minyak', [km(r.ambil_jarak), r.ambil_minyak].filter(Boolean).join(' · ')],
-        ['Pulang: Jarak / Minyak', [km(r.pulang_jarak), r.pulang_minyak].filter(Boolean).join(' · ')],
+        ['Ambil: Odometer / Minyak', [r.ambil_jarak != null ? 'Odometer ' + km(r.ambil_jarak) : '', r.ambil_minyak ? 'Minyak (range) ' + r.ambil_minyak : ''].filter(Boolean).join(' · ')],
+        ['Pulang: Odometer / Minyak', [r.pulang_jarak != null ? 'Odometer ' + km(r.pulang_jarak) : '', r.pulang_minyak ? 'Minyak (range) ' + r.pulang_minyak : ''].filter(Boolean).join(' · ')],
         ['Sewa (Hari)', r.sewa_hari ?? ''], ...CAJ.map(([k, l]) => [l, rm(r[k])]),
         ['Jumlah', rm(r.jumlah)], ['Sekuriti Deposit', rm(r.deposit)],
         ...AKSESORI.map(([k, l]) => [l, (r.aksesori || {})[k]]), ['Remark admin', r.remark_admin]])
@@ -581,13 +571,12 @@ export function mountSewa(host, ctx) {
     const inp = (k, l, o = {}) => `<div class="${o.full ? 'full' : ''}${o.cls ? ' ' + o.cls : ''}"><label for="e-${k}">${l}</label>${o.area
       ? `<textarea id="e-${k}" data-k="${k}"${o.cust ? lock : ''} maxlength="${o.max || 1000}">${esc(r[k] ?? '')}</textarea>`
       : `<input id="e-${k}" data-k="${k}" type="${o.type || 'text'}"${o.step ? ` step="${o.step}" min="0" inputmode="decimal"` : ''}${o.ph ? ` placeholder="${o.ph}"` : ''} value="${esc(o.val !== undefined ? o.val : (o.type === 'time' ? hm(r[k]) : r[k] ?? ''))}"${o.cust ? lock : ''}>`}</div>`;
-    // Minyak: slider 0–8 (Kosong → Penuh), nilai disimpan sebagai teks yang sama ('1/2', 'Penuh', ...)
-    const minyak = (k, l, val) => { const i = MINYAK.indexOf(val), set = i >= 0;
-      return `<div class="fuel${set ? '' : ' unset'}"><label for="r-${k}">${l} <b class="fv" data-fv="${k}">${set ? esc(val) : 'Belum ditetapkan'}</b></label>
-        <input type="hidden" id="e-${k}" data-k="${k}" value="${set ? esc(val) : ''}">
-        <input type="range" id="r-${k}" data-fuel="${k}" min="0" max="8" step="1" value="${set ? i : 8}">
-        <div class="fticks"><span>E</span><span>¼</span><span>½</span><span>¾</span><span>F</span></div>
-        <button type="button" class="fclr" data-fclr="${k}">Kosongkan pilihan</button></div>`; };
+    // Minyak: baki jarak boleh dilalui (range) dalam km, seperti dipaparkan di meter kereta. Disimpan sebagai teks 'N km'.
+    const minyak = (k, l, val) => { const m = String(val ?? '').match(/^(\d+(?:\.\d+)?)\s*km$/i), lama = val && !m ? val : '';
+      return `<div class="fuel"><label for="r-${k}">${l}</label>
+        <input type="hidden" id="e-${k}" data-k="${k}" value="${esc(val ?? '')}">
+        <div class="kmbox"><input type="number" id="r-${k}" data-fuel="${k}" min="0" max="2000" step="1" inputmode="numeric" placeholder="cth: 350" value="${m ? m[1] : ''}"><span>km</span></div>
+        ${lama ? `<small class="mute">Nilai lama: ${esc(lama)} (akan diganti bila anda isi km)</small>` : ''}</div>`; };
     const sel = (k, l, opts, val) => `<div><label for="e-${k}">${l}</label><select id="e-${k}" data-k="${k}"><option value="">-----pilih minyak-----</option>${opts.map(o => `<option${o === val ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
     const ak = r.aksesori || {};
     const C = { cust: true };
@@ -615,9 +604,9 @@ export function mountSewa(host, ctx) {
       </div></section>
       <section class="card"><h3>Penghantaran & Pengambilan</h3><div class="ed">
         <h4>Ambil</h4>${inp('ambil_lokasi', '1. Lokasi', { ...C, full: true })}${inp('ambil_tarikh', '2. Tarikh Mula', { ...C, type: 'date' })}${inp('ambil_masa', '3. Masa Mula', { ...C, type: 'time' })}
-        ${inp('ambil_jarak', '4. Jarak (km)', { type: 'number', step: '1', ph: 'Bacaan odometer' })}${minyak('ambil_minyak', 'Minyak', r.ambil_minyak)}
+        ${inp('ambil_jarak', '4. Jarak (km)', { type: 'number', step: '1', ph: 'Bacaan odometer' })}${minyak('ambil_minyak', 'Minyak — range (km)', r.ambil_minyak)}
         <h4>Pulang</h4>${inp('pulang_lokasi', '1. Lokasi', { ...C, full: true })}${inp('pulang_tarikh', '2. Tarikh Akhir', { ...C, type: 'date' })}${inp('pulang_masa', '3. Masa Akhir', { ...C, type: 'time' })}
-        ${inp('pulang_jarak', '4. Jarak (km)', { type: 'number', step: '1', ph: 'Bacaan odometer' })}${minyak('pulang_minyak', 'Minyak', r.pulang_minyak)}
+        ${inp('pulang_jarak', '4. Jarak (km)', { type: 'number', step: '1', ph: 'Bacaan odometer' })}${minyak('pulang_minyak', 'Minyak — range (km)', r.pulang_minyak)}
         <div class="full mute" id="e-pakai"></div>
       </div></section>
       <section class="card"><h3>Calculation</h3><div class="ed">
@@ -657,13 +646,9 @@ export function mountSewa(host, ctx) {
     ['harga_jual_agen', 'jumlah'].forEach(k => g(k)?.addEventListener('input', untung));
     CAJ.forEach(([k]) => g(k).addEventListener('input', total));
     ['ambil_jarak', 'pulang_jarak'].forEach(k => g(k).addEventListener('input', pakai));
-    app.querySelectorAll('[data-fuel]').forEach(rg => {
-      const k = rg.dataset.fuel, box = rg.closest('.fuel');
-      const paint = () => { rg.style.setProperty('--p', (rg.value / 8 * 100) + '%'); };
-      const upd = () => { const v = MINYAK[+rg.value]; g(k).value = v; box.classList.remove('unset'); box.querySelector('.fv').textContent = v; paint(); };
-      rg.addEventListener('input', upd); rg.addEventListener('pointerdown', () => { if (box.classList.contains('unset')) setTimeout(upd); }); paint();
-      box.querySelector('[data-fclr]').addEventListener('click', () => { g(k).value = ''; box.classList.add('unset'); box.querySelector('.fv').textContent = 'Belum ditetapkan'; rg.value = 8; paint(); });
-    });
+    app.querySelectorAll('[data-fuel]').forEach(n => n.addEventListener('input', () => {
+      const v = n.value.trim(); g(n.dataset.fuel).value = v === '' ? '' : `${Math.max(0, Math.round(Number(v)))} km`;
+    }));
     pakai();
     const r = S.rows.find(x => x.id === S.id);
     const jh = () => app.querySelector('input[name=e-jh]:checked')?.value || 'customer';
