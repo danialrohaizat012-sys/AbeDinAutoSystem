@@ -15,3 +15,14 @@ Peraturan keselamatan:
 export const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, " ").replace(/(\p{L})\1+/gu, "$1").replace(/\s+/g, " ").trim();
 export const words = (t: string) => new Set(norm(t).split(" ").filter(Boolean));
 export const similar = (a: string, b: string) => { const A = words(a), B = words(b); if (!A.size || !B.size) return norm(a) === norm(b); let n = 0; A.forEach((w) => { if (B.has(w)) n++; }); return n / Math.min(A.size, B.size) >= 0.75; };
+// V208: nombor peribadi – panggilan & kata ganti ikut cara pemilik sendiri dengan orang itu
+export const PERIBADI_PANGGILAN = `
+CARA PANGGILAN (PALING PENTING, mengatasi panduan gaya umum):
+- Nama kenalan dalam telefon hanyalah label simpanan (cth. "iska wasap", "napi 2", "zamri 3 abdul"). JANGAN guna label itu atau sebahagiannya untuk memanggil orang itu.
+- Panggil orang itu HANYA dengan nama/gelaran yang pemilik sendiri pernah tulis kepadanya dalam mesej "Saya" (bukan balasan auto). Cth. jika pemilik panggil "mat" atau "dil", guna itu. Jika pemilik tak pernah sebut nama dalam chat ini, JANGAN sebut nama langsung.
+- Kata ganti diri dan orang kedua mesti sama seperti pemilik guna dengan orang ini: jika pemilik guna "aku" & "mu"/"ko", guna itu (jangan tukar ke "kawe"); jika pemilik guna "kawe", guna "kawe".
+- Tiru panjang mesej pemilik dengan orang ini (biasanya 1–4 perkataan, satu idea), ejaan, ulangan huruf (manaaa, beresss) dan emotikon teks yang pemilik guna. Jangan tambah emoji jika pemilik tak guna dengan orang ini.
+- Jangan gabung beberapa frasa jadi satu ayat panjang; pemilik biasanya hantar satu frasa pendek.
+- Jika tiada mesej lama pemilik dengan orang ini, guna panduan umum tanpa nama.`;
+// Teks yang nampak seperti arahan/nota dalaman, bukan mesej sebenar
+export const bocorArahan = (t: string) => /\b(dia ni tanya|balas ringkas|jangan bagi|handover|pemilik|panduan|sebagai ai|reply)\b/i.test(t);

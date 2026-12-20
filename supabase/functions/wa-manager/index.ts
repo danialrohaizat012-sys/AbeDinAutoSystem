@@ -20,7 +20,7 @@
 // V192: AI chatbot (mod penuh) – balas pelanggan guna stok sebenar; serah kepada staff bila perlu (ai_paused_until + tag perlu-staff).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-import { NO_MODAL, PERIBADI_ASAS, similar } from "./ai-teks.ts";
+import { NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, bocorArahan, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -247,7 +247,7 @@ async function runAi(session: string, chatId: string, myAt: string) {
   // Rujukan gaya khas orang ini: mesej lama yang ditulis sendiri oleh pemilik/staff (bukan AI/kempen) dalam chat ini, sebelum transkrip semasa
   const oldest = hist[hist.length - 1]?.created_at;
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
-    .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(40);
+    .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(60);
   const styleRef = (past || []).map((m: any) => String(m.body || "").trim()).filter(Boolean).map((t: string) => "- " + t.slice(0, 200)).join("\n").slice(0, 4000);
   const transcript = hist.slice().reverse().map((m: any) => (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : "Kedai: "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
   const system = personal ? `${PERIBADI_ASAS}${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
@@ -263,7 +263,7 @@ Peraturan:
 - temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
 ${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
-  const perChat = `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
+  const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
   const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
     reply: { type: "string", description: "Mesej WhatsApp untuk dihantar kepada pelanggan" },
     handover: { type: "boolean" }, handover_reason: { type: "string" },
@@ -274,7 +274,7 @@ ${await stockText()}`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
     body: aiJson({ model, max_tokens: 1500, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Orang ini: ${c.name || "(tiada nama)"}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
+      messages: [{ role: "user", content: (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
@@ -290,6 +290,7 @@ ${await stockText()}`;
   }
   let text = personal && out.handover ? "" : String(out.reply || "").trim().slice(0, 1500);
   // V207: jangan hantar balasan yang sama/hampir sama dengan mesej keluar terkini dalam chat ini
+  if (text && bocorArahan(text)) { console.warn("runAi: arahan dalaman bocor, disekat:", text); if (personal) { await handover(c, "AI hampir hantar teks arahan dalaman"); return; } text = ""; out.handover = true; }
   if (text && hist.filter((m: any) => m.direction === "out").slice(0, 6).some((m: any) => similar(text, String(m.body || "")))) {
     console.warn("runAi: balasan berulang disekat:", text);
     text = "";
