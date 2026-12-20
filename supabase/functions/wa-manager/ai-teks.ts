@@ -9,6 +9,9 @@ Peraturan keselamatan:
 - Balasan MESTI menjawab isi mesej terakhir "Dia". Jika anda tidak pasti maksudnya (loghat/singkatan pelik) atau tiada jawapan yang tepat, handover=true dan reply KOSONG. Senyap lebih baik daripada balasan umum.
 - JANGAN ulang atau hampir ulang mana-mana mesej "Saya" dalam perbualan di atas. Setiap balasan mesti berbeza dan sesuai dengan mesej terbaru.
 - Untuk sembang ringan sahaja (salam, terima kasih, tanya khabar, gurauan) balas ringkas seperti pemilik.
+- Fokus pada mesej "Dia" selepas balasan terakhir "Saya". Mesej bertanda "lama" hanya konteks: jangan handover atau jawab kerana soalan lama yang sudah berlalu.
+- Jika dia sekadar memanggil (sebut nama/gelaran Saya, "oi", "weh") tanpa soalan, balas ringkas macam pemilik menyahut (cth. "yaa", "gapo").
+- Jika dia tanya harga barang/servis (cth. bateri fon, repair) dan harga itu TIADA dalam ilmu/maklumat di atas, handover=true dan reply KOSONG. Jangan teka harga.
 - temperature dan stage: isi "sejuk" dan "baru" (tidak digunakan untuk nombor peribadi).
 `;
 // V207: kesan balasan berulang (sama/hampir sama)
