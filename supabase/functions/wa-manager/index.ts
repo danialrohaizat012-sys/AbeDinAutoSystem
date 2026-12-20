@@ -21,7 +21,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
-import { NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, bocorArahan, similar } from "./ai-teks.ts";
+import { handleGroup } from "./grup.ts";
+import { KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, bocorArahan, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -252,18 +253,7 @@ async function runAi(session: string, chatId: string, myAt: string) {
     .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(60);
   const styleRef = (past || []).map((m: any) => String(m.body || "").trim()).filter(Boolean).map((t: string) => "- " + t.slice(0, 200)).join("\n").slice(0, 4000);
   const transcript = hist.slice().reverse().map((m: any) => (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : "Kedai: "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
-  const system = personal ? `${PERIBADI_ASAS}${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
-Gaya: Bahasa Melayu Malaysia yang santai dan mesra (boleh panggil "bos" atau "tuan/puan"), ringkas 1–3 ayat sesuai WhatsApp, emoji sedikit. Jangan guna bahasa Indonesia. Jangan sebut anda AI kecuali ditanya.
-Harga: untuk loan, ansuran bulanan sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses. Untuk cash, harga ialah harga kereta sahaja. Ansuran ialah anggaran; kelulusan loan bergantung pada bank/AEON/Chailease.
-Peraturan:
-- Guna HANYA stok di bawah. Jangan reka kereta, harga, warna, tahun atau spesifikasi yang tiada. Jika tiada atau tak pasti, katakan staff akan semak.
-- Jangan janji diskaun, harga akhir, kelulusan loan, tempahan atau tarikh siap.
-- Tanya maklumat berguna satu demi satu: kereta dicari, bajet bulanan atau cash, cash atau loan, bila boleh datang.
-- Ajak datang tengok dan test drive di kedai.
-- Jawab isi mesej terbaru pelanggan. Jangan ulang atau hampir ulang balasan Kedai yang sudah ada dalam perbualan.
-- handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta video atau gambar tambahan selain yang ada dalam pautan katalog, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
-- temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
-${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
+  const system = personal ? `${PERIBADI_ASAS}${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `${KEDAI_ASAS}${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
   const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
   const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
@@ -407,6 +397,7 @@ async function handleHook(ev: any) {
   const m = ev.payload || {};
   const { data: known } = await admin.from("wa_sessions").select("session,phone").eq("session", session).maybeSingle();
   if (!known) return json({ ok: true });
+  if ([m.from, m.to].some((x) => /@g\.us$/.test(String(x || "")))) { background(handleGroup({ admin, askTool, waha, sleep }, session, known.phone, m)); return json({ ok: true, grup: true }); }
   const chatId = await resolveChat(m, session, known.phone);
   if (!chatId) return json({ ok: true, skip: "tiada_nombor" });
   const body = String(m.body || "").slice(0, 4000);
