@@ -53,6 +53,6 @@ jobs:
             echo "::error::Deployment hook must use HTTPS."
             exit 1
           fi
-          curl --fail --silent --show-error --location --max-time 60 \\
+          curl --fail --silent --show-error --location --max-time 60 \
             --request POST --output /dev/null "$DEPLOY_HOOK_URL"
           echo "Hosting deployment hook triggered. Verify successful publish in the hosting provider dashboard."
