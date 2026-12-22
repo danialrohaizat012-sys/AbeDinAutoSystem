@@ -1,4 +1,4 @@
-name: Owner V2 preflight
+name: Owner V2 Chrome preflight
 on:
   push:
     branches: [test/owner-v2-20261222]
@@ -16,5 +16,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
-      - run: node --test tests/ai-center.test.cjs tests/v83-mobile-all-menu.test.cjs tests/v83-mobile-menu-browser.test.cjs
+      - run: |
+          google-chrome --version
+          cat > use-chrome.cjs <<'EOF'
+          const {chromium}=require("playwright");
+          const start=chromium.launch.bind(chromium);
+          chromium.launch=options=>start({...options,channel:"chrome"});
+          EOF
+          node --require ./use-chrome.cjs --test tests/ai-center.test.cjs tests/v83-mobile-all-menu.test.cjs tests/v83-mobile-menu-browser.test.cjs
