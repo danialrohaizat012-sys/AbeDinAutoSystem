@@ -299,6 +299,15 @@ export function mountProfile(app, ctx, staff, onBack) {
       <p class="note">JPG/PNG. Gambar besar dikecilkan secara automatik.</p></div>`;
   }
 
+  // V212: Owner edit rekod cuti terus dalam jadual
+  function leaveEditRow(l) {
+    const opt = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${k}" ${k === v ? "selected" : ""}>${t}</option>`).join("");
+    return `<tr><td colspan="6"><form class="mini" data-lvform="${l.id}" style="border:0;margin:0;padding:4px 0"><div><label>Jenis</label><select class="field" name="kind">${opt(LEAVE, l.kind)}</select></div>
+      <div><label>Dari</label><input class="field" type="date" name="date_from" value="${esc(l.date_from)}" required></div><div><label>Hingga</label><input class="field" type="date" name="date_to" value="${esc(l.date_to)}" required></div>
+      <div><label>Hari</label><input class="field" type="number" name="days" min="0.5" step="0.5" value="${+l.days}" required></div><div><label>Status</label><select class="field" name="status">${opt(LSTAT, l.status)}</select></div>
+      <div class="full"><label>Sebab</label><input class="field" name="reason" value="${esc(l.reason || "")}"></div>
+      <div class="full row"><button class="btn pri sm" type="submit">Simpan</button><button class="btn sm" type="button" data-lvedit="">Batal</button></div></form></td></tr>`;
+  }
   function leaveView() {
     const e = leaveEntitle(P.hr), yr = String(new Date().getFullYear()), g = P.hr.gender;
     const thisYr = P.leaves.filter(l => String(l.date_from).startsWith(yr));
@@ -317,9 +326,9 @@ export function mountProfile(app, ctx, staff, onBack) {
         <div><label>Dari</label><input class="field" type="date" name="date_from" value="${today()}" required></div><div><label>Hingga</label><input class="field" type="date" name="date_to" value="${today()}" required></div>
         <div><label>Hari</label><input class="field" type="number" name="days" min="0.5" step="0.5" value="1" required></div><div><label>Status</label><select class="field" name="status"><option value="approved">Lulus</option><option value="pending">Menunggu</option></select></div>
         <div class="full"><label>Sebab</label><input class="field" name="reason"></div><div class="full"><button class="btn pri sm" type="submit">+ Rekod cuti</button></div></form>
-      ${P.leaves.length ? `<div class="tw" style="margin-top:10px"><table><tr><th>Tarikh</th><th>Jenis</th><th>Hari</th><th>Status</th><th>Sebab</th><th></th></tr>${P.leaves.slice(0, 30).map(l => `<tr><td>${dmy(l.date_from)}${l.date_to !== l.date_from ? " – " + dmy(l.date_to) : ""}</td><td>${LEAVE[l.kind]}</td><td>${+l.days}</td>
+      ${P.leaves.length ? `<div class="tw" style="margin-top:10px"><table><tr><th>Tarikh</th><th>Jenis</th><th>Hari</th><th>Status</th><th>Sebab</th><th></th></tr>${P.leaves.slice(0, 30).map(l => P.lvEdit === l.id ? leaveEditRow(l) : `<tr><td>${dmy(l.date_from)}${l.date_to !== l.date_from ? " – " + dmy(l.date_to) : ""}</td><td>${LEAVE[l.kind]}</td><td>${+l.days}</td>
         <td><span class="chip ${l.status === "approved" ? "c-on" : l.status === "pending" ? "c-role" : "c-warn"}">${LSTAT[l.status]}</span></td><td>${esc(l.reason || "")}${l.attachment_path && P.urls[l.attachment_path] ? ` · <a href="${esc(P.urls[l.attachment_path])}" target="_blank" style="color:var(--pri)">Lampiran</a>` : ""}${l.review_note ? `<div class="note">Nota: ${esc(l.review_note)}</div>` : ""}</td>
-        <td style="white-space:nowrap">${l.status === "pending" ? `<button class="btn sm" data-lv="approved:${l.id}">Lulus</button> <button class="btn sm" data-lv="rejected:${l.id}">Tolak</button> ` : ""}<button class="btn sm bad" data-del="staff_leaves:${l.id}">✕</button></td></tr>`).join("")}</table></div>` : ""}</div>`;
+        <td style="white-space:nowrap">${l.status === "pending" ? `<button class="btn sm" data-lv="approved:${l.id}">Lulus</button> <button class="btn sm" data-lv="rejected:${l.id}">Tolak</button> ` : ""}<button class="btn sm" data-lvedit="${l.id}">✎ Edit</button> <button class="btn sm bad" data-del="staff_leaves:${l.id}">✕</button></td></tr>`).join("")}</table></div>` : ""}</div>`;
   }
 
   function advView() {
@@ -537,6 +546,21 @@ export function mountProfile(app, ctx, staff, onBack) {
     app.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { const [s, rid] = b.dataset.lv.split(":");
       const note = s === "rejected" ? prompt("Sebab tolak (pilihan):", "") : null; if (note === null && s === "rejected") return;
       run(async () => { const { error } = await client.from("staff_leaves").update({ status: s, review_note: note || null, reviewed_by: me.id || null, reviewed_at: new Date().toISOString() }).eq("id", rid); if (error) throw error; await reloadLists(); }, s === "approved" ? "Cuti diluluskan." : "Cuti ditolak."); });
+    app.querySelectorAll("[data-lvedit]").forEach(b => b.onclick = () => { P.lvEdit = b.dataset.lvedit || null; P.msg = ""; render(); app.querySelector("[data-lvform]")?.scrollIntoView({ block: "nearest" }); });
+    app.querySelectorAll("[data-lvform]").forEach(f => {
+      // Tukar tarikh: kira semula hari (Jumaat tidak dikira), masih boleh diubah sendiri
+      f.date_from.onchange = f.date_to.onchange = () => { const a = f.date_from.value; if (a && f.date_to.value < a) f.date_to.value = a; const b = f.date_to.value; if (!a || !b) return;
+        let n = 0; for (let t = Date.parse(a), e = Date.parse(b); t <= e; t += 864e5) if (new Date(t).getUTCDay() !== 5) n++; f.days.value = Math.max(1, n); };
+      f.onsubmit = ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(f)), rid = f.dataset.lvform, old = P.leaves.find(l => l.id === rid);
+        run(async () => {
+          if (d.date_to < d.date_from) throw new Error("Tarikh hingga sebelum tarikh dari.");
+          const row = { kind: d.kind, date_from: d.date_from, date_to: d.date_to, days: +d.days, status: d.status, reason: d.reason.trim() || null };
+          if (old && old.status !== d.status) Object.assign(row, d.status === "pending" ? { reviewed_by: null, reviewed_at: null } : { reviewed_by: me.id || null, reviewed_at: new Date().toISOString() });
+          const { data, error } = await client.from("staff_leaves").update(row).eq("id", rid).select("id"); if (error) throw error;
+          if (!data?.length) throw new Error("Rekod tidak dikemas kini. Hanya Owner boleh edit cuti.");
+          P.lvEdit = null; await reloadLists();
+        }, "Rekod cuti dikemas kini."); };
+    });
     app.querySelectorAll("[data-adv]").forEach(b => b.onclick = () => { const [s, rid] = b.dataset.adv.split(":");
       const note = s === "rejected" ? prompt("Sebab tolak (pilihan):", "") : null; if (note === null && s === "rejected") return;
       run(async () => { const { error } = await client.from("staff_advances").update(s === "rejected" ? { status: s, review_note: note || null } : { status: s }).eq("id", rid); if (error) throw error; await reloadLists(); }, "Plan dikemas kini."); });

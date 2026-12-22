@@ -4,8 +4,8 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS, HUB_CSS } from "./staff.js?v=35";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=25";
+import { CSS, HUB_CSS } from "./staff.js?v=39";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=26";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -98,12 +98,19 @@ export function mountStaffMe(host, ctx) {
   const workdaysBetween = (a, b) => { let n = 0; for (let k = a; k <= b; k = nextDay(k)) if ((S.settings.work_days || []).includes(dow(k))) n++; return n; };
   const fileLink = p => p && S.urls[p] ? ` · <a href="${esc(S.urls[p])}" target="_blank" style="color:var(--pri)">${/\.pdf$/i.test(p) ? "PDF" : "Lihat"}</a>` : "";
 
-  function balances() {
-    const e = leaveEntitle(S.hr), yr = todayK().slice(0, 4), L = S.leaves.filter(l => String(l.date_from).startsWith(yr));
+  function balances(yr = todayK().slice(0, 4)) {
+    const e = leaveEntitle(S.hr), L = S.leaves.filter(l => String(l.date_from).startsWith(yr));
     const used = (k, s) => L.filter(l => l.kind === k && l.status === s).reduce((a, l) => a + +l.days, 0);
     const one = k => { const ent = e[k] ?? null, u = used(k, "approved"), p = used(k, "pending"); return { k, ent, u, p, rem: ent == null ? null : ent - u - p }; };
     const list = ["annual", "mc", "hosp"]; if (S.hr.gender !== "female") list.push("paternity"); if (S.hr.gender !== "male") list.push("maternity"); list.push("unpaid", "emergency");
     return list.map(one);
+  }
+  // V212: sebab permohonan disekat ("" = boleh mohon). Pelayan turut menyekat (guard_leave_quota).
+  function leaveBlock(kind, days, yr) {
+    if ((kind === "maternity" && S.hr.gender === "male") || (kind === "paternity" && S.hr.gender === "female")) return `${LEAVE[kind]} tidak berkenaan untuk anda.`;
+    const b = balances(yr || undefined).find(x => x.k === kind); if (!b || b.rem == null) return "";
+    if (b.rem <= 0) return `Tiada baki ${LEAVE[kind]}. Permohonan tidak boleh dihantar.`;
+    return days > b.rem ? `Baki ${LEAVE[kind]} hanya ${b.rem} hari. Kurangkan bilangan hari.` : "";
   }
   const tile = (b, cls) => `<div class="tile ${cls || ""}"><small>${LEAVE[b.k]}</small><b>${b.ent == null ? b.u + " hari" : `${b.rem}/${b.ent}`}</b><small>${b.ent == null ? "diambil tahun ini" : `Diambil ${b.u} · Menunggu ${b.p}`}</small></div>`;
 
@@ -138,7 +145,7 @@ export function mountStaffMe(host, ctx) {
     return `<div class="sec"><h4>Baki cuti ${todayK().slice(0, 4)}</h4><div class="tiles" style="margin-top:8px">${b.map(x => tile(x, cls[x.k])).join("")}</div>
         ${!S.hr.join_date ? `<p class="note" style="margin-top:6px">Tarikh mula kerja belum diisi oleh Owner, jadi kelayakan dikira sebagai kurang 2 tahun.</p>` : ""}</div>
       <form class="sec" id="f-leave"><h4>Mohon cuti</h4><div class="mini" style="border:0;margin-top:4px;padding-top:0">
-        <div><label>Jenis cuti</label><select class="field" name="kind">${Object.entries(LEAVE).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div>
+        <div><label>Jenis cuti</label><select class="field" name="kind">${Object.entries(LEAVE).map(([k, t]) => { const x = leaveBlock(k, 0); return `<option value="${k}" ${x ? "disabled" : ""}>${t}${x ? (/^Tiada baki/.test(x) ? " — tiada baki" : " — tidak berkenaan") : ""}</option>`; }).join("")}</select></div>
         <div><label>Dari</label><input class="field" type="date" name="date_from" value="${todayK()}" required></div>
         <div><label>Hingga</label><input class="field" type="date" name="date_to" value="${todayK()}" required></div>
         <div><label>Hari</label><input class="field" type="number" name="days" min="0.5" step="0.5" value="1" required></div>
@@ -241,12 +248,15 @@ export function mountStaffMe(host, ctx) {
     const fl = app.querySelector("#f-leave");
     if (fl) {
       const calc = () => { const a = fl.date_from.value, b = fl.date_to.value; if (fl.half.checked) { fl.date_to.value = a; fl.days.value = 0.5; } else if (a && b && b >= a) fl.days.value = Math.max(1, workdaysBetween(a, b));
-        const bal = balances().find(x => x.k === fl.kind.value), w = app.querySelector("#lvwarn");
-        w.innerHTML = bal && bal.rem != null && +fl.days.value > bal.rem ? `<div class="warn">Baki ${LEAVE[bal.k]} hanya ${bal.rem} hari. Permohonan masih boleh dihantar, Owner akan putuskan.</div>` : ""; };
+        const w = app.querySelector("#lvwarn"), x = leaveBlock(fl.kind.value, +fl.days.value, a.slice(0, 4));
+        w.innerHTML = x ? `<div class="warn">${x}</div>` : ""; fl.querySelector("[type=submit]").disabled = !!x; };
+      const first = [...fl.kind.options].find(o => !o.disabled); if (first) fl.kind.value = first.value;
+      fl.days.oninput = () => { const x = leaveBlock(fl.kind.value, +fl.days.value, fl.date_from.value.slice(0, 4)); app.querySelector("#lvwarn").innerHTML = x ? `<div class="warn">${x}</div>` : ""; fl.querySelector("[type=submit]").disabled = !!x; };
       fl.date_from.onchange = () => { if (fl.date_to.value < fl.date_from.value) fl.date_to.value = fl.date_from.value; calc(); }; fl.date_to.onchange = fl.half.onchange = fl.kind.onchange = calc; calc();
       fl.onsubmit = ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(fl)), file = fl.file.files[0];
         run(fl.querySelector("[type=submit]"), async () => {
           if (d.date_to < d.date_from) throw new Error("Tarikh hingga sebelum tarikh dari.");
+          const block = leaveBlock(d.kind, +d.days, d.date_from.slice(0, 4)); if (block) throw new Error(block);
           const row = { staff_id: uid, kind: d.kind, date_from: d.date_from, date_to: d.date_to, days: +d.days, reason: String(d.reason).trim(), status: "pending" };
           if (file) row.attachment_path = await upload(file, "cuti");
           const { error } = await client.from("staff_leaves").insert(row); if (error) throw error;
