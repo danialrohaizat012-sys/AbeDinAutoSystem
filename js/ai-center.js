@@ -1,7 +1,7 @@
-// Pilot: derive suggestions from the owner's existing snapshot only.
+// Owner dashboard. Vehicle and sale inputs come from the current session.
 const day = t => new Date(+new Date(t)+28800000).toISOString().slice(0,10);
-const choices = new Map();
-let sessionOwner;
+
+
 
 export function summary(vehicles,sales,at) {
   const date=day(at), month=date.slice(0,7);
@@ -24,8 +24,8 @@ export function summary(vehicles,sales,at) {
   return {sold,active:active.length,old:old.length,reserved:reserved.length,tasks};
 }
 
-export function mount(host,{profile,vehicles,sales,lastRefreshAt:at,dirty}){
-  if(sessionOwner!==profile?.id){ choices.clear(); sessionOwner=profile?.id; }
+export function mount(host,{profile,vehicles,sales,lastRefreshAt:at,dirty,services}){
+
   host.replaceChildren();
   host.shadowRoot?.replaceChildren();
   if(!profile?.id || profile.role!=='owner'||profile.enabled!==true) return;
@@ -65,8 +65,16 @@ export function mount(host,{profile,vehicles,sales,lastRefreshAt:at,dirty}){
   @media(max-width:850px){section{grid-template-columns:1fr}}
   @media(max-width:480px){article{padding:10px 7px;font-size:12px}main{gap:6px}header{padding:15px}aside{padding:14px}}
   @media(max-width:350px){header span{font-size:14px}header{gap:5px;padding:10px}}
+  .reviews{margin:14px 0;padding:16px;font-size:14px;overflow-wrap:anywhere;line-height:1.55;color:#273444}
+  .reviews details{margin-top:12px;border-top:1px solid #e3e8ee;padding-top:10px}
+  .reviews summary{cursor:pointer;font-weight:650;padding:5px 0}
+  .reviews details b{display:block;margin-top:10px}
+  .reviews ol{max-height:290px;overflow:auto;padding-left:24px}
+  .reviews li{padding-bottom:8px}
+  .reviews a{display:inline-block;color:#115f84;padding:6px 0 10px}
+  .reviews p{margin-bottom:4px}
   </style>
-  <h2>AI Command Center</h2>
+  <h2>AI Command Center <small>V2</small></h2>
   <small>Owner · ${clock.format(at)} MYT</small>
   <header>
     <div><b>Jualan bulan ini</b><br><strong>${sold}</strong><span> / 30 unit</span>
@@ -76,40 +84,12 @@ export function mount(host,{profile,vehicles,sales,lastRefreshAt:at,dirty}){
   <main><article>Stok aktif<strong>${active}</strong></article><article>Tempahan<strong>${reserved}</strong></article>
   <article>Stok &gt;60 hari<strong>${old}</strong></article></main>
   <h3>Keputusan Owner <small>${tasks.length} cadangan</small></h3>
-  <small>Butang ujian sahaja. Tiada arahan dihantar. Keputusan dipadam apabila halaman dimuat semula.</small>
+  <small>V2 · Keputusan disimpan dalam sejarah peribadi. Tiada arahan atau mesej dihantar.</small>
   ${stale?'<p class="warning">Data perlu dikemas kini. Muat semula halaman.</p>':''}
   <section>${tasks.length?'':'Tiada cadangan buat masa ini.'}</section>
   <small>Cadangan mengikut peraturan. Umur stok dikira dari tarikh rekod dicipta.</small>`;
-  for(const task of tasks){
-    const key=profile.id+task.key;
-    const row=document.createElement('aside');
-    root.querySelector('section').append(row);
-    function draw(){
-      row.replaceChildren();
-      function node(tag,value){
-        const e=document.createElement(tag);
-        e.textContent=value;
-        row.append(e);
-        return e;
-      }
-      node('b',task.team);
-      node('p',task.label);
-      const status=choices.get(key);
-      if(status) node('output',status);
-      for(const [label,result] of status?[['Batal keputusan',null]]:[['Lulus','Diluluskan · ujian'],['Tolak','Ditolak · ujian']]){
-        const button=node('button',label);
-        button.type='button';
-        button.disabled=!!stale;
-        button.setAttribute('aria-label',label+' · '+task.team);
-        button.onclick=()=>{
-          if(!host.isConnected||profile.role!=='owner'||profile.enabled!==true||stale)return;
-          if(result) choices.set(key,result);
-          else choices.delete(key);
-          draw();
-          row.querySelector('button').focus();
-        };
-      }
-    }
-    draw();
-  }
+  if(!services){root.querySelector('section').textContent='Muat semula halaman untuk menyambung V2.';return;}
+  return import('./ai-owner-v2.js?v=2.0.1').then(({enhance})=>
+    enhance({root,host,vehicles,at,tasks,profile,stale,...services})
+  ).catch(()=>{if(host.isConnected)root.querySelector('section').textContent='Semakan V2 gagal. Sila muat semula.'});
 }
