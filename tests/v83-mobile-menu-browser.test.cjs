@@ -43,12 +43,24 @@ test('enhanced menu retains all native menu pages, closes after navigation, hand
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await setup(page,true);
   await page.locator('#ada-admin-more summary').tap();
-  assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page]').count(),22);
-  await page.locator('.ada-native-menu-list button[data-cloud-page="runner"]').tap();
-  assert.deepEqual(await page.evaluate(()=>window.visited),['runner']);
+  assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page]').count(),23);
+  const ai=page.locator('.ada-native-menu-list button[data-cloud-page="aicenter"]');
+  assert.equal(await ai.count(),1);
+  await page.evaluate(()=>{
+    document.querySelector('.cloud-side button[data-cloud-page="aicenter"]').hidden=false;
+    window.adaAdminMenuRefresh();
+  });
+  assert.equal(await ai.isVisible(),true);
+  await ai.tap({timeout:5000});
+  assert.deepEqual(await page.evaluate(()=>window.visited),['aicenter']);
   assert.equal(await page.locator('#ada-admin-more').evaluate(e=>e.open),false);
-  await page.locator('#ada-cloud-panel').evaluate(e=>{e.dataset.userRole='operations';document.querySelector('.cloud-side button[data-cloud-page="sales"]').hidden=true;window.adaAdminMenuRefresh()});
   await page.locator('#ada-admin-more summary').tap();
+  await page.locator('.ada-native-menu-list button[data-cloud-page="runner"]').tap();
+  assert.deepEqual(await page.evaluate(()=>window.visited),['aicenter','runner']);
+  assert.equal(await page.locator('#ada-admin-more').evaluate(e=>e.open),false);
+  await page.locator('#ada-cloud-panel').evaluate(e=>{e.dataset.userRole='operations';document.querySelector('.cloud-side button[data-cloud-page="aicenter"]').hidden=true;document.querySelector('.cloud-side button[data-cloud-page="sales"]').hidden=true;window.adaAdminMenuRefresh()});
+  await page.locator('#ada-admin-more summary').tap();
+  assert.equal(await ai.isVisible(),false);
   assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page="sales"]').isVisible(),false);
   assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page="puspakom"]').isVisible(),true);
   await page.close();
