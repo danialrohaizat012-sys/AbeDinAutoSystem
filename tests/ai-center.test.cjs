@@ -27,26 +27,51 @@ test('Owner AI | KL rollover, duplicates, withdrawals and 60-day boundary',async
   assert.deepEqual([result.active,result.sold,result.old],[2,1,1]);
 });
 
-for(const width of [390,1280]) test('Owner AI | pilot decisions and layout '+width+'px',async()=>{
+for(const width of [390,1280]) test('Owner AI | V2 history, isolation and layout '+width+'px',async()=>{
   const browser=await require('playwright').chromium.launch({headless:true});
   try{
     const p=await browser.newPage({viewport:{width,height:860}});
-    await p.setContent('<div id="host"></div>');
-    await p.addScriptTag({content:code.replaceAll('export function','function')});
-    await p.evaluate(()=>{
-      window.data={profile:{role:'owner',enabled:true,id:'owner1'},lastRefreshAt:Date.now(),
-        sales:[{id:1,status:'reserved'}],vehicles:[{id:2,status:'available',created_at:'2020-01-01',is_published:true,model:'<img>'},{id:3,status:'available'}]};
-      mount(document.getElementById('host'),window.data);
+    await p.route('**/*',route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/')return route.fulfill({contentType:'text/html',body:'<div id="host"></div>'});
+      if(['/js/ai-center.js','/js/ai-owner-v2.js'].includes(path))
+        return route.fulfill({contentType:'text/javascript',body:read(path.slice(1))});
+      return route.abort();
     });
-    assert.equal(await p.locator('aside').count(),3);
+    await p.goto('https://owner-demo.invalid/');
+    await p.evaluate(async()=>{
+      const {mount}=await import('/js/ai-center.js');
+      const events=[];
+      const client={
+        rpc:async()=>({data:4}),from:()=>({
+          select:()=>({order:()=>({limit:async()=>({data:events.slice()})})}),
+          insert:row=>({select:()=>({single:async()=>{
+            const data={...row,id:events.length+1,created_at:new Date().toISOString()};
+            events.unshift(data);return {data};
+          }})})
+        })
+      };
+      window.render=(role='owner')=>mount(document.getElementById('host'),{
+        profile:{role,enabled:true,id:'account'},lastRefreshAt:Date.now(),
+        services:{client,active:()=>true,finance:async()=>({target:5000,net:2000})},
+        sales:[{id:1,status:'reserved'}],vehicles:[{id:2,status:'available',created_at:'2020-01-01',is_published:true,model:'<img>'},{id:3,status:'available'}]});
+      await window.render();
+    });
+    assert.equal(await p.locator('aside').count(),5);
     assert.equal(await p.locator('img').count(),0);
-    assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    const sales=p.locator('aside').filter({hasText:'Jualan'});
     for(const label of ['Lulus','Tolak']){
       await p.getByRole('button',{name:label+' · Jualan'}).click({timeout:3000});
-      assert.match(await p.locator('output').innerText(),label==='Lulus'?/Diluluskan/:/Ditolak/);
-      await p.getByRole('button',{name:'Batal keputusan · Jualan'}).click({timeout:3000});
+      await p.getByRole('button',{name:'Batal · Jualan'}).waitFor({timeout:3000});
+      await p.evaluate(()=>window.render());
+      assert.match(await sales.locator('output').innerText(),label==='Lulus'?/Diluluskan/:/Ditolak/);
+      await p.getByRole('button',{name:'Batal · Jualan'}).click({timeout:3000});
+      await p.getByRole('button',{name:'Lulus · Jualan'}).waitFor({timeout:3000});
     }
-    await p.evaluate(()=>mount(document.getElementById('host'),{...window.data,profile:{role:'staff',enabled:true,id:'staff'}}));
+    await p.locator('summary').last().click();
+    assert.equal(await p.locator('ol li').count(),4);
+    assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth));
+    await p.evaluate(()=>window.render('staff'));
     assert.equal(await p.locator('aside').count(),0);
   } finally {await browser.close()}
 });

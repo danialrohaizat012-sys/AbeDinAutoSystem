@@ -569,11 +569,13 @@ function adaRStyles(){return '<style>.ada-r{display:grid;gap:15px;min-width:0}.a
 /* V160: Penyata Untung Rugi (Owner) — kereta, gaji, overhead & lain-lain */
 let reportTab=(()=>{try{return localStorage.getItem('ada_report_tab')||'pl'}catch(e){return 'pl'}})(),plScale='month',plQuarter=String(Math.floor(new Date().getMonth()/3)+1),plData=null,plLoading=false,plLoadedAt=0,plOpen={};
 const PL_EXP_LABEL={baiki:'Baiki / Bengkel',alat_ganti:'Alat Ganti',tayar_bateri:'Tayar & Bateri',cat_body:'Cat & Body',cuci_polish:'Cuci & Polish',jpj_puspakom:'JPJ / Puspakom / Roadtax',insurans:'Insurans Kereta',transport_kereta:'Transport / Tunda Kereta',sewa_premis:'Sewa Premis',utiliti:'Elektrik & Air',telefon_internet:'Telefon & Internet',langganan:'Langganan (Mudah, Carlist, sistem)',bank_caj:'Caj Bank',minyak:'Minyak',tol_parking:'Tol & Parking',alat_tulis:'Alat Tulis / Pejabat',makan_entertain:'Makan / Entertain',iklan:'Iklan Online (FB/TikTok)',marketing_lain:'Pemasaran Lain',armada_sewa:'Armada Sewa',lain:'Lain-lain'};
+let plRequest;
 function plLoad(force){
-  if(plLoading||profile?.role!=='owner')return;
+  if(profile?.role!=='owner')return;
+  if(plLoading)return plRequest;
   if(!force&&plData&&Date.now()-plLoadedAt<60000)return;
   plLoading=true;
-  Promise.all([
+  return plRequest=Promise.all([
     client.from('expenses').select('receipt_date,amount,jenis,category,vendor,status,vehicle_id,inspection_id').in('status',['disahkan','draf']).limit(20000),
     client.from('staff_payroll_records').select('staff_id,pay_month,credits_sen,deductions_sen,net_sen,revision').limit(20000),
     client.from('runner_upah_requests').select('amount,status,created_at,reviewed_at').eq('status','approved').limit(20000),
@@ -1097,13 +1099,24 @@ function renderCloud(){try{document.documentElement.dataset.adaPage=current}catc
  <p class="muted" id="ada-hotdeals-visibility-status" aria-live="polite"></p></div>
  </section>`:''}${profile.role==='owner'?`<form id="ada-catalogue-settings" class="panel ada-settings-form"><div><div class="ada-public-eyebrow">CUSTOMER CATALOGUE</div><h3>WhatsApp Abe Din</h3><p class="muted">Nombor dan ayat ini digunakan pada butang WhatsApp dalam catalogue awam.</p></div><label>Nombor WhatsApp<input name="whatsapp_number" value="${safe(publicSettings.whatsapp_number)}" placeholder="60123456789" required><small>Gunakan kod negara tanpa + atau ruang.</small></label><label>Ayat WhatsApp<textarea name="whatsapp_message" rows="5" required>${safe(publicSettings.whatsapp_message)}</textarea><small>Placeholder tersedia: {vehicle}, {price}, {link}</small></label><div class="ada-message-preview"><span>Preview</span><p>${safe(whatsappText(null,'https://contoh-link-kereta'))}</p></div><p data-settings-status class="muted"></p><button type="submit">Simpan Tetapan Catalogue</button></form><form id="ada-calc-settings" class="panel ada-settings-form"><div><div class="ada-public-eyebrow">KALKULATOR ANSURAN</div><h3>Kira Ansuran di Catalogue</h3><p class="muted">Nilai lalai yang pelanggan nampak bila tekan "Kira Ansuran" di catalogue awam. Pelanggan masih boleh ubah sendiri.</p></div><div class="ada-edit-grid"><label>Kadar faedah (% flat setahun)<input name="calc_rate" type="number" min="0" max="30" step="0.01" inputmode="decimal" value="${safe(publicLoanCalc.rate)}" required></label><label>Deposit (%)<input name="calc_dep" type="number" min="0" max="90" step="1" inputmode="numeric" value="${safe(publicLoanCalc.deposit_pct)}" required></label><label>Tempoh (tahun) — jika tahun kereta tiada<select name="calc_years">${[5,6,7,8,9].map(y=>`<option value="${y}"${Number(publicLoanCalc.tenure_years)===y?' selected':''}>${y} tahun</option>`).join('')}</select></label></div><p data-calc-status class="muted"></p><button type="submit">Simpan Tetapan Kalkulator</button></form><section class="panel ada-settings-form" id="ada-testimoni-admin-host" aria-label="Testimoni pelanggan"></section><form id="ada-social-settings" class="panel ada-settings-form"><div><div class="ada-public-eyebrow">FOOTER CATALOGUE</div><h3>Media Sosial & Lokasi</h3><p class="muted">Link yang kosong tidak akan dipaparkan di footer.</p></div><label>TikTok Abe Din Auto<input type="url" name="tiktok_url" value="${safe(publicSettings.tiktok_url||'')}" placeholder="https://www.tiktok.com/@..."></label><label>Google Maps Abe Din Auto<input type="url" name="maps_url" value="${safe(publicSettings.maps_url||'')}" placeholder="https://maps.app.goo.gl/..."></label><p class="muted">WhatsApp menggunakan nombor dalam tetapan di atas.</p><p data-social-status class="muted"></p><button type="submit">Simpan Pautan Footer</button></form><section class="panel ada-master-panel"><div class="ada-public-eyebrow">DATA KENDERAAN</div><h3>Urus Jenama & Model</h3><p class="muted">Betulkan nama atau gabungkan rekod duplicate. Perubahan akan dikemaskini pada semua kenderaan yang menggunakan nama tersebut.</p><div class="ada-master-grid"><div class="ada-master-box"><h4>Jenama</h4><div class="ada-master-list">${cloudVehicleMakes().map(x=>`<div class="ada-master-row"><span>${safe(x)}</span><button type="button" data-master-kind="make" data-master-value="${safe(x)}">Edit / Gabung</button></div>`).join('')||'<p class="muted">Belum ada jenama.</p>'}</div></div><div class="ada-master-box"><h4>Model</h4><div class="ada-master-list">${cloudVehicleModels().map(x=>`<div class="ada-master-row"><span>${safe(x)}</span><button type="button" data-master-kind="model" data-master-value="${safe(x)}">Edit / Gabung</button></div>`).join('')||'<p class="muted">Belum ada model.</p>'}</div></div></div></section>`:'<div class="panel">Tetapan catalogue hanya boleh diubah oleh Owner.</div>'}`}el('ada-cloud-view').innerHTML=h;if(current==='aicenter'&&canPage(profile,current)){
   const host=el('ada-ai-center'),owner=profile.id;
-  import('./js/ai-center.js?v=1').then(({mount})=>{
+  import('./js/ai-center.js?v=2.0.1').then(({mount})=>{
     if(host?.isConnected&&!el('ada-cloud-panel').hidden&&current==='aicenter'&&profile?.id===owner&&canPage(profile,current))
       mount(host,{
         profile:{id:owner,role:profile.role,enabled:profile.enabled},
-        vehicles:vehicles.map(({id,status,catalogue_status,withdrawn_at,created_at,is_published,make,model,model_year})=>
-          ({id,status,catalogue_status,withdrawn_at,created_at,is_published,make,model,model_year})),
+        vehicles:vehicles.map(({id,vehicle_id,status,catalogue_status,withdrawn_at,created_at,is_published,make,model,model_year})=>
+          ({id,vehicle_id,status,catalogue_status,withdrawn_at,created_at,is_published,make,model,model_year})),
         sales:sales.map(({id,status,vehicle_id,sold_at})=>({id,status,vehicle_id,sold_at})),
+        services:{
+          client,active:()=>profile?.id===owner&&canPage(profile,'aicenter')&&current==='aicenter'&&!el('ada-cloud-panel').hidden,
+          finance:async()=>{
+            await plLoad(false);
+            if(profile?.id!==owner||!canPage(profile,'aicenter')||!plData||plData.err?.length||plLoading||!plLoadedAt||Math.abs(Date.now()-plLoadedAt)>60000||coreDirty||el('ada-sync')?.dataset.st==='err')return null;
+            const today=new Date(Date.now()+28800000).toISOString().slice(0,10);
+            const p=plCompute(today.slice(0,7)+'-01',today);
+            if(p.noModal.length||p.noPrice.length||!Number.isFinite(p.net))return null;
+            return {net:p.net,target:ssrTarget()};
+          }
+        },
         lastRefreshAt,dirty:coreDirty||el('ada-sync')?.dataset.st==='err'
       });
   }).catch(()=>{if(host?.isConnected)host.textContent='Ringkasan gagal dimuatkan. Cuba muat semula.'});
