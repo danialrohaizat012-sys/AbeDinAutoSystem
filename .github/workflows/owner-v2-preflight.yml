@@ -1,26 +1,27 @@
-name: Owner V2 Chrome preflight
+name: Owner V2 public asset check
 on:
   push:
     branches: [test/owner-v2-20261222]
 permissions:
   contents: read
 jobs:
-  test:
+  check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm install --no-save playwright@1.56.1
-      - run: |
-          google-chrome --version
-          cat > use-chrome.cjs <<'EOF'
-          const {chromium}=require("playwright");
-          const start=chromium.launch.bind(chromium);
-          chromium.launch=options=>start({...options,channel:"chrome"});
-          EOF
-          node --require ./use-chrome.cjs --test tests/ai-center.test.cjs tests/v83-mobile-all-menu.test.cjs tests/v83-mobile-menu-browser.test.cjs
+      - name: Compare public V2 assets against preflight build
+        run: |
+          set -eu
+          for path in app.html js/ai-center.js js/ai-owner-v2.js; do
+            for attempt in {1..14}; do
+              if curl --proto '=https' --max-time 15 --fail --silent --show-error -H 'Cache-Control: no-cache' "https://abedinauto.my/$path?check=$GITHUB_RUN_ID-$attempt" -o /tmp/ada-v2-asset && cmp -s "$path" /tmp/ada-v2-asset; then
+                echo "PASS $path"
+                break
+              fi
+              if [ "$attempt" = 14 ]; then echo "Unconfirmed $path"; exit 1; fi
+              sleep 10
+            done
+          done
