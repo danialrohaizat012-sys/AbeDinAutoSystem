@@ -343,9 +343,8 @@ async function vFollowup(m) {
   const boxes = {}; const st = mk('div', 'row');
   for (const [k, t] of STAGES.slice(0, 4)) { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; b.checked = k !== 'booking'; boxes[k] = b; l.append(b, ' ' + t); st.append(l); b.onchange = () => count(); }
   const stages = () => Object.keys(boxes).filter((k) => boxes[k].checked);
-  const count = async () => {
-    const since = new Date(Date.now() - (+days.value || 0) * 864e5).toISOString();
-    const { count: n } = await client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('session', ses.value).eq('opted_out', false).not('last_in_at', 'is', null).in('stage', stages().length ? stages() : ['baru', 'berminat', 'nego', 'booking']).lt('last_msg_at', since);
+  const count = async () => { // V228: tolak pelanggan yang baru dapat follow-up / masih menunggu dalam kempen lain
+    const { data: n } = await client.rpc('wa_followup_manual_count', { p_session: ses.value, p_stages: stages(), p_days: +days.value || 0 });
     cnt.textContent = (n || 0) + ' pelanggan sasaran'; return n || 0;
   };
   ses.onchange = days.oninput = count;
@@ -356,7 +355,7 @@ async function vFollowup(m) {
   const r3 = mk('div', 'row'); r3.style.marginTop = '10px'; r3.append(bs, mk('span', 'mut', 'mesej, rehat'), rs, mk('span', 'mut', 'minit · jarak'), g1, mk('span', 'mut', '–'), g2, mk('span', 'mut', 'minit · waktu operasi sahaja'));
   const startB = btn('➤ Mula follow-up', 'pri', async () => {
     const n = await count(); if (!n) throw new Error('Tiada pelanggan sasaran.');
-    if (!confirm(`Mulakan Follow-up AI kepada ${n} pelanggan melalui ${sessLabel(ses.value)}?\n\nAI tulis mesej berbeza untuk setiap orang dan langkau pelanggan yang tidak sesuai. Hantaran: ${bs.value} mesej, rehat ${rs.value} minit, jarak ${g1.value}–${g2.value} minit, dalam waktu operasi.`)) return;
+    if (!confirm(`Mulakan Follow-up AI kepada ${n} pelanggan melalui ${sessLabel(ses.value)}?\n\nAI tulis mesej berbeza untuk setiap orang dan langkau pelanggan yang tidak sesuai, yang baru dapat follow-up (auto atau manual) atau yang masih menunggu dalam kempen lain. Hantaran: ${bs.value} mesej, rehat ${rs.value} minit, jarak ${g1.value}–${g2.value} minit, dalam waktu operasi.`)) return;
     const { data: k, error } = await client.from('wa_campaigns').insert({ name: 'Follow-up AI ' + new Date().toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' }), session: ses.value, templates: ['(AI)'], mode: 'ai', ai_goal: goal.value.trim() || null, silent_days: +days.value || 0, stages: stages(), batch_size: +bs.value, rest_min: +rs.value, gap_min: +g1.value, gap_max: Math.max(+g1.value, +g2.value), created_by: me.id }).select('id').single();
     if (error) throw error;
     const j = await api('campaign_start', { campaign_id: k.id }); alert(j.recipients + ' pelanggan dijadualkan. Pantau di menu Kempen.'); go('kempen');
