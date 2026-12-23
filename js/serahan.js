@@ -109,7 +109,7 @@ const waNum = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWit
 export function autoItems(r, items = {}) {
   const out = { ...items }; const docs = (r.do?.docs || []).map(x => String(x).toLowerCase());
   const set = (k, v, src) => { if (!out[k] || !out[k].v) out[k] = { v, auto: src }; };
-  if (r.sale_status !== "reserved") set("bayar", "ok", "Status jualan: Terjual");
+  if (r.sale_status === "sold") set("bayar", "ok", "Status jualan: Terjual");
   if (docs.includes("geran")) set("geran", "ok", "Ditanda dalam DO");
   if (docs.includes("insurans")) set("insurans", "ok", "Ditanda dalam DO");
   return out;
@@ -121,6 +121,7 @@ export function progress(r, items) {
 // Senarai perkara yang masih kurang sebelum boleh tanda Diserahkan (sama seperti semakan pelayan).
 export function missing(r, st) {
   const out = [];
+  if (!r.sale_id) out.push("Rekod jualan (buat jualan di menu Jualan dahulu)");
   for (const k of requiredKeys(r)) if (st.items?.[k]?.v !== "ok") out.push(ALL.find(i => i.k === k).t);
   if ([0, 1, 2, 3].filter(i => st.photos?.[i]).length < 4) out.push("4 foto kereta");
   if (!st.customer_photo) out.push("Foto pelanggan dengan kereta");
@@ -160,7 +161,7 @@ export function mountSerahan(host, { client, profile } = {}) {
     $("#app").innerHTML = shell(`<div class="empty">Memuatkan…</div>`);
     const { data, error } = await client.rpc("serahan_list", { p_days: days });
     if (error) { $("#app").innerHTML = shell(`<div class="notice err">Gagal memuatkan: ${esc(error.message)}</div>`); return; }
-    rows = Array.isArray(data) ? data : []; drawList();
+    rows = (Array.isArray(data) ? data : []).map(r => ({ ...r, key: r.sale_id || "v:" + (r.vehicle?.id || "") })); drawList();
   }
   function shell(body) {
     return `<div class="row"><div class="grow"><p class="kick">OPERASI</p><h2>Semakan Serahan</h2><p class="mute">Semakan akhir sebelum kereta diserahkan kepada pelanggan.</p></div></div>
@@ -176,11 +177,11 @@ export function mountSerahan(host, { client, profile } = {}) {
     const body = vis.length ? `<div class="list">${vis.map(r => {
       const items = autoItems(r, r.check?.items || {}); const p = progress(r, items); const done = r.check?.status === "diserahkan";
       const pill = done ? `<span class="pill p-ok">✓ Diserahkan ${esc(fmtDate(r.check.delivered_at))}</span>` : r.check ? `<span class="pill p-wt">Draf · ${p.done}/${p.total}</span>` : `<span class="pill p-na">Belum mula</span>`;
-      const rs = r.sale_status === "reserved" ? `<span class="pill p-wt">Reserved</span>` : "";
-      return `<button class="it" data-id="${esc(r.sale_id)}"><div class="row"><b class="grow">${esc(carName(r))}</b>${rs}${pill}</div>
-        <div class="mute">${esc(r.vehicle?.plate || "")} · ${esc(r.customer?.name || "Pelanggan")} · ${r.sale_status === "reserved" ? "Reserved" : "Terjual"} ${esc(fmtDate(r.sold_at))}${r.loan_lender ? " · Loan " + esc(r.loan_lender) : r.price_type === "cash" ? " · Cash" : ""}</div>${r.check?.checked_by_name ? `<div class="mute">👤 Disemak oleh ${esc(r.check.checked_by_name)}</div>` : ""}
+      const rs = r.sale_status === "reserved" ? `<span class="pill p-wt">Reserved</span>` : r.sale_status === "tempahan" ? `<span class="pill p-wt">Tempahan</span>` : "";
+      return `<button class="it" data-id="${esc(r.key)}"><div class="row"><b class="grow">${esc(carName(r))}</b>${rs}${pill}</div>
+        <div class="mute">${esc(r.vehicle?.plate || "")} · ${esc(r.customer?.name || (r.sale_status === "tempahan" ? "Belum ada jualan" : "Pelanggan"))} · ${r.sale_status === "tempahan" ? "Ditempah" : r.sale_status === "reserved" ? "Reserved" : "Terjual"} ${esc(fmtDate(r.sold_at))}${r.loan_lender ? " · Loan " + esc(r.loan_lender) : r.price_type === "cash" ? " · Cash" : ""}</div>${r.check?.checked_by_name ? `<div class="mute">👤 Disemak oleh ${esc(r.check.checked_by_name)}</div>` : ""}
         <div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></button>`;
-    }).join("")}</div>` : `<div class="empty">${tab === "siap" ? "Belum ada kereta yang diserahkan dalam 120 hari lalu." : `Tiada kereta Reserved atau jualan ${days === 365 ? "1 tahun" : days + " hari"} lalu yang menunggu serahan.`}</div>`;
+    }).join("")}</div>` : `<div class="empty">${tab === "siap" ? "Belum ada kereta yang diserahkan dalam 120 hari lalu." : `Tiada kereta tempahan, Reserved atau jualan ${days === 365 ? "1 tahun" : days + " hari"} lalu yang menunggu serahan.`}</div>`;
     $("#app").innerHTML = shell(body);
   }
   root.addEventListener("click", e => {
@@ -192,7 +193,7 @@ export function mountSerahan(host, { client, profile } = {}) {
 
   // ---------- Borang semakan ----------
   function open(id) {
-    cur = rows.find(r => r.sale_id === id); if (!cur) return;
+    cur = rows.find(r => r.key === id); if (!cur) return;
     const c = cur.check || {};
     st = { id: c.id || null, status: c.status || "draf", items: autoItems(cur, c.items || {}), info: { ...(c.info || {}) }, photos: Array.isArray(c.photos) ? [...c.photos] : [], customer_photo: c.customer_photo || "", customer_signature: c.customer_signature || null, share_token: c.share_token || null, delivered_at: c.delivered_at, checked_by_name: c.checked_by_name };
     if (!st.info.odometer && /^\d+$/.test(String(cur.do?.mileage || ""))) st.info.odometer = String(cur.do.mileage);
@@ -217,7 +218,7 @@ export function mountSerahan(host, { client, profile } = {}) {
     if (item.temp) extra = `<div class="mini"><span class="mute">Suhu angin aircond (°C)</span><input class="field" style="max-width:110px" inputmode="decimal" placeholder="cth 8" data-info="aircond_temp" value="${esc(st.info.aircond_temp || "")}" ${locked() ? "disabled" : ""}></div>`;
     if (item.service) extra = `<div class="mini" style="flex-wrap:wrap"><input class="field" style="flex:1 1 150px" inputmode="numeric" placeholder="Servis seterusnya (km)" data-info="next_km" value="${esc(st.info.next_km || "")}" ${locked() ? "disabled" : ""}><input class="field" style="flex:1 1 150px" type="date" data-info="next_date" value="${esc(st.info.next_date || "")}" ${locked() ? "disabled" : ""}></div>`;
     const note = s.v === "ng" ? `<input class="field note" placeholder="Nyatakan masalah (wajib)" data-note="${item.k}" value="${esc(s.note || "")}" ${locked() ? "disabled" : ""}>` : "";
-    const hint = item.k === "bayar" && cur.sale_status === "reserved" && s.v !== "ok" ? `<small style="color:#f3cf5a">Jualan masih Reserved. Pastikan baki dibayar penuh atau loan diluluskan sebelum tanda OK.</small>` : "";
+    const hint = item.k === "bayar" && cur.sale_status !== "sold" && s.v !== "ok" ? `<small style="color:#f3cf5a">${cur.sale_status === "tempahan" ? "Kereta ini ditempah tanpa rekod jualan." : "Jualan masih Reserved."} Pastikan baki dibayar penuh atau loan diluluskan sebelum tanda OK.</small>` : "";
     return `<div class="q"><div class="lb">${esc(item.t)}${hint}${item.optional ? ` <span class="mute">(tidak wajib)</span>` : ""}${s.auto && s.v === "ok" ? `<small>Auto: ${esc(s.auto)}</small>` : ""}</div>${segFor(item)}${extra}${note}</div>`;
   }
   function drawEd() {
@@ -228,9 +229,10 @@ export function mountSerahan(host, { client, profile } = {}) {
       : `<p class="mute">Minta pelanggan tandatangan di bawah${done ? "" : " (guna jari)"}.</p><canvas class="sig" id="sig" width="760" height="300"></canvas>${done ? "" : `<div class="row"><button type="button" class="btn" id="sigclr">Padam tandatangan</button></div>`}`;
     $("#edh").innerHTML = `<div class="ed"><div class="in">
       <div class="top"><div><p class="kick">SEMAKAN SERAHAN</p><h2>${esc(carName(cur))}</h2>
-        <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || "Pelanggan")} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) : esc(cur.price_type === "cash" ? "Cash" : "Jualan")} · ${cur.sale_status === "reserved" ? "Reserved" : "Terjual"} ${esc(fmtDate(cur.sold_at))}</p>
+        <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || (cur.sale_status === "tempahan" ? "Belum ada jualan" : "Pelanggan"))} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) + " · " : cur.price_type === "cash" ? "Cash · " : ""}${cur.sale_status === "tempahan" ? "Ditempah" : cur.sale_status === "reserved" ? "Reserved" : "Terjual"} ${esc(fmtDate(cur.sold_at))}</p>
         <p class="mute" style="margin-top:4px">👤 Disemak oleh: <b style="color:var(--fg)">${esc(st.checked_by_name || myName)}</b>${st.checked_by_name && st.checked_by_name !== myName && !done ? ` · simpan sekarang akan ditukar kepada ${esc(myName)}` : ""}</p></div>
         <button type="button" class="btn" id="close">Tutup</button></div>
+      ${!cur.sale_id ? `<div class="notice">Kereta ini ditempah tanpa rekod jualan. Semakan boleh dimulakan sekarang, dan akan bersambung sendiri ke jualan bila jualan dibuat di menu Jualan. <b>Tanda Diserahkan</b> hanya boleh selepas ada jualan.</div>` : ""}
       ${done ? `<div class="notice ok">✓ Diserahkan pada ${esc(fmtDate(st.delivered_at))}${st.checked_by_name ? " oleh " + esc(st.checked_by_name) : ""}.</div>` : ""}
       <div class="card"><div class="row"><b class="grow">${p.done} / ${p.total} item wajib lulus</b></div><div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></div>
       ${SECTIONS.map((s, i) => `<div class="card"><h3>${i + 1}. ${esc(s.t)}</h3><div>${s.items.map(itemRow).join("")}</div></div>`).join("")}
@@ -300,7 +302,7 @@ export function mountSerahan(host, { client, profile } = {}) {
     busy = true; toast("Memuat naik foto…");
     try {
       const blob = await shrink(f); const slot = photoTarget.replace(":", "-");
-      const path = `serahan/${cur.sale_id}/${slot}-${Date.now()}.jpg`;
+      const path = `serahan/${cur.sale_id || "v-" + cur.vehicle?.id}/${slot}-${Date.now()}.jpg`;
       const up = await client.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false }); if (up.error) throw up.error;
       urls[path] = URL.createObjectURL(blob);
       if (photoTarget === "cust") st.customer_photo = path; else { const i = Number(photoTarget.split(":")[1]); st.photos[i] = path; }
@@ -312,12 +314,13 @@ export function mountSerahan(host, { client, profile } = {}) {
     busy = true;
     const items = {}; for (const [k, s] of Object.entries(st.items)) if (s && s.v) items[k] = { v: s.v, ...(s.note ? { note: String(s.note).trim() } : {}), ...(s.auto ? { auto: s.auto } : {}) };
     const photos = [0, 1, 2, 3].map(i => st.photos[i] || null);
-    const payload = { sale_id: cur.sale_id, items, info: st.info, photos, customer_photo: st.customer_photo || null, customer_signature: cur.signed ? null : (st.customer_signature?.length ? st.customer_signature : null), status };
+    const payload = { sale_id: cur.sale_id || null, vehicle_id: cur.vehicle?.id || null, items, info: st.info, photos, customer_photo: st.customer_photo || null, customer_signature: cur.signed ? null : (st.customer_signature?.length ? st.customer_signature : null), status };
+    if (st.id && !cur.sale_id) delete payload.sale_id; // jangan putuskan sambungan jika jualan baru dibuat ketika borang terbuka
     try {
       const q = st.id ? client.from("delivery_checks").update(payload).eq("id", st.id) : client.from("delivery_checks").insert(payload);
       const { data, error } = await q.select("*").single(); if (error) throw error;
       st.id = data.id; st.status = data.status; st.share_token = data.share_token; st.delivered_at = data.delivered_at; st.checked_by_name = data.checked_by_name; dirty = false;
-      cur.check = data; const i = rows.findIndex(r => r.sale_id === cur.sale_id); if (i >= 0) rows[i] = cur;
+      cur.check = data; if (data.sale_id && !cur.sale_id) cur.sale_id = data.sale_id; const i = rows.findIndex(r => r.key === cur.key); if (i >= 0) rows[i] = cur;
       if (!quiet) toast(status === "diserahkan" ? "Kereta ditanda Diserahkan." : "Draf disimpan.");
       refreshFoot();
     } catch (err) { toast("Gagal simpan: " + (err?.message || err)); }
