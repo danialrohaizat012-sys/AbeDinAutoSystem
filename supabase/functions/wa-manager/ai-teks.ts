@@ -46,3 +46,15 @@ Peraturan:
 - handover=true jika pelanggan: minta diskaun/runding harga, nak tempah atau bayar deposit, minta video atau gambar tambahan selain yang ada dalam pautan katalog, tanya perkara yang tiada dalam maklumat ini, marah/komplen, minta cakap dengan orang, atau tanya dokumen loan secara terperinci. Bila handover, reply ringkas bahawa staff akan sambung sebentar lagi.
 - temperature: panas = jelas nak beli/datang tidak lama lagi; suam = berminat tapi masih bertanya; sejuk = sekadar tanya/tidak sesuai.
 `;
+// V225: selepas staff/pemilik membalas, AI mesti faham konteks dahulu sebelum menjawab
+export const STAFF_KONTEKS = (personal: boolean, jam: string) => {
+  const sf = personal ? "Saya" : "staff";
+  return `PENTING – ${personal ? "Saya (pemilik sendiri)" : "Staff (mesej \"Kedai (staff)\")"} baru membalas chat ini secara manual (terakhir jam ${jam}). SEBELUM menjawab, fahami konteks dahulu:
+1. Baca semua mesej ${sf} dalam perbualan dan apa yang ${personal ? "Dia" : "pelanggan"} balas selepasnya. Kenal pasti topik yang sedang dibincang, soalan yang ${sf} tanya, dan apa yang sudah dijawab atau dijanjikan.
+2. Sambung dari tempat ${sf} berhenti. Jangan ulang soalan atau maklumat yang ${sf} sudah beri, jangan mula semula dari awal dan jangan tukar topik.
+3. Jangan sekali-kali bercanggah dengan apa yang ${sf} sudah beritahu atau janji (harga, diskaun, tarikh, masa, temu janji, dokumen, keputusan). Fakta daripada ${sf} mengatasi maklumat lain.
+4. Jika mesej terbaru menjawab soalan ${sf} atau berkaitan urusan yang ${sf} sedang uruskan (runding harga, tempahan, deposit, loan, temu janji, janji) dan anda tidak pasti jawapan yang tepat: jangan teka. Balas pengakuan ringkas${personal ? " dalam gaya Saya, atau reply KOSONG" : " (cth. \"baik bos, staff kami sambung kejap lagi\")"} dan handover=true.
+5. Jika mesej terbaru hanya terima kasih, ok atau emoji kepada ${sf}, perbualan selesai: reply KOSONG dan handover=false.
+
+`;
+};

@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V223: serah kepada staff tidak lagi menjeda AI (dahulu 24 jam bisnes / 30 minit peribadi).
 // V221: nombor peribadi – kurang sensitif: menyahut/tanya balik bila tak jelas; senyap hanya untuk perkara serius, wang, komitmen, AI/robot.
 // V220: nombor peribadi – soalan "di mana" dijawab "ada di rumah sahaja" (jumpa/datang/otw masih diserahkan kepada pemilik).
 // V207: nombor peribadi – pemilik menaip sendiri = AI senyap 5 minit (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
@@ -24,7 +25,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, bocorArahan, similar } from "./ai-teks.ts";
+import { KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -236,7 +237,7 @@ async function runAi(session: string, chatId: string, myAt: string) {
   await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
   const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c || c.opted_out || (c.ai_paused_until && new Date(c.ai_paused_until) > new Date())) return;
-  const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(24);
+  const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(40);
   // hanya pengendali mesej masuk terakhir yang membalas, dan hanya jika belum ada balasan selepasnya
   if (!hist?.length || hist[0].direction !== "in" || new Date(hist[0].created_at).getTime() !== new Date(myAt).getTime()) return;
   const dayStart = new Date(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
@@ -254,7 +255,9 @@ async function runAi(session: string, chatId: string, myAt: string) {
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
     .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(60);
   const styleRef = (past || []).map((m: any) => String(m.body || "").trim()).filter(Boolean).map((t: string) => "- " + t.slice(0, 200)).join("\n").slice(0, 4000);
-  const transcript = hist.slice().reverse().map((m: any) => "[" + new Date(new Date(m.created_at).getTime() + 288e5).toISOString().slice(11, 16) + (Date.now() - new Date(m.created_at).getTime() > 36e5 ? " lama" : "") + "] " + (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : "Kedai: "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
+  const transcript = hist.slice().reverse().map((m: any) => "[" + new Date(new Date(m.created_at).getTime() + 288e5).toISOString().slice(11, 16) + (Date.now() - new Date(m.created_at).getTime() > 36e5 ? " lama" : "") + "] " + (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : m.auto ? "Kedai: " : "Kedai (staff): "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
+  const staffAt = hist.find((m: any) => m.direction === "out" && !m.auto)?.created_at; // V225
+  const staffCtx = staffAt && Date.now() - new Date(staffAt).getTime() < 48 * 3600e3 ? STAFF_KONTEKS(personal, new Date(new Date(staffAt).getTime() + 288e5).toISOString().slice(11, 16)) : "";
   const system = personal ? `${PERIBADI_ASAS}${(await knowledgeText() || "").replace(/^(?=.)/, "ILMU DILULUSKAN PEMILIK (fakta rasmi, cth. harga):\n")}\n${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `${KEDAI_ASAS}${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
   const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
@@ -268,7 +271,7 @@ ${await stockText()}`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }, signal: AbortSignal.timeout(45000),
     body: aiJson({ model, max_tokens: 1500, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: (kenal ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
+      messages: [{ role: "user", content: staffCtx + (kenal ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
@@ -367,7 +370,8 @@ ${await stockText()}`;
 }
 async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
-  await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + (await isPeribadi(c.session) ? 30 * 60e3 : 24 * 3600e3)).toISOString(), tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(-500) }).eq("id", c.id);
+  // V223: AI terus aktif selepas serah – tiada jeda automatik; staff dimaklumkan melalui tag perlu-staff + follow-up.
+  await admin.from("wa_contacts").update({ tags, follow_up_at: new Date().toISOString(), ai_note: ((c.ai_note ? c.ai_note + " | " : "") + "Serah: " + reason).slice(-500) }).eq("id", c.id);
 }
 // Follow-up = staff memulakan semula perbualan: tiada mesej pelanggan yang belum dijawab (mesej terakhir dari kedai) atau mesej pelanggan terakhir > 12 jam lalu.
 async function isFollowup(session: string, chatId: string) {
@@ -375,17 +379,13 @@ async function isFollowup(session: string, chatId: string) {
   const last = data?.[0];
   return !last || last.direction === "out" || Date.now() - new Date(last.created_at).getTime() > 12 * 3600e3;
 }
-// Selepas staff hantar: follow-up -> AI aktif (kecuali peringkat Tempah/Beli); balasan biasa -> jeda AI 12 jam.
+// V224: Selepas staff hantar – AI TIDAK dijeda lagi (dahulu 12 jam bisnes / 5 minit peribadi). Follow-up buang tag perlu-staff.
 async function afterStaffSend(session: string, chatId: string, followup: boolean) {
   const { data: c } = await admin.from("wa_contacts").select("id,stage,tags").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c) return;
-  const { data: sa } = await admin.from("wa_session_ai").select("profile").eq("session", session).maybeSingle();
-  if (sa?.profile === "peribadi") { // nombor peribadi: pemilik sendiri berbual -> AI diam 5 minit sahaja
-    await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 5 * 60e3).toISOString() }).eq("id", c.id);
-    return;
-  }
-  if (followup && !["booking", "beli"].includes(c.stage)) await admin.from("wa_contacts").update({ ai_paused_until: null, tags: (c.tags || []).filter((t: string) => t !== "perlu-staff") }).eq("id", c.id);
-  else await admin.from("wa_contacts").update({ ai_paused_until: new Date(Date.now() + 12 * 3600e3).toISOString() }).eq("id", c.id);
+  const upd: any = { ai_paused_until: null };
+  if (followup && !["booking", "beli"].includes(c.stage)) upd.tags = (c.tags || []).filter((t: string) => t !== "perlu-staff");
+  await admin.from("wa_contacts").update(upd).eq("id", c.id);
 }
 const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch((e) => console.error("background:", String(e?.stack || e)))); else return p; };
 
