@@ -335,6 +335,8 @@ async function vFollowup(m) {
   await loadSessions();
   m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
+  await autoFollowupCard(m);
+  m.append(mk('h3', '', 'Follow-up manual (sekali jalan)'));
   const c = mk('div', 'card'), ses = sessSelect(false, true), days = mk('input'), goal = mk('textarea'), cnt = mk('b', 'pill y'), out = mk('div');
   days.type = 'number'; days.value = 3; days.style.width = '70px';
   goal.rows = 2; goal.placeholder = 'Tujuan follow-up (pilihan). Cth: promosi hujung minggu deposit RM0, stok Axia baru masuk, ajak datang test drive.';
@@ -379,6 +381,46 @@ async function vFollowup(m) {
   const r4 = mk('div', 'row'); r4.style.marginTop = '12px'; r4.append(prevB, startB);
   c.append(r1, r2, goal, r3, r4); m.append(c, out);
   await count();
+}
+
+// V226: Follow-up automatik harian – sistem cipta kempen Follow-up AI sendiri setiap hari untuk pelanggan yang senyap
+async function autoFollowupCard(m) {
+  const c = mk('div', 'card'), ses = sessSelect(false, true), info = mk('div', 'mut'), cnt = mk('b', 'pill y');
+  const num = (v, w = 70) => { const i = mk('input'); i.type = 'number'; i.value = v; i.style.width = w + 'px'; return i; };
+  const on = mk('input'); on.type = 'checkbox';
+  const onL = mk('label', 'row'); onL.style.cssText = 'gap:8px;font-weight:600'; onL.append(on, 'Hidupkan follow-up automatik');
+  const days = num(3), max = num(30), hour = mk('select'), gap = num(7), tries = num(2), goal = mk('textarea');
+  for (let h = 9; h <= 16; h++) { const o = mk('option', '', (h > 12 ? h - 12 : h) + (h < 12 ? ' pagi' : h === 12 ? ' tengah hari' : ' petang')); o.value = h; hour.append(o); }
+  goal.rows = 2; goal.placeholder = 'Tujuan follow-up (pilihan). Cth: stok Axia baru masuk, ajak datang test drive.';
+  const boxes = {}, st = mk('div', 'row');
+  for (const [k, t] of STAGES.slice(0, 4)) { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; boxes[k] = b; l.append(b, ' ' + t); st.append(l); }
+  const load = async () => {
+    const { data: a } = await client.from('wa_auto_followup').select('*').eq('session', ses.value).maybeSingle();
+    const x = a || { enabled: false, stages: ['berminat', 'nego', 'booking'], silent_days: 3, daily_max: 30, run_hour: 10, gap_days: 7, max_tries: 2, goal: '' };
+    on.checked = !!x.enabled; days.value = x.silent_days; max.value = x.daily_max; hour.value = x.run_hour; gap.value = x.gap_days; tries.value = x.max_tries; goal.value = x.goal || '';
+    for (const k in boxes) boxes[k].checked = (x.stages || []).includes(k);
+    info.textContent = x.last_run ? `Jalan terakhir: ${new Date(x.last_run).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' })} · ${x.last_count ?? 0} pelanggan dijadualkan` : 'Belum pernah dijalankan.';
+    const { data: n } = await client.rpc('wa_auto_followup_count', { p_session: ses.value });
+    cnt.textContent = a ? (n ?? 0) + ' pelanggan layak sekarang' : 'Simpan tetapan dahulu';
+  };
+  ses.onchange = guard(load);
+  const save = btn('💾 Simpan tetapan', 'pri', async () => {
+    const stages = Object.keys(boxes).filter((k) => boxes[k].checked);
+    if (!stages.length) throw new Error('Pilih sekurang-kurangnya satu peringkat.');
+    const row = { session: ses.value, enabled: on.checked, stages, silent_days: Math.min(60, Math.max(1, +days.value || 3)), daily_max: Math.min(200, Math.max(1, +max.value || 30)), run_hour: +hour.value, gap_days: Math.min(60, Math.max(1, +gap.value || 7)), max_tries: Math.min(5, Math.max(1, +tries.value || 2)), goal: goal.value.trim() || null, updated_at: new Date().toISOString(), updated_by: me?.id || null };
+    const { error } = await client.from('wa_auto_followup').upsert(row, { onConflict: 'session' }); if (error) throw error;
+    await load(); alert(on.checked ? `Follow-up automatik HIDUP. Setiap hari (kecuali Jumaat) jam ${hour.selectedOptions[0].textContent}, sehingga ${row.daily_max} pelanggan.` : 'Tetapan disimpan. Follow-up automatik DIMATIKAN.');
+  });
+  const r = (...x) => { const d = mk('div', 'row'); d.style.margin = '8px 0'; d.append(...x); return d; };
+  c.append(r(onL, mk('span', 'sp'), cnt),
+    mk('p', 'mut', 'Setiap hari sistem pilih pelanggan yang senyap selepas kedai membalas, kemudian AI tulis mesej susulan khas untuk setiap orang (langkau yang tidak sesuai). Hantar berperingkat dalam waktu operasi. Jika pelanggan balas, AI terus sambung.'),
+    r(mk('span', 'mut', 'Nombor'), ses, mk('span', 'mut', 'Mula setiap hari jam'), hour),
+    r(mk('span', 'mut', 'Peringkat:'), st),
+    r(mk('span', 'mut', 'Senyap sekurang-kurangnya'), days, mk('span', 'mut', 'hari · maksimum'), max, mk('span', 'mut', 'pelanggan sehari')),
+    r(mk('span', 'mut', 'Setiap pelanggan paling kerap sekali setiap'), gap, mk('span', 'mut', 'hari · berhenti selepas'), tries, mk('span', 'mut', 'follow-up tanpa balasan')),
+    goal, r(save, mk('span', 'sp'), info));
+  m.append(c);
+  await load();
 }
 
 // ---------- Kempen ----------
