@@ -645,6 +645,80 @@ async function vIlmu(m) {
 }
 
 // ---------- Tetapan ----------
+function operationHoursCard(s) {
+  const card = mk('div', 'card');
+  const week = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
+  const start = String(s.open_start).slice(0, 5), end = String(s.open_end).slice(0, 5);
+  // PostgreSQL time supports 24:00. inOpenHours() excludes the end minute.
+  // Keep 24:00 out of HTML time inputs, which only accept 00:00 through 23:59.
+  const active = start === '00:00' && end === '24:00' && week.every((_, i) => s.open_days.includes(i));
+  const toggle = mk('input'), label = mk('label', 'row'), note = mk('p', 'mut');
+  toggle.type = 'checkbox';
+  toggle.checked = active;
+  toggle.style.cssText = 'width:18px;height:18px;accent-color:var(--y);margin:0';
+  label.style.cssText = 'cursor:pointer;min-height:44px;width:fit-content';
+  label.append(toggle, mk('strong', '', '24 jam setiap hari'));
+  const custom = mk('div'), days = mk('div', 'row'), times = mk('div', 'row');
+  const boxes = week.map((name, i) => {
+    const day = mk('label', 'mut'), box = mk('input');
+    box.type = 'checkbox';
+    box.checked = s.open_days.includes(i);
+    day.append(box, ' ' + name);
+    days.append(day);
+    return box;
+  });
+  const st = mk('input'), en = mk('input');
+  st.type = en.type = 'time';
+  st.setAttribute('aria-label', 'Waktu mula');
+  en.setAttribute('aria-label', 'Waktu tamat');
+  st.value = active ? '00:01' : start;
+  en.value = end === '24:00' ? '23:59' : end;
+  times.style.marginTop = '8px';
+  times.append(st, mk('span', 'mut', 'hingga'), en);
+  custom.append(days, times);
+  const actions = mk('div', 'row'), status = mk('span', 'mut');
+  actions.style.marginTop = '12px';
+  status.setAttribute('role', 'status');
+  function renderMode() {
+    custom.hidden = toggle.checked;
+    note.textContent = toggle.checked
+      ? 'Kempen boleh dihantar pada bila-bila masa, termasuk tengah malam. Auto-reply luar waktu tidak akan dihantar.'
+      : 'Kempen hanya dihantar dalam waktu yang dipilih. Auto-reply luar waktu boleh berjalan di luar jadual ini.';
+  }
+  const save = btn('Simpan', 'pri', async () => {
+    const full = toggle.checked;
+    const selected = boxes.flatMap((box, i) => full || box.checked ? [i] : []);
+    if (!full && (!st.value || !en.value || st.value >= en.value)) {
+      status.textContent = 'Pilih waktu tamat selepas waktu mula.';
+      return;
+    }
+    save.disabled = true;
+    toggle.disabled = true;
+    [...boxes, st, en].forEach(el => { el.disabled = true; });
+    status.textContent = 'Menyimpan…';
+    try {
+      const { error } = await client.rpc('wa_settings_set', {
+        p_days: selected, p_start: full ? '00:00' : st.value, p_end: full ? '24:00' : en.value
+      });
+      if (error) throw error;
+      status.textContent = full ? 'Disimpan · 24 jam setiap hari' : 'Jadual disimpan.';
+    } catch (err) {
+      status.textContent = 'Gagal disimpan. Cuba lagi.';
+      throw err;
+    } finally {
+      save.disabled = false;
+      toggle.disabled = false;
+      [...boxes, st, en].forEach(el => { el.disabled = false; });
+    }
+  });
+  toggle.onchange = renderMode;
+  card.addEventListener('input', () => { status.textContent = 'Belum disimpan'; });
+  actions.append(save, status);
+  card.append(mk('b', '', 'Waktu operasi'), label, note, custom, actions);
+  renderMode();
+  return card;
+}
+
 async function vTetapan(m) {
   m.append(head('Tetapan', 'Waktu operasi dan templat mesej.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
@@ -724,13 +798,7 @@ async function vTetapan(m) {
   const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(gInfo, mk('span', 'sp'), saveG); loadGuide();
   lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 1 tahun; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
-  const c = mk('div', 'card'); c.append(mk('b', '', 'Waktu operasi'), mk('p', 'mut', 'Kempen hanya dihantar dalam waktu ini; auto-reply "luar waktu" berjalan di luar waktu ini.'));
-  const st = mk('input'), en = mk('input'); st.type = en.type = 'time'; st.value = String(s.open_start).slice(0, 5); en.value = String(s.open_end).slice(0, 5);
-  const days = mk('div', 'row'), boxes = [];
-  ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'].forEach((n, i) => { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; b.checked = s.open_days.includes(i); boxes.push(b); l.append(b, ' ' + n); days.append(l); });
-  const r = mk('div', 'row'); r.style.marginTop = '8px';
-  r.append(st, mk('span', 'mut', 'hingga'), en, btn('Simpan', 'pri', async () => { const { error } = await client.rpc('wa_settings_set', { p_days: boxes.map((x, i) => x.checked ? i : -1).filter((i) => i >= 0), p_start: st.value, p_end: en.value }); if (error) throw error; alert('Disimpan.'); }));
-  c.append(days, r); m.append(c);
+  m.append(operationHoursCard(s));
   await loadTemplates();
   const t = mk('div', 'card'), tn = mk('input'), tb = mk('textarea'); tn.placeholder = 'Nama templat (cth. Harga Axia)'; tb.rows = 4; tb.placeholder = 'Isi mesej. Guna {nama} dan {Hai|Salam}.'; tb.style.marginTop = '8px';
   t.append(mk('b', '', 'Templat mesej'), mk('p', 'mut', 'Digunakan dalam Inbox (balasan pantas) dan Message Blaster.'), tn, tb,
