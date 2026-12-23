@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V221: nombor peribadi – kurang sensitif: menyahut/tanya balik bila tak jelas; senyap hanya untuk perkara serius, wang, komitmen, AI/robot.
 // V220: nombor peribadi – soalan "di mana" dijawab "ada di rumah sahaja" (jumpa/datang/otw masih diserahkan kepada pemilik).
 // V207: nombor peribadi – pemilik menaip sendiri = AI senyap 5 minit (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
 // V203: Ilmu AI – belajar sendiri setiap malam (?learn=, cron 11:07 malam) daripada chat staff hari itu; ilmu baharu menunggu kelulusan owner; owner dimaklumkan melalui WhatsApp. Hanya ilmu diluluskan digunakan AI.
@@ -281,7 +282,8 @@ ${await stockText()}`;
     if (cur >= 0 && (want > cur || (out.stage === "tak_jadi" && c.stage === "baru"))) upd.stage = out.stage;
     await admin.from("wa_contacts").update(upd).eq("id", c.id);
   }
-  let text = personal && out.handover ? "" : String(out.reply || "").trim().slice(0, 1500);
+  // V221: nombor peribadi – balasan ringkas tanpa janji ("kejap aku check") dihantar walaupun diserahkan kepada pemilik; perkara serius dibalas kosong oleh AI.
+  let text = String(out.reply || "").trim().slice(0, 1500);
   // V207: jangan hantar balasan yang sama/hampir sama dengan mesej keluar terkini dalam chat ini
   if (text && bocorArahan(text)) { console.warn("runAi: arahan dalaman bocor, disekat:", text); if (personal) { await handover(c, "AI hampir hantar teks arahan dalaman"); return; } text = ""; out.handover = true; }
   if (text && hist.filter((m: any) => m.direction === "out").slice(0, 6).some((m: any) => similar(text, String(m.body || "")))) {

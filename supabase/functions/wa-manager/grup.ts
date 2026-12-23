@@ -76,8 +76,8 @@ export async function handleGroup(d: Deps, session: string, phone: string | null
 INI CHAT GROUP WHATSAPP. Anda dipanggil kerana seseorang ${trigger === "reply" ? "reply mesej" : "menyebut/mention"} ${personal ? "pemilik" : "kedai"}.
 - Balas HANYA mesej bertanda [MESEJ YANG PERLU DIBALAS], ringkas (1 ayat pendek), sesuai untuk group. Jangan jawab mesej orang lain.
 - Ikut gaya "Saya" dalam group ini (loghat, panggilan, panjang). Jangan sebut nama orang kecuali "Saya" memang panggil begitu dalam group ini.
-- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan, wang, lokasi tepat, janji, temu, atau anda tak pasti: handover=true dan reply KOSONG.${personal ? "\n- Jika ditanya pemilik ada di mana, jawab ringkas pemilik ada di rumah sahaja (tanpa alamat atau butiran lain)." : ""}
-- Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG.
+- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan penting, wang, lokasi tepat, janji atau temu: handover=true dan reply KOSONG.${personal ? `\n- Jika ditanya pemilik ada di mana, jawab ringkas pemilik ada di rumah sahaja (tanpa alamat atau butiran lain).
+- V221: Pemilik mahu AI MENYAHUT dalam group, bukan senyap. Jika nama pemilik disebut/di-mention tanpa soalan jelas, atau maksud mesej tak jelas, balas sahutan ringkas dalam gaya pemilik yang sesuai dengan suasana group (cth. "gapo?", "hahaha", "nak gapo tu", "yaa"). Gurauan dibalas gurauan ringan.` : "\n- Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG."}
 ${guide ? "PANDUAN GAYA PEMILIK:\n" + guide + "\n" : ""}${NO_MODAL}`;
   const tool = { name: "balas", description: "Balasan dalam group.", input_schema: { type: "object", properties: { reply: { type: "string" }, handover: { type: "boolean" } }, required: ["reply", "handover"] } };
   const out = await d.askTool(system, `${mine ? "Mesej lama Saya dalam group ini (rujukan gaya):\n" + mine + "\n\n" : ""}Perbualan group (lama ke baru):\n${transcript}\n\nTulis balasan Saya, atau reply kosong.`, tool, 600).catch((e: any) => { console.error("grup AI:", String(e)); return null; });
