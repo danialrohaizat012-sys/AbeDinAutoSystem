@@ -2847,3 +2847,5 @@ html.ada-loader-hold,html.ada-loader-hold body{overflow:hidden!important}
 #ada-cloud-gate .adx-sasaran-btn svg{width:16px;height:16px}
 #ada-cloud-gate .adx-sasaran-btn:hover{filter:brightness(1.06)}
 @media(max-width:760px){#ada-cloud-gate .adx-sasaran-btn{grid-column:1/-1;justify-content:center;width:100%!important}}
+/* V219: gambar utama halaman kereta boleh ditekan untuk paparan penuh */
+html #ada-public-catalogue.abx-home .abx-main-photo #ada-public-main-image{cursor:zoom-in}
