@@ -43,7 +43,7 @@ test('enhanced menu retains all native menu pages, closes after navigation, hand
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await setup(page,true);
   await page.locator('#ada-admin-more summary').tap();
-  assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page]').count(),23);
+  assert.equal(await page.locator('.ada-native-menu-list button[data-cloud-page]').count(),24);
   const ai=page.locator('.ada-native-menu-list button[data-cloud-page="aicenter"]');
   assert.equal(await ai.count(),1);
   await page.evaluate(()=>{

@@ -1,0 +1,328 @@
+// Abe Din Auto – Semakan Serahan (V213): semakan akhir sebelum kereta diserahkan kepada pelanggan.
+// Jadual: delivery_checks. Senarai jualan dibaca melalui RPC serahan_list(p_days) kerana staff Operasi tidak boleh baca jadual sales.
+// Foto: bucket checklist-photos, folder serahan/<sale_id>/. Laporan pelanggan: serahan-laporan.html?t=<share_token>.
+// Akses: owner, operations, sales_advisor. Item wajib disemak semula di pelayan (trigger delivery_checks_before).
+
+export const SECTIONS = [
+  { k: "dok", t: "Dokumen dan bayaran", items: [
+    { k: "bayar", t: "Bayaran penuh / loan diluluskan" },
+    { k: "geran", t: "Geran / dokumen pemilikan" },
+    { k: "tukar_nama", t: "Tukar nama JPJ siap" },
+    { k: "roadtax", t: "Roadtax aktif" },
+    { k: "insurans", t: "Insurans aktif" },
+    { k: "warranty", t: "Kad warranty AEON 1 tahun", aeon: true }
+  ]},
+  { k: "aks", t: "Kunci dan aksesori", items: [
+    { k: "kunci", t: "Kunci / remote diserahkan", count: true },
+    { k: "spare", t: "Tayar spare, jack dan spanar" },
+    { k: "plat", t: "Plat nombor dipasang" },
+    { k: "buku", t: "Buku manual dan buku servis", optional: true }
+  ]},
+  { k: "fungsi", t: "Fungsi akhir", items: [
+    { k: "amaran", t: "Tiada lampu amaran di dashboard" },
+    { k: "aircond", t: "Aircond sejuk" },
+    { k: "lampu", t: "Lampu, signal dan hon" },
+    { k: "elektrik", t: "Power window dan central lock" },
+    { k: "brek", t: "Brek dan pandu uji ringkas" },
+    { k: "tayar_bateri", t: "Tekanan tayar dan bateri" }
+  ]},
+  { k: "bersih", t: "Kebersihan", items: [
+    { k: "cuci", t: "Cuci luar dan dalam, bau dalaman" },
+    { k: "kosmetik", t: "Tiada calar atau kemek baharu" }
+  ]},
+  { k: "serah", t: "Serahan", items: [
+    { k: "minyak", t: "Isi minyak RM50" },
+    { k: "hamper", t: "Hamper diberi" },
+    { k: "servis_next", t: "Servis seterusnya dicatat", service: true }
+  ]}
+];
+export const PHOTO_SLOTS = [["depan", "Depan"], ["belakang", "Belakang"], ["kiri", "Kiri"], ["kanan", "Kanan"]];
+const ALL = SECTIONS.flatMap(s => s.items);
+const isAeon = r => /aeon/i.test(r?.loan_lender || "");
+export const requiredKeys = r => ALL.filter(i => !i.optional && (!i.aeon || isAeon(r))).map(i => i.k);
+const BUCKET = "checklist-photos";
+
+const CSS = `
+:host{display:block;--bg:#0a0a09;--card:#151412;--fg:#f4efe2;--mute:#a69f8c;--line:#2e2a20;--soft:#1e1c17;--pri:#e8b10b;--pri-fg:#141000;
+ --ok:#3fae6b;--ok-bg:#12321f;--ng:#e0473f;--ng-bg:#3a1513;--wt:#e8b10b;--wt-bg:#2b2410;color:var(--fg);font:15px/1.45 Inter,-apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.wrap{display:flex;flex-direction:column;gap:10px}
+.kick{font-size:11px;letter-spacing:.14em;color:var(--pri);font-weight:700}
+h2{margin:0;font-size:22px;font-weight:800}h3{margin:0;font-size:16px;font-weight:700}p{margin:0}
+.mute{color:var(--mute);font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;gap:2px}
+.tabs button{flex:1;border:0;background:none;color:var(--mute);font-weight:700;padding:9px;border-radius:999px}
+.tabs button.on{background:var(--pri);color:var(--pri-fg)}
+.field{width:100%;min-width:0;border:1px solid var(--line);background:var(--soft);border-radius:11px;padding:10px 12px;font-size:16px}
+.field:focus{outline:2px solid var(--pri);outline-offset:0}
+.btn{border:1px solid var(--line);background:var(--soft);border-radius:12px;padding:0 14px;min-height:44px;font-weight:800;font-size:14px}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--pri-fg)}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#06150c}
+.btn.dg{color:#ff8a80;border-color:#6b2420}
+.btn:disabled{opacity:.5;cursor:default}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.it{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.it:hover{border-color:#4a4330}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.p-ok{background:var(--ok-bg);color:#8ee0ad}.p-ng{background:var(--ng-bg);color:#ff9a92}.p-wt{background:var(--wt-bg);color:#f3cf5a}.p-na{background:var(--soft);color:var(--mute)}
+.bar{height:7px;border-radius:6px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--pri)}
+.bar.done i{background:var(--ok)}
+.empty{text-align:center;padding:36px 12px;color:var(--mute)}
+.notice{padding:10px 13px;border-radius:12px;background:var(--wt-bg);border:1px solid #5a4a14;font-size:14px}
+.notice.err{background:var(--ng-bg);border-color:#6b2420}
+.notice.ok{background:var(--ok-bg);border-color:#1f5a37}
+.ed{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
+.ed .in{max-width:860px;margin:0 auto;padding:14px 14px 120px;display:flex;flex-direction:column;gap:10px}
+.top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.q{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.q:first-of-type{border-top:0}
+.q .lb{font-size:14.5px}.q .lb small{display:block;color:var(--mute);font-size:12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--soft);padding:8px 12px;font-size:13px;font-weight:800;color:var(--mute);min-width:52px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on.v-ok{background:var(--ok);color:#06150c}.seg button.on.v-ng{background:var(--ng);color:#fff}.seg button.on.v-na{background:#4a463c;color:#fff}
+.note{grid-column:1/-1}
+.mini{display:flex;gap:8px;align-items:center;grid-column:1/-1}.mini .field{padding:8px 10px;font-size:15px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute)}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.slot{all:unset;cursor:pointer;position:relative;aspect-ratio:4/3;border-radius:12px;border:1.5px dashed #4a4330;background:var(--soft);display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:700;color:var(--mute);overflow:hidden}
+.slot.has{border-style:solid;border-color:var(--ok)}
+.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slot span{position:relative;background:rgba(0,0,0,.55);color:#fff;padding:3px 8px;border-radius:8px}
+.sig{width:100%;height:190px;border-radius:12px;background:#fff;touch-action:none;display:block}
+.foot{position:fixed;left:0;right:0;bottom:0;z-index:51;background:rgba(10,10,9,.96);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.foot .in2{max-width:860px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.miss{font-size:12.5px;color:#f3cf5a}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:60;background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw}
+`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtDate = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" }); };
+const carName = r => [r.vehicle?.make, r.vehicle?.model].filter(Boolean).join(" ").toUpperCase();
+const waNum = p => { let d = String(p || "").replace(/\D/g, ""); if (d.startsWith("0")) d = "6" + d; else if (d && !d.startsWith("6")) d = "60" + d; return d; };
+
+// Isi automatik bahagian dokumen daripada data jualan / DO, hanya jika item belum ditanda.
+export function autoItems(r, items = {}) {
+  const out = { ...items }; const docs = (r.do?.docs || []).map(x => String(x).toLowerCase());
+  const set = (k, v, src) => { if (!out[k] || !out[k].v) out[k] = { v, auto: src }; };
+  set("bayar", "ok", "Status jualan: Terjual");
+  if (docs.includes("geran")) set("geran", "ok", "Ditanda dalam DO");
+  if (docs.includes("insurans")) set("insurans", "ok", "Ditanda dalam DO");
+  return out;
+}
+export function progress(r, items) {
+  const req = requiredKeys(r); const done = req.filter(k => items?.[k]?.v === "ok").length;
+  return { done, total: req.length };
+}
+// Senarai perkara yang masih kurang sebelum boleh tanda Diserahkan (sama seperti semakan pelayan).
+export function missing(r, st) {
+  const out = [];
+  for (const k of requiredKeys(r)) if (st.items?.[k]?.v !== "ok") out.push(ALL.find(i => i.k === k).t);
+  if ([0, 1, 2, 3].filter(i => st.photos?.[i]).length < 4) out.push("4 foto kereta");
+  if (!st.customer_photo) out.push("Foto pelanggan dengan kereta");
+  if (!/^\d+$/.test(String(st.info?.odometer || ""))) out.push("Bacaan odometer");
+  if (!r.signed && !st.customer_signature) out.push("Tandatangan pelanggan");
+  return out;
+}
+async function shrink(file, max = 1600, q = 0.8) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Gambar tidak dapat dibaca")); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    const b = await new Promise(res => c.toBlob(res, "image/jpeg", q)); if (!b) throw new Error("Gagal memproses gambar"); return b;
+  } finally { URL.revokeObjectURL(url); }
+}
+function drawStrokes(cv, strokes) {
+  const x = cv.getContext("2d"), w = cv.width, h = cv.height; x.clearRect(0, 0, w, h); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h);
+  x.strokeStyle = "#111"; x.lineWidth = Math.max(2, w / 260); x.lineCap = "round"; x.lineJoin = "round";
+  for (const s of strokes || []) { if (!Array.isArray(s) || !s.length) continue; x.beginPath(); s.forEach(([a, b], i) => i ? x.lineTo(a * w, b * h) : x.moveTo(a * w, b * h)); if (s.length === 1) x.lineTo(s[0][0] * w + 0.5, s[0][1] * h); x.stroke(); }
+}
+
+export function mountSerahan(host, { client, profile } = {}) {
+  if (!host || !client) return;
+  const role = profile?.role;
+  if (!["owner", "operations", "sales_advisor"].includes(role)) { host.textContent = "Akses modul ini tidak dibenarkan."; return; }
+  const root = host.shadowRoot || host.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>${CSS}</style><div class="wrap" id="app"></div><div id="edh"></div>`;
+  const $ = s => root.querySelector(s);
+  let rows = [], tab = "belum", qtext = "", days = 14, cur = null, st = null, urls = {}, busy = false, dirty = false;
+  const toast = t => { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; root.appendChild(d); setTimeout(() => d.remove(), 2800); };
+
+  async function load() {
+    $("#app").innerHTML = shell(`<div class="empty">Memuatkan…</div>`);
+    const { data, error } = await client.rpc("serahan_list", { p_days: days });
+    if (error) { $("#app").innerHTML = shell(`<div class="notice err">Gagal memuatkan: ${esc(error.message)}</div>`); return; }
+    rows = Array.isArray(data) ? data : []; drawList();
+  }
+  function shell(body) {
+    return `<div class="row"><div class="grow"><p class="kick">OPERASI</p><h2>Semakan Serahan</h2><p class="mute">Semakan akhir sebelum kereta diserahkan kepada pelanggan.</p></div></div>
+      <div class="tabs"><button data-tab="belum" class="${tab === "belum" ? "on" : ""}">Belum serah</button><button data-tab="siap" class="${tab === "siap" ? "on" : ""}">Diserahkan</button></div>
+      <div class="row"><input class="field grow" id="q" placeholder="Cari plat, model atau pelanggan" value="${esc(qtext)}" style="flex:1 1 220px">
+      <select class="field" id="days" style="flex:0 0 auto;width:auto"><option value="14" ${days === 14 ? "selected" : ""}>Jualan 14 hari</option><option value="60" ${days === 60 ? "selected" : ""}>Jualan 60 hari</option><option value="365" ${days === 365 ? "selected" : ""}>Jualan 1 tahun</option></select></div>
+      <div id="body">${body}</div>`;
+  }
+  function drawList() {
+    const t = qtext.trim().toLowerCase();
+    const vis = rows.filter(r => (tab === "siap") === (r.check?.status === "diserahkan"))
+      .filter(r => !t || [r.vehicle?.plate, r.vehicle?.make, r.vehicle?.model, r.customer?.name].join(" ").toLowerCase().includes(t));
+    const body = vis.length ? `<div class="list">${vis.map(r => {
+      const items = autoItems(r, r.check?.items || {}); const p = progress(r, items); const done = r.check?.status === "diserahkan";
+      const pill = done ? `<span class="pill p-ok">✓ Diserahkan ${esc(fmtDate(r.check.delivered_at))}</span>` : r.check ? `<span class="pill p-wt">Draf · ${p.done}/${p.total}</span>` : `<span class="pill p-na">Belum mula</span>`;
+      return `<button class="it" data-id="${esc(r.sale_id)}"><div class="row"><b class="grow">${esc(carName(r))}</b>${pill}</div>
+        <div class="mute">${esc(r.vehicle?.plate || "")} · ${esc(r.customer?.name || "Pelanggan")} · Terjual ${esc(fmtDate(r.sold_at))}${r.loan_lender ? " · Loan " + esc(r.loan_lender) : r.price_type === "cash" ? " · Cash" : ""}</div>
+        <div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></button>`;
+    }).join("")}</div>` : `<div class="empty">${tab === "siap" ? "Belum ada kereta yang diserahkan dalam 120 hari lalu." : `Tiada jualan menunggu serahan dalam ${days === 365 ? "1 tahun" : days + " hari"} lalu.`}</div>`;
+    $("#app").innerHTML = shell(body);
+  }
+  root.addEventListener("click", e => {
+    const tb = e.target.closest("[data-tab]"); if (tb) { tab = tb.dataset.tab; drawList(); return; }
+    const it = e.target.closest(".it"); if (it) { open(it.dataset.id); }
+  });
+  root.addEventListener("input", e => { if (e.target.id === "q") { qtext = e.target.value; const pos = e.target.selectionStart; drawList(); const q = $("#q"); q.focus(); try { q.setSelectionRange(pos, pos); } catch (_) {} } });
+  root.addEventListener("change", e => { if (e.target.id === "days") { days = Number(e.target.value) || 14; load(); } });
+
+  // ---------- Borang semakan ----------
+  function open(id) {
+    cur = rows.find(r => r.sale_id === id); if (!cur) return;
+    const c = cur.check || {};
+    st = { id: c.id || null, status: c.status || "draf", items: autoItems(cur, c.items || {}), info: { ...(c.info || {}) }, photos: Array.isArray(c.photos) ? [...c.photos] : [], customer_photo: c.customer_photo || "", customer_signature: c.customer_signature || null, share_token: c.share_token || null, delivered_at: c.delivered_at, checked_by_name: c.checked_by_name };
+    if (!st.info.odometer && /^\d+$/.test(String(cur.do?.mileage || ""))) st.info.odometer = String(cur.do.mileage);
+    if (!st.info.keys && cur.do?.keys) st.info.keys = String(cur.do.keys);
+    dirty = false; urls = {}; drawEd(); loadPhotos();
+  }
+  const locked = () => st.status === "diserahkan";
+  async function loadPhotos() {
+    const paths = [...st.photos, st.customer_photo].filter(p => p && !urls[p]); if (!paths.length) return;
+    const { data } = await client.storage.from(BUCKET).createSignedUrls(paths, 3600);
+    (data || []).forEach(d => { if (d.signedUrl) urls[d.path] = d.signedUrl; }); if (cur) drawEd();
+  }
+  function segFor(item) {
+    const v = st.items[item.k]?.v || ""; const opts = item.optional ? [["ok", "OK"], ["ng", "Rosak"], ["na", "T/B"]] : [["ok", "OK"], ["ng", "Rosak"]];
+    return `<div class="seg" role="group" aria-label="${esc(item.t)}">${opts.map(([k, l]) => `<button type="button" class="v-${k} ${v === k ? "on" : ""}" data-set="${item.k}" data-v="${k}" ${locked() ? "disabled" : ""}>${l}</button>`).join("")}</div>`;
+  }
+  function itemRow(item) {
+    if (item.aeon && !isAeon(cur)) return "";
+    const s = st.items[item.k] || {};
+    let extra = "";
+    if (item.count) extra = `<div class="mini"><span class="mute">Bilangan kunci</span><input class="field" style="max-width:110px" inputmode="numeric" data-info="keys" value="${esc(st.info.keys || "")}" ${locked() ? "disabled" : ""}></div>`;
+    if (item.service) extra = `<div class="mini" style="flex-wrap:wrap"><input class="field" style="flex:1 1 150px" inputmode="numeric" placeholder="Servis seterusnya (km)" data-info="next_km" value="${esc(st.info.next_km || "")}" ${locked() ? "disabled" : ""}><input class="field" style="flex:1 1 150px" type="date" data-info="next_date" value="${esc(st.info.next_date || "")}" ${locked() ? "disabled" : ""}></div>`;
+    const note = s.v === "ng" ? `<input class="field note" placeholder="Nyatakan masalah (wajib)" data-note="${item.k}" value="${esc(s.note || "")}" ${locked() ? "disabled" : ""}>` : "";
+    return `<div class="q"><div class="lb">${esc(item.t)}${item.optional ? ` <span class="mute">(tidak wajib)</span>` : ""}${s.auto && s.v === "ok" ? `<small>Auto: ${esc(s.auto)}</small>` : ""}</div>${segFor(item)}${extra}${note}</div>`;
+  }
+  function drawEd() {
+    if (!cur) { $("#edh").innerHTML = ""; return; }
+    const p = progress(cur, st.items); const miss = missing(cur, st); const done = locked();
+    const slot = (key, label, path) => `<button type="button" class="slot ${path ? "has" : ""}" data-photo="${key}" ${done ? "disabled" : ""}>${path && urls[path] ? `<img src="${esc(urls[path])}" alt="">` : ""}<span>${path ? "✓ " : "+ "}${esc(label)}</span></button>`;
+    const sigBlock = cur.signed ? `<p class="mute">Pelanggan sudah menandatangani melalui DO atau Invois. Tandatangan yang sama diguna.</p><canvas class="sig" id="sigv" width="760" height="300"></canvas>`
+      : `<p class="mute">Minta pelanggan tandatangan di bawah${done ? "" : " (guna jari)"}.</p><canvas class="sig" id="sig" width="760" height="300"></canvas>${done ? "" : `<div class="row"><button type="button" class="btn" id="sigclr">Padam tandatangan</button></div>`}`;
+    $("#edh").innerHTML = `<div class="ed"><div class="in">
+      <div class="top"><div><p class="kick">SEMAKAN SERAHAN</p><h2>${esc(carName(cur))}</h2>
+        <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || "Pelanggan")} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) : esc(cur.price_type === "cash" ? "Cash" : "Jualan")} · Terjual ${esc(fmtDate(cur.sold_at))}</p></div>
+        <button type="button" class="btn" id="close">Tutup</button></div>
+      ${done ? `<div class="notice ok">✓ Diserahkan pada ${esc(fmtDate(st.delivered_at))}${st.checked_by_name ? " oleh " + esc(st.checked_by_name) : ""}.</div>` : ""}
+      <div class="card"><div class="row"><b class="grow">${p.done} / ${p.total} item wajib lulus</b></div><div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></div>
+      ${SECTIONS.map((s, i) => `<div class="card"><h3>${i + 1}. ${esc(s.t)}</h3><div>${s.items.map(itemRow).join("")}</div></div>`).join("")}
+      <div class="card"><h3>${SECTIONS.length + 1}. Bacaan dan foto</h3>
+        <div class="g2"><label class="f">Odometer semasa serah (km)<input class="field" inputmode="numeric" data-info="odometer" value="${esc(st.info.odometer || "")}" ${done ? "disabled" : ""}></label></div>
+        <p class="mute">Foto kereta (4 penjuru)</p>
+        <div class="ph">${PHOTO_SLOTS.map(([k, l], i) => slot("car:" + i, l, st.photos[i])).join("")}</div>
+        <p class="mute">Foto pelanggan dengan kereta</p>
+        <div class="ph">${slot("cust", "Pelanggan", st.customer_photo)}</div>
+        <input type="file" accept="image/*" id="file" hidden></div>
+      <div class="card"><h3>${SECTIONS.length + 2}. Tandatangan pelanggan</h3>${sigBlock}</div>
+      <div class="card"><h3>Nota</h3><textarea class="field" rows="3" data-info="notes" placeholder="Nota tambahan untuk pelanggan" ${done ? "disabled" : ""}>${esc(st.info.notes || "")}</textarea></div>
+    </div></div>
+    <div class="foot"><div class="in2">
+      ${done ? `<button type="button" class="btn pri" id="wa">💬 Hantar laporan ke WhatsApp</button>${role === "owner" ? `<button type="button" class="btn dg" id="reopen">Buka semula</button>` : ""}`
+        : `<button type="button" class="btn" id="save">Simpan draf</button><button type="button" class="btn ok" id="deliver">✓ Tanda Diserahkan</button>
+           ${miss.length ? `<span class="miss">Belum lengkap: ${esc(miss.slice(0, 4).join(", "))}${miss.length > 4 ? ` dan ${miss.length - 4} lagi` : ""}</span>` : `<span class="miss" style="color:#8ee0ad">Semua lengkap. Sedia untuk diserahkan.</span>`}`}
+    </div></div>`;
+    const sv = $("#sigv"); if (sv) drawStrokes(sv, cur.signature);
+    const sc = $("#sig"); if (sc) { drawStrokes(sc, st.customer_signature); if (!done) bindPad(sc); }
+  }
+  function bindPad(cv) {
+    let drawing = null;
+    const pt = e => { const r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+    cv.addEventListener("pointerdown", e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing = [pt(e)]; st.customer_signature = [...(st.customer_signature || []), drawing]; dirty = true; drawStrokes(cv, st.customer_signature); });
+    cv.addEventListener("pointermove", e => { if (!drawing) return; drawing.push(pt(e)); drawStrokes(cv, st.customer_signature); });
+    const end = () => { if (drawing) { drawing = null; const m = $(".miss"); if (m) refreshFoot(); } };
+    cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  }
+  function refreshFoot() { const y = $(".ed")?.scrollTop || 0; drawEd(); const ed = $(".ed"); if (ed) ed.scrollTop = y; }
+  let photoTarget = null;
+  $("#edh").addEventListener("click", async e => {
+    const b = e.target.closest("button"); if (!b || busy) return;
+    if (b.id === "close") { if (dirty && !locked()) await save("draf", true); cur = null; st = null; drawEd(); load(); return; }
+    if (b.dataset.set) {
+      const k = b.dataset.set, v = b.dataset.v; const prev = st.items[k] || {};
+      st.items[k] = prev.v === v ? {} : { ...prev, v, auto: undefined };
+      if (st.items[k].v !== "ng") delete st.items[k].note;
+      dirty = true; refreshFoot(); return;
+    }
+    if (b.dataset.photo) { photoTarget = b.dataset.photo; $("#file").click(); return; }
+    if (b.id === "sigclr") { st.customer_signature = null; dirty = true; refreshFoot(); return; }
+    if (b.id === "save") { await save("draf"); return; }
+    if (b.id === "deliver") {
+      const miss = missing(cur, st); const bad = Object.entries(st.items).filter(([, s]) => s?.v === "ng" && !String(s.note || "").trim());
+      if (bad.length) { toast("Isi nota untuk setiap item Rosak."); return; }
+      if (miss.length) { toast("Belum lengkap: " + miss.join(", ")); return; }
+      await save("diserahkan"); return;
+    }
+    if (b.id === "wa") { sendWa(); return; }
+    if (b.id === "reopen") { if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Pasti buka semula?"; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = "Buka semula"; } }, 4000); return; } await save("draf"); }
+  });
+  $("#edh").addEventListener("input", e => {
+    const t = e.target; if (!st) return;
+    if (t.dataset.info) {
+      let v = t.value; if (["keys", "odometer", "next_km"].includes(t.dataset.info)) { v = v.replace(/\D/g, ""); if (v !== t.value) t.value = v; }
+      st.info[t.dataset.info] = v; dirty = true;
+      if (t.dataset.info === "next_km" || t.dataset.info === "next_date") { const has = st.info.next_km || st.info.next_date; const cur2 = st.items.servis_next?.v; if (has && !cur2) st.items.servis_next = { v: "ok", auto: "Km / tarikh diisi" }; if (!has && st.items.servis_next?.auto) st.items.servis_next = {}; }
+      updateFootOnly(); return;
+    }
+    if (t.dataset.note) { st.items[t.dataset.note] = { ...(st.items[t.dataset.note] || {}), note: t.value.slice(0, 200) }; dirty = true; }
+  });
+  $("#edh").addEventListener("change", e => { if (e.target.dataset?.info === "next_km" || e.target.dataset?.info === "next_date") refreshFoot(); });
+  function updateFootOnly() { const m = $(".miss"); if (!m || locked()) return; const miss = missing(cur, st); m.textContent = miss.length ? "Belum lengkap: " + miss.slice(0, 4).join(", ") + (miss.length > 4 ? ` dan ${miss.length - 4} lagi` : "") : "Semua lengkap. Sedia untuk diserahkan."; m.style.color = miss.length ? "" : "#8ee0ad"; }
+  $("#edh").addEventListener("change", async e => {
+    if (e.target.id !== "file") return; const f = e.target.files?.[0]; e.target.value = ""; if (!f || !photoTarget || !cur) return;
+    busy = true; toast("Memuat naik foto…");
+    try {
+      const blob = await shrink(f); const slot = photoTarget.replace(":", "-");
+      const path = `serahan/${cur.sale_id}/${slot}-${Date.now()}.jpg`;
+      const up = await client.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false }); if (up.error) throw up.error;
+      urls[path] = URL.createObjectURL(blob);
+      if (photoTarget === "cust") st.customer_photo = path; else { const i = Number(photoTarget.split(":")[1]); st.photos[i] = path; }
+      dirty = true; await save("draf", true); toast("Foto disimpan.");
+    } catch (err) { toast("Gagal muat naik: " + (err?.message || err)); }
+    finally { busy = false; refreshFoot(); }
+  });
+  async function save(status, quiet) {
+    busy = true;
+    const items = {}; for (const [k, s] of Object.entries(st.items)) if (s && s.v) items[k] = { v: s.v, ...(s.note ? { note: String(s.note).trim() } : {}), ...(s.auto ? { auto: s.auto } : {}) };
+    const photos = [0, 1, 2, 3].map(i => st.photos[i] || null);
+    const payload = { sale_id: cur.sale_id, items, info: st.info, photos, customer_photo: st.customer_photo || null, customer_signature: cur.signed ? null : (st.customer_signature?.length ? st.customer_signature : null), status };
+    try {
+      const q = st.id ? client.from("delivery_checks").update(payload).eq("id", st.id) : client.from("delivery_checks").insert(payload);
+      const { data, error } = await q.select("*").single(); if (error) throw error;
+      st.id = data.id; st.status = data.status; st.share_token = data.share_token; st.delivered_at = data.delivered_at; st.checked_by_name = data.checked_by_name; dirty = false;
+      cur.check = data; const i = rows.findIndex(r => r.sale_id === cur.sale_id); if (i >= 0) rows[i] = cur;
+      if (!quiet) toast(status === "diserahkan" ? "Kereta ditanda Diserahkan." : "Draf disimpan.");
+      refreshFoot();
+    } catch (err) { toast("Gagal simpan: " + (err?.message || err)); }
+    finally { busy = false; }
+  }
+  function sendWa() {
+    if (!st.share_token) { toast("Simpan dahulu."); return; }
+    const link = `${location.origin}/serahan-laporan.html?t=${st.share_token}`;
+    const nm = (cur.customer?.name || "").split(" ")[0];
+    const svc = [st.info.next_km ? Number(st.info.next_km).toLocaleString("en-MY") + " km" : "", st.info.next_date ? fmtDate(st.info.next_date) : ""].filter(Boolean).join(" atau ");
+    const msg = `Assalamualaikum ${nm}, terima kasih kerana membeli kereta di Abe Din Auto 🚗\n\nKereta ${carName(cur)} (${cur.vehicle?.plate || ""}) telah disemak dan diserahkan pada ${fmtDate(st.delivered_at)}.${svc ? `\n🔧 Servis seterusnya: ${svc}` : ""}\n\n📋 Laporan semakan serahan:\n${link}\n\nSemoga dipermudahkan urusan. Hubungi kami di 011-5636 6925 jika ada sebarang pertanyaan.`;
+    const to = waNum(cur.customer?.phone);
+    window.open(`https://wa.me/${to}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+  }
+  load();
+}

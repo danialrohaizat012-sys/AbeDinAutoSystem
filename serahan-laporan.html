@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ms">
+<head><script src="/js/native-app.js?v=3"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Laporan Semakan Serahan · Abe Din Auto</title>
+<link rel="icon" href="/icon-32.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f7;color:#16181b;font:15px/1.5 Inter,-apple-system,"Segoe UI",system-ui,sans-serif}
+.top{background:#121417;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.top img{height:44px}
+.top b{flex:1;font-size:15px;line-height:1.25}.top b small{display:block;color:#c9b77a;font-weight:600;font-size:12px}
+.top .btn{white-space:nowrap}
+@media (max-width:520px){.top img{height:34px}.top b{font-size:14px}.top b small{display:none}.top .btn{padding:8px 10px;font-size:12px}}
+.btn{border:0;background:#f4c430;color:#121417;border-radius:10px;padding:10px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid #e3e5e9;border-radius:16px;padding:16px 18px;margin-bottom:12px}
+h1{font-size:21px;margin:0 0 4px}
+.mute{color:#5f6670;font-size:13.5px;margin:0}
+.ok-band{display:flex;align-items:center;gap:10px;background:#e6f6ec;border:1px solid #bfe6cd;color:#14693a;border-radius:14px;padding:12px 14px;font-weight:700;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.k{font-size:12px;color:#5f6670;margin:0}.v{font-size:15.5px;font-weight:700;margin:2px 0 0}
+h2{font-size:15px;margin:0 0 6px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;padding:7px 0;border-top:1px solid #eef0f2;font-size:14.5px}
+li:first-child{border-top:0}
+li i{flex:0 0 22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;font-size:13px}
+li .y{background:#e6f6ec;color:#14693a}li .n{background:#fdecea;color:#b3261e}li .x{background:#eef0f2;color:#5f6670}
+li small{display:block;color:#b3261e;font-size:12.5px}
+.foot{text-align:center;color:#5f6670;font-size:12.5px;padding:8px 0 30px}
+.box{max-width:520px;margin:60px auto;padding:24px;text-align:center;color:#5f6670}
+@media print{.top .btn{display:none}body{background:#fff}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="top"><img src="/assets/embedded-300045c966fa.png" alt="Abe Din Auto"><b>Laporan Semakan Serahan<small>ABE DIN AUTO · Kubang Kerian, Kota Bharu</small></b><button class="btn" id="pr" hidden>Cetak / Simpan PDF</button></div>
+<main id="main"><div class="box">Memuatkan laporan…</div></main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { SECTIONS } from './js/serahan.js?v=1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "long", year: "numeric" }); };
+const tok = new URLSearchParams(location.search).get('t') || '';
+const fail = t => { $('main').innerHTML = `<div class="box"><h1 style="color:#16181b">Laporan tidak dijumpai</h1><p>${esc(t)}</p><p>Sila hubungi Abe Din Auto di 011-5636 6925.</p></div>`; };
+(async () => {
+  if (!/^[0-9a-f-]{36}$/i.test(tok)) return fail('Pautan tidak lengkap.');
+  try {
+    const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0', { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: r, error } = await client.rpc('get_delivery_doc', { p_token: tok });
+    if (error) throw error;
+    if (!r) return fail('Pautan tidak sah atau telah dibatalkan.');
+    const items = r.items || {}, info = r.info || {}, aeon = /aeon/i.test(r.loan_lender || '');
+    const car = [r.make, r.model].filter(Boolean).join(' ').toUpperCase();
+    const svc = [info.next_km ? Number(info.next_km).toLocaleString('en-MY') + ' km' : '', info.next_date ? fmt(info.next_date) : ''].filter(Boolean).join(' atau ');
+    const mark = s => s?.v === 'ok' ? '<i class="y">✓</i>' : s?.v === 'ng' ? '<i class="n">!</i>' : '<i class="x">–</i>';
+    document.title = `Semakan Serahan ${r.plate || ''} · Abe Din Auto`;
+    $('main').innerHTML = `
+      ${r.status === 'diserahkan' ? `<div class="ok-band">✓ Kereta telah disemak dan diserahkan pada ${esc(fmt(r.delivered_at))}</div>` : `<div class="ok-band" style="background:#fff6d6;border-color:#f1dc8a;color:#7a5a00">Semakan sedang dijalankan</div>`}
+      <div class="card"><h1>${esc(car)}</h1><p class="mute">${esc(r.plate || '')}${r.model_year ? ' · ' + esc(r.model_year) : ''}${r.customer ? ' · ' + esc(r.customer) : ''}</p>
+        <div class="grid" style="margin-top:12px">
+          <div><p class="k">Odometer semasa serah</p><p class="v">${info.odometer ? Number(info.odometer).toLocaleString('en-MY') + ' km' : '-'}</p></div>
+          <div><p class="k">Servis seterusnya</p><p class="v">${esc(svc || '-')}</p></div>
+          <div><p class="k">Bilangan kunci</p><p class="v">${esc(info.keys || '-')}</p></div>
+          <div><p class="k">Disemak oleh</p><p class="v">${esc(r.checked_by_name || 'Abe Din Auto')}</p></div>
+        </div></div>
+      ${SECTIONS.map(s => `<div class="card"><h2>${esc(s.t)}</h2><ul>${s.items.filter(i => !i.aeon || aeon).filter(i => !(i.optional && !items[i.k]?.v)).map(i => `<li>${mark(items[i.k])}<span>${esc(i.t)}${items[i.k]?.v === 'ng' && items[i.k]?.note ? `<small>${esc(items[i.k].note)}</small>` : ''}</span></li>`).join('')}</ul></div>`).join('')}
+      ${info.notes ? `<div class="card"><h2>Nota</h2><p style="margin:0;white-space:pre-wrap">${esc(info.notes)}</p></div>` : ''}
+      <p class="foot">Laporan ini dijana oleh sistem Abe Din Auto · 926-D, Kg Kenali, Kubang Kerian, 16150 Kota Bharu · 011-5636 6925</p>`;
+    $('pr').hidden = false; $('pr').onclick = () => print();
+  } catch (e) { fail('Laporan tidak dapat dimuatkan. Cuba lagi sebentar.'); }
+})();
+</script>
+</body>
+</html>
