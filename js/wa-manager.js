@@ -403,6 +403,11 @@ async function autoFollowupCard(m) {
     const { data: n } = await client.rpc('wa_auto_followup_count', { p_session: ses.value });
     cnt.textContent = a ? (n ?? 0) + ' pelanggan layak sekarang' : 'Simpan tetapan dahulu';
   };
+  { // V227: pilih nombor yang sudah ada tetapan (yang hidup dahulu), bukan nombor pertama dalam senarai
+    const { data: all } = await client.from('wa_auto_followup').select('session,enabled');
+    const pick = (all || []).find((x) => x.enabled) || (all || [])[0];
+    if (pick && [...ses.options].some((o) => o.value === pick.session)) ses.value = pick.session;
+  }
   ses.onchange = guard(load);
   const save = btn('💾 Simpan tetapan', 'pri', async () => {
     const stages = Object.keys(boxes).filter((k) => boxes[k].checked);
