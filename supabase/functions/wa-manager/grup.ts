@@ -76,7 +76,7 @@ export async function handleGroup(d: Deps, session: string, phone: string | null
 INI CHAT GROUP WHATSAPP. Anda dipanggil kerana seseorang ${trigger === "reply" ? "reply mesej" : "menyebut/mention"} ${personal ? "pemilik" : "kedai"}.
 - Balas HANYA mesej bertanda [MESEJ YANG PERLU DIBALAS], ringkas (1 ayat pendek), sesuai untuk group. Jangan jawab mesej orang lain.
 - Ikut gaya "Saya" dalam group ini (loghat, panggilan, panjang). Jangan sebut nama orang kecuali "Saya" memang panggil begitu dalam group ini.
-- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan, wang, lokasi, janji, temu, atau anda tak pasti: handover=true dan reply KOSONG.
+- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan, wang, lokasi tepat, janji, temu, atau anda tak pasti: handover=true dan reply KOSONG.${personal ? "\n- Jika ditanya pemilik ada di mana, jawab ringkas pemilik ada di rumah sahaja (tanpa alamat atau butiran lain)." : ""}
 - Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG.
 ${guide ? "PANDUAN GAYA PEMILIK:\n" + guide + "\n" : ""}${NO_MODAL}`;
   const tool = { name: "balas", description: "Balasan dalam group.", input_schema: { type: "object", properties: { reply: { type: "string" }, handover: { type: "boolean" } }, required: ["reply", "handover"] } };

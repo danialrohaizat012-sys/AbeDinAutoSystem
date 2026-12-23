@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V220: nombor peribadi – soalan "di mana" dijawab "ada di rumah sahaja" (jumpa/datang/otw masih diserahkan kepada pemilik).
 // V207: nombor peribadi – pemilik menaip sendiri = AI senyap 5 minit (tiada aktif semula ikut follow-up); AI tak ulang ayat sama (semak kod + prompt); soalan lokasi/rancangan/jumpa = senyap.
 // V203: Ilmu AI – belajar sendiri setiap malam (?learn=, cron 11:07 malam) daripada chat staff hari itu; ilmu baharu menunggu kelulusan owner; owner dimaklumkan melalui WhatsApp. Hanya ilmu diluluskan digunakan AI.
 // V202: model AI WhatsApp = claude-haiku-5-5.
