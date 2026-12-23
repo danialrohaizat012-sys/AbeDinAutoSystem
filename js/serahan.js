@@ -44,6 +44,60 @@ const ALL = SECTIONS.flatMap(s => s.items);
 const isAeon = r => /aeon/i.test(r?.loan_lender || "");
 export const requiredKeys = r => ALL.filter(i => !i.optional && (!i.aeon || isAeon(r))).map(i => i.k);
 const BUCKET = "checklist-photos";
+const VIDEO_BUCKET = "serahan-video";
+const VIDEO_MAX_MB = 50;          // had bucket serahan-video
+const VIDEO_TARGET_MB = 10;       // video lebih besar dikecilkan sendiri sebelum dimuat naik
+const VIDEO_SOURCE_MAX_MB = 1000; // had fail asal yang boleh dipilih untuk dikecilkan
+
+// Kecilkan video dalam pelayar: main semula ke kanvas (maks 1280px) dan rakam semula dengan MediaRecorder
+// pada kadar data yang disasarkan ~9.5 MB. Masa proses lebih kurang sama dengan panjang video.
+export async function compressVideo(file, onProgress = () => {}) {
+  if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) throw new Error("Pelayar ini tidak boleh mengecilkan video");
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = url;
+  v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1";
+  document.body.appendChild(v);
+  let ac = null, stopped = false;
+  try {
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error("Video tidak dapat dibaca")); });
+    const dur = v.duration; if (!isFinite(dur) || dur <= 0) throw new Error("Tempoh video tidak sah");
+    const k = Math.min(1, 1280 / Math.max(v.videoWidth || 1280, v.videoHeight || 720));
+    const w = Math.max(2, Math.round((v.videoWidth || 1280) * k / 2) * 2), h = Math.max(2, Math.round((v.videoHeight || 720) * k / 2) * 2);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const cx = cv.getContext("2d");
+    const stream = cv.captureStream(30);
+    let withAudio = false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; ac = new AC();
+      const src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination(); src.connect(dest);
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await ac.resume(); withAudio = true;
+    } catch (_) {}
+    const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    const mimeType = types.find(t => MediaRecorder.isTypeSupported(t)) || "";
+    const vbps = Math.round(Math.min(2500000, Math.max(350000, (VIDEO_TARGET_MB * 0.95 * 8 * 1048576) / dur - (withAudio ? 96000 : 0))));
+    const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: vbps, audioBitsPerSecond: 96000 });
+    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise(res => { rec.onstop = res; });
+    const draw = () => {
+      if (stopped) return;
+      try { cx.drawImage(v, 0, 0, w, h); } catch (_) {}
+      onProgress(Math.min(0.99, v.currentTime / dur));
+      if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
+    };
+    rec.start(1000);
+    try { await v.play(); } catch (_) { v.muted = true; await v.play(); } // jika pelayar halang bunyi, teruskan tanpa bunyi
+    draw();
+    await new Promise((res, rej) => { v.onended = res; v.onerror = () => rej(new Error("Video terhenti semasa diproses")); });
+    stopped = true; cx.drawImage(v, 0, 0, w, h); rec.stop(); await done;
+    stream.getTracks().forEach(t => t.stop());
+    const type = (rec.mimeType || mimeType || "video/webm").split(";")[0];
+    const blob = new Blob(chunks, { type }); onProgress(1);
+    if (!blob.size) throw new Error("Hasil video kosong");
+    return new File([blob], "video." + (type.includes("mp4") ? "mp4" : "webm"), { type });
+  } finally {
+    stopped = true; try { v.pause(); } catch (_) {} v.remove(); URL.revokeObjectURL(url); try { ac && ac.close(); } catch (_) {}
+  }
+}
 
 const CSS = `
 :host{display:block;--bg:#0a0a09;--card:#151412;--fg:#f4efe2;--mute:#a69f8c;--line:#2e2a20;--soft:#1e1c17;--pri:#e8b10b;--pri-fg:#141000;
@@ -125,6 +179,7 @@ export function missing(r, st) {
   if (!r.sale_id) out.push("Rekod jualan (buat jualan di menu Jualan dahulu)");
   for (const k of requiredKeys(r)) if (st.items?.[k]?.v !== "ok") out.push(ALL.find(i => i.k === k).t);
   if ([0, 1, 2, 3].filter(i => st.photos?.[i]).length < 4) out.push("4 foto kereta");
+  if (!st.video) out.push("Video keseluruhan kereta");
   if (!/^\d+$/.test(String(st.info?.odometer || ""))) out.push("Bacaan odometer");
   if (!/^\d+(\.\d+)?$/.test(String(st.info?.aircond_temp || "").replace(",", "."))) out.push("Suhu aircond");
   return out;
@@ -194,16 +249,20 @@ export function mountSerahan(host, { client, profile } = {}) {
   function open(id) {
     cur = rows.find(r => r.key === id); if (!cur) return;
     const c = cur.check || {};
-    st = { id: c.id || null, status: c.status || "draf", items: autoItems(cur, c.items || {}), info: { ...(c.info || {}) }, photos: Array.isArray(c.photos) ? [...c.photos] : [], customer_photo: c.customer_photo || "", customer_signature: c.customer_signature || null, share_token: c.share_token || null, delivered_at: c.delivered_at, checked_by_name: c.checked_by_name };
+    st = { id: c.id || null, status: c.status || "draf", items: autoItems(cur, c.items || {}), info: { ...(c.info || {}) }, photos: Array.isArray(c.photos) ? [...c.photos] : [], video: c.video || "", customer_photo: c.customer_photo || "", customer_signature: c.customer_signature || null, share_token: c.share_token || null, delivered_at: c.delivered_at, checked_by_name: c.checked_by_name };
     if (!st.info.odometer && /^\d+$/.test(String(cur.do?.mileage || ""))) st.info.odometer = String(cur.do.mileage);
     if (!st.info.keys && cur.do?.keys) st.info.keys = String(cur.do.keys);
     dirty = false; urls = {}; drawEd(); loadPhotos();
   }
   const locked = () => st.status === "diserahkan";
   async function loadPhotos() {
-    const paths = [...st.photos, st.customer_photo].filter(p => p && !urls[p]); if (!paths.length) return;
+    const paths = [...st.photos].filter(p => p && !urls[p]);
+    if (!paths.length && !(st.video && !urls[st.video])) return;
+    if (!paths.length) { const v = await client.storage.from(VIDEO_BUCKET).createSignedUrl(st.video, 3600); if (v?.data?.signedUrl) urls[st.video] = v.data.signedUrl; if (cur) drawEd(); return; }
     const { data } = await client.storage.from(BUCKET).createSignedUrls(paths, 3600);
-    (data || []).forEach(d => { if (d.signedUrl) urls[d.path] = d.signedUrl; }); if (cur) drawEd();
+    (data || []).forEach(d => { if (d.signedUrl) urls[d.path] = d.signedUrl; });
+    if (st.video && !urls[st.video]) { const v = await client.storage.from(VIDEO_BUCKET).createSignedUrl(st.video, 3600); if (v?.data?.signedUrl) urls[st.video] = v.data.signedUrl; }
+    if (cur) drawEd();
   }
   function segFor(item) {
     const v = st.items[item.k]?.v || ""; const opts = item.optional ? [["ok", "OK"], ["ng", "Rosak"], ["na", "T/B"]] : [["ok", "OK"], ["ng", "Rosak"]];
@@ -237,7 +296,11 @@ export function mountSerahan(host, { client, profile } = {}) {
         <div class="g2"><label class="f">Odometer semasa serah (km)<input class="field" inputmode="numeric" data-info="odometer" value="${esc(st.info.odometer || "")}" ${done ? "disabled" : ""}></label></div>
         <p class="mute">Foto kereta (4 penjuru)</p>
         <div class="ph">${PHOTO_SLOTS.map(([k, l], i) => slot("car:" + i, l, st.photos[i])).join("")}</div>
-        <input type="file" accept="image/*" id="file" hidden></div>
+        <input type="file" accept="image/*" id="file" hidden>
+        <p class="mute">Video keseluruhan kereta (luar dan dalam, cadangan 30 hingga 60 saat). Video lebih ${VIDEO_TARGET_MB} MB dikecilkan secara automatik.</p>
+        ${st.video && urls[st.video] ? `<video src="${esc(urls[st.video])}" controls playsinline preload="metadata" style="width:100%;max-height:360px;border-radius:12px;background:#000"></video>` : ""}
+        ${done ? (st.video ? "" : `<p class="mute">Tiada video.</p>`) : `<div class="row"><button type="button" class="btn ${st.video ? "" : "pri"}" id="vidbtn">${st.video ? "↻ Tukar video" : "🎥 Rakam / pilih video"}</button>${st.video ? `<span class="pill p-ok">✓ Video disimpan</span>` : ""}<span class="mute" id="vidst"></span></div>`}
+        <input type="file" accept="video/*" id="vfile" hidden></div>
       <div class="card"><h3>Nota</h3><textarea class="field" rows="3" data-info="notes" placeholder="Nota tambahan untuk pelanggan" ${done ? "disabled" : ""}>${esc(st.info.notes || "")}</textarea></div>
     </div></div>
     <div class="foot"><div class="in2">
@@ -266,6 +329,7 @@ export function mountSerahan(host, { client, profile } = {}) {
       dirty = true; refreshFoot(); return;
     }
     if (b.dataset.photo) { photoTarget = b.dataset.photo; $("#file").click(); return; }
+    if (b.id === "vidbtn") { $("#vfile").click(); return; }
     if (b.id === "save") { await save("draf"); return; }
     if (b.id === "deliver") {
       const miss = missing(cur, st); const bad = Object.entries(st.items).filter(([, s]) => s?.v === "ng" && !String(s.note || "").trim());
@@ -301,11 +365,38 @@ export function mountSerahan(host, { client, profile } = {}) {
     } catch (err) { toast("Gagal muat naik: " + (err?.message || err)); }
     finally { busy = false; refreshFoot(); }
   });
+  $("#edh").addEventListener("change", async e => {
+    if (e.target.id !== "vfile") return; const f = e.target.files?.[0]; e.target.value = ""; if (!f || !cur) return;
+    if (!/^video\//.test(f.type || "video/")) { toast("Fail ini bukan video."); return; }
+    if (f.size > VIDEO_SOURCE_MAX_MB * 1048576) { toast(`Video terlalu besar (${Math.round(f.size / 1048576)} MB). Rakam lebih pendek.`); return; }
+    busy = true; const vs = $("#vidst"); const vb = $("#vidbtn"); if (vb) vb.disabled = true;
+    const setSt = t => { const el = $("#vidst"); if (el) el.textContent = t; };
+    let file = f;
+    if (f.size > VIDEO_TARGET_MB * 1048576) {
+      setSt(`Mengecilkan video ${Math.round(f.size / 1048576)} MB… 0%. Biar skrin terbuka.`);
+      try {
+        const small = await compressVideo(f, r => setSt(`Mengecilkan video ${Math.round(f.size / 1048576)} MB… ${Math.round(r * 100)}%. Biar skrin terbuka.`));
+        if (small.size < f.size) file = small;
+      } catch (err) { console.warn("compressVideo", err); }
+      if (file.size > VIDEO_MAX_MB * 1048576) { toast(`Video tidak dapat dikecilkan bawah ${VIDEO_MAX_MB} MB. Rakam video lebih pendek.`); busy = false; refreshFoot(); return; }
+    }
+    setSt(`Memuat naik video ${(file.size / 1048576).toFixed(1)} MB… jangan tutup halaman.`);
+    try {
+      const ext = (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
+      const path = `${cur.sale_id || "v-" + cur.vehicle?.id}/video-${Date.now()}.${ext}`;
+      const up = await client.storage.from(VIDEO_BUCKET).upload(path, file, { contentType: file.type || "video/mp4", upsert: false }); if (up.error) throw up.error;
+      const old = st.video; st.video = path; urls[path] = URL.createObjectURL(file); dirty = true;
+      await save("draf", true);
+      if (old && old !== path) client.storage.from(VIDEO_BUCKET).remove([old]).catch(() => {});
+      toast(file !== f ? `Video dikecilkan ${Math.round(f.size / 1048576)} MB → ${(file.size / 1048576).toFixed(1)} MB dan disimpan.` : "Video disimpan.");
+    } catch (err) { toast("Gagal muat naik video: " + (err?.message || err)); }
+    finally { busy = false; refreshFoot(); }
+  });
   async function save(status, quiet) {
     busy = true;
     const items = {}; for (const [k, s] of Object.entries(st.items)) if (s && s.v) items[k] = { v: s.v, ...(s.note ? { note: String(s.note).trim() } : {}), ...(s.auto ? { auto: s.auto } : {}) };
     const photos = [0, 1, 2, 3].map(i => st.photos[i] || null);
-    const payload = { sale_id: cur.sale_id || null, vehicle_id: cur.vehicle?.id || null, items, info: st.info, photos, status };
+    const payload = { sale_id: cur.sale_id || null, vehicle_id: cur.vehicle?.id || null, items, info: st.info, photos, video: st.video || null, status };
     if (st.id && !cur.sale_id) delete payload.sale_id; // jangan putuskan sambungan jika jualan baru dibuat ketika borang terbuka
     try {
       const q = st.id ? client.from("delivery_checks").update(payload).eq("id", st.id) : client.from("delivery_checks").insert(payload);
