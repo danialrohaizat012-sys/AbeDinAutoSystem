@@ -8,6 +8,7 @@ export const SECTIONS = [
     { k: "bayar", t: "Bayaran penuh / loan diluluskan" },
     { k: "geran", t: "Geran / dokumen pemilikan" },
     { k: "tukar_nama", t: "Tukar nama JPJ siap" },
+    { k: "b7", t: "Borang Puspakom B7 sudah diambil" },
     { k: "roadtax", t: "Roadtax aktif" },
     { k: "insurans", t: "Insurans aktif" },
     { k: "warranty", t: "Kad warranty AEON 1 tahun", aeon: true }
@@ -20,7 +21,7 @@ export const SECTIONS = [
   ]},
   { k: "fungsi", t: "Fungsi akhir", items: [
     { k: "amaran", t: "Tiada lampu amaran di dashboard" },
-    { k: "aircond", t: "Aircond sejuk" },
+    { k: "aircond", t: "Aircond sejuk", temp: true },
     { k: "lampu", t: "Lampu, signal dan hon" },
     { k: "elektrik", t: "Power window dan central lock" },
     { k: "brek", t: "Brek dan pandu uji ringkas" },
@@ -33,6 +34,7 @@ export const SECTIONS = [
   { k: "serah", t: "Serahan", items: [
     { k: "minyak", t: "Isi minyak RM50" },
     { k: "hamper", t: "Hamper diberi" },
+    { k: "minyak_wangi", t: "Minyak wangi diletak" },
     { k: "servis_next", t: "Servis seterusnya dicatat", service: true }
   ]}
 ];
@@ -123,6 +125,7 @@ export function missing(r, st) {
   if ([0, 1, 2, 3].filter(i => st.photos?.[i]).length < 4) out.push("4 foto kereta");
   if (!st.customer_photo) out.push("Foto pelanggan dengan kereta");
   if (!/^\d+$/.test(String(st.info?.odometer || ""))) out.push("Bacaan odometer");
+  if (!/^\d+(\.\d+)?$/.test(String(st.info?.aircond_temp || "").replace(",", "."))) out.push("Suhu aircond");
   if (!r.signed && !st.customer_signature) out.push("Tandatangan pelanggan");
   return out;
 }
@@ -149,6 +152,7 @@ export function mountSerahan(host, { client, profile } = {}) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${CSS}</style><div class="wrap" id="app"></div><div id="edh"></div>`;
   const $ = s => root.querySelector(s);
+  const myName = String(profile?.full_name || profile?.name || "Anda").trim() || "Anda";
   let rows = [], tab = "belum", qtext = "", days = 14, cur = null, st = null, urls = {}, busy = false, dirty = false;
   const toast = t => { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; root.appendChild(d); setTimeout(() => d.remove(), 2800); };
 
@@ -173,7 +177,7 @@ export function mountSerahan(host, { client, profile } = {}) {
       const items = autoItems(r, r.check?.items || {}); const p = progress(r, items); const done = r.check?.status === "diserahkan";
       const pill = done ? `<span class="pill p-ok">✓ Diserahkan ${esc(fmtDate(r.check.delivered_at))}</span>` : r.check ? `<span class="pill p-wt">Draf · ${p.done}/${p.total}</span>` : `<span class="pill p-na">Belum mula</span>`;
       return `<button class="it" data-id="${esc(r.sale_id)}"><div class="row"><b class="grow">${esc(carName(r))}</b>${pill}</div>
-        <div class="mute">${esc(r.vehicle?.plate || "")} · ${esc(r.customer?.name || "Pelanggan")} · Terjual ${esc(fmtDate(r.sold_at))}${r.loan_lender ? " · Loan " + esc(r.loan_lender) : r.price_type === "cash" ? " · Cash" : ""}</div>
+        <div class="mute">${esc(r.vehicle?.plate || "")} · ${esc(r.customer?.name || "Pelanggan")} · Terjual ${esc(fmtDate(r.sold_at))}${r.loan_lender ? " · Loan " + esc(r.loan_lender) : r.price_type === "cash" ? " · Cash" : ""}</div>${r.check?.checked_by_name ? `<div class="mute">👤 Disemak oleh ${esc(r.check.checked_by_name)}</div>` : ""}
         <div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></button>`;
     }).join("")}</div>` : `<div class="empty">${tab === "siap" ? "Belum ada kereta yang diserahkan dalam 120 hari lalu." : `Tiada jualan menunggu serahan dalam ${days === 365 ? "1 tahun" : days + " hari"} lalu.`}</div>`;
     $("#app").innerHTML = shell(body);
@@ -209,6 +213,7 @@ export function mountSerahan(host, { client, profile } = {}) {
     const s = st.items[item.k] || {};
     let extra = "";
     if (item.count) extra = `<div class="mini"><span class="mute">Bilangan kunci</span><input class="field" style="max-width:110px" inputmode="numeric" data-info="keys" value="${esc(st.info.keys || "")}" ${locked() ? "disabled" : ""}></div>`;
+    if (item.temp) extra = `<div class="mini"><span class="mute">Suhu angin aircond (°C)</span><input class="field" style="max-width:110px" inputmode="decimal" placeholder="cth 8" data-info="aircond_temp" value="${esc(st.info.aircond_temp || "")}" ${locked() ? "disabled" : ""}></div>`;
     if (item.service) extra = `<div class="mini" style="flex-wrap:wrap"><input class="field" style="flex:1 1 150px" inputmode="numeric" placeholder="Servis seterusnya (km)" data-info="next_km" value="${esc(st.info.next_km || "")}" ${locked() ? "disabled" : ""}><input class="field" style="flex:1 1 150px" type="date" data-info="next_date" value="${esc(st.info.next_date || "")}" ${locked() ? "disabled" : ""}></div>`;
     const note = s.v === "ng" ? `<input class="field note" placeholder="Nyatakan masalah (wajib)" data-note="${item.k}" value="${esc(s.note || "")}" ${locked() ? "disabled" : ""}>` : "";
     return `<div class="q"><div class="lb">${esc(item.t)}${item.optional ? ` <span class="mute">(tidak wajib)</span>` : ""}${s.auto && s.v === "ok" ? `<small>Auto: ${esc(s.auto)}</small>` : ""}</div>${segFor(item)}${extra}${note}</div>`;
@@ -221,7 +226,8 @@ export function mountSerahan(host, { client, profile } = {}) {
       : `<p class="mute">Minta pelanggan tandatangan di bawah${done ? "" : " (guna jari)"}.</p><canvas class="sig" id="sig" width="760" height="300"></canvas>${done ? "" : `<div class="row"><button type="button" class="btn" id="sigclr">Padam tandatangan</button></div>`}`;
     $("#edh").innerHTML = `<div class="ed"><div class="in">
       <div class="top"><div><p class="kick">SEMAKAN SERAHAN</p><h2>${esc(carName(cur))}</h2>
-        <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || "Pelanggan")} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) : esc(cur.price_type === "cash" ? "Cash" : "Jualan")} · Terjual ${esc(fmtDate(cur.sold_at))}</p></div>
+        <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || "Pelanggan")} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) : esc(cur.price_type === "cash" ? "Cash" : "Jualan")} · Terjual ${esc(fmtDate(cur.sold_at))}</p>
+        <p class="mute" style="margin-top:4px">👤 Disemak oleh: <b style="color:var(--fg)">${esc(st.checked_by_name || myName)}</b>${st.checked_by_name && st.checked_by_name !== myName && !done ? ` · simpan sekarang akan ditukar kepada ${esc(myName)}` : ""}</p></div>
         <button type="button" class="btn" id="close">Tutup</button></div>
       ${done ? `<div class="notice ok">✓ Diserahkan pada ${esc(fmtDate(st.delivered_at))}${st.checked_by_name ? " oleh " + esc(st.checked_by_name) : ""}.</div>` : ""}
       <div class="card"><div class="row"><b class="grow">${p.done} / ${p.total} item wajib lulus</b></div><div class="bar ${done ? "done" : ""}"><i style="width:${done ? 100 : Math.round(p.done / p.total * 100)}%"></i></div></div>
@@ -278,7 +284,7 @@ export function mountSerahan(host, { client, profile } = {}) {
   $("#edh").addEventListener("input", e => {
     const t = e.target; if (!st) return;
     if (t.dataset.info) {
-      let v = t.value; if (["keys", "odometer", "next_km"].includes(t.dataset.info)) { v = v.replace(/\D/g, ""); if (v !== t.value) t.value = v; }
+      let v = t.value; if (["keys", "odometer", "next_km"].includes(t.dataset.info)) { v = v.replace(/\D/g, ""); if (v !== t.value) t.value = v; } if (t.dataset.info === "aircond_temp") { v = v.replace(",", ".").replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 5); if (v !== t.value) t.value = v; }
       st.info[t.dataset.info] = v; dirty = true;
       if (t.dataset.info === "next_km" || t.dataset.info === "next_date") { const has = st.info.next_km || st.info.next_date; const cur2 = st.items.servis_next?.v; if (has && !cur2) st.items.servis_next = { v: "ok", auto: "Km / tarikh diisi" }; if (!has && st.items.servis_next?.auto) st.items.servis_next = {}; }
       updateFootOnly(); return;

@@ -40,7 +40,7 @@ li small{display:block;color:#b3261e;font-size:12.5px}
 <main id="main"><div class="box">Memuatkan laporan…</div></main>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SECTIONS } from './js/serahan.js?v=1';
+import { SECTIONS } from './js/serahan.js?v=2';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "long", year: "numeric" }); };
@@ -65,6 +65,7 @@ const fail = t => { $('main').innerHTML = `<div class="box"><h1 style="color:#16
           <div><p class="k">Odometer semasa serah</p><p class="v">${info.odometer ? Number(info.odometer).toLocaleString('en-MY') + ' km' : '-'}</p></div>
           <div><p class="k">Servis seterusnya</p><p class="v">${esc(svc || '-')}</p></div>
           <div><p class="k">Bilangan kunci</p><p class="v">${esc(info.keys || '-')}</p></div>
+          <div><p class="k">Suhu angin aircond</p><p class="v">${info.aircond_temp ? esc(info.aircond_temp) + ' °C' : '-'}</p></div>
           <div><p class="k">Disemak oleh</p><p class="v">${esc(r.checked_by_name || 'Abe Din Auto')}</p></div>
         </div></div>
       ${SECTIONS.map(s => `<div class="card"><h2>${esc(s.t)}</h2><ul>${s.items.filter(i => !i.aeon || aeon).filter(i => !(i.optional && !items[i.k]?.v)).map(i => `<li>${mark(items[i.k])}<span>${esc(i.t)}${items[i.k]?.v === 'ng' && items[i.k]?.note ? `<small>${esc(items[i.k].note)}</small>` : ''}</span></li>`).join('')}</ul></div>`).join('')}
