@@ -1,5 +1,5 @@
 // V211: AI dalam group WhatsApp – balas HANYA bila orang reply mesej pemilik atau mention/sebut nama pemilik.
-// Mesej group disimpan dalam wa_group_msgs (bukan inbox/kempen). Had 3 balasan AI sejam setiap group; AI diam 5 minit selepas pemilik bercakap dalam group.
+// Mesej group disimpan dalam wa_group_msgs (bukan inbox/kempen). Had 30 balasan AI sejam setiap group (V222); AI diam 5 minit selepas pemilik bercakap dalam group.
 import { bocorArahan, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, similar } from "./ai-teks.ts";
 
 type Deps = { admin: any; askTool: any; waha: () => Promise<{ call: any }>; sleep: (ms: number) => Promise<unknown> };
@@ -67,7 +67,7 @@ export async function handleGroup(d: Deps, session: string, phone: string | null
   const latestSame = hist.find((h: any) => !h.from_me && h.sender === sender);
   if (latestSame && latestSame.id !== row.id) return;
   const { count } = await d.admin.from("wa_group_msgs").select("id", { count: "exact", head: true }).eq("session", session).eq("group_id", gid).eq("auto", "ai").gte("created_at", new Date(Date.now() - 3600e3).toISOString());
-  if ((count || 0) >= 3) return;
+  if ((count || 0) >= 30) return; // V222: had 30 balasan AI sejam setiap group (dahulu 3)
 
   const transcript = hist.slice().reverse().map((h: any) => `${h.from_me ? (h.auto ? "Saya (balasan auto, JANGAN tiru)" : "Saya") : (h.sender_name || "Ahli " + digits(h.sender).slice(-4))}${h.id === row.id ? " [MESEJ YANG PERLU DIBALAS]" : ""}: ${String(h.body || "").trim().slice(0, 300) || "(media)"}`).join("\n");
   const mine = hist.filter((h: any) => h.from_me && !h.auto && h.body).map((h: any) => "- " + String(h.body).slice(0, 150)).join("\n");
