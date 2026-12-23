@@ -1,6 +1,7 @@
 // Abe Din Auto – Semakan Serahan (V213): semakan akhir sebelum kereta diserahkan kepada pelanggan.
 // Jadual: delivery_checks. Senarai jualan dibaca melalui RPC serahan_list(p_days) kerana staff Operasi tidak boleh baca jadual sales.
 // Foto: bucket checklist-photos, folder serahan/<sale_id>/. Laporan pelanggan: serahan-laporan.html?t=<share_token>.
+// Semakan staff sahaja (tiada tandatangan pelanggan sejak V217).
 // Akses: owner, operations, sales_advisor. Item wajib disemak semula di pelayan (trigger delivery_checks_before).
 
 export const SECTIONS = [
@@ -124,10 +125,8 @@ export function missing(r, st) {
   if (!r.sale_id) out.push("Rekod jualan (buat jualan di menu Jualan dahulu)");
   for (const k of requiredKeys(r)) if (st.items?.[k]?.v !== "ok") out.push(ALL.find(i => i.k === k).t);
   if ([0, 1, 2, 3].filter(i => st.photos?.[i]).length < 4) out.push("4 foto kereta");
-  if (!st.customer_photo) out.push("Foto pelanggan dengan kereta");
   if (!/^\d+$/.test(String(st.info?.odometer || ""))) out.push("Bacaan odometer");
   if (!/^\d+(\.\d+)?$/.test(String(st.info?.aircond_temp || "").replace(",", "."))) out.push("Suhu aircond");
-  if (!r.signed && !st.customer_signature) out.push("Tandatangan pelanggan");
   return out;
 }
 async function shrink(file, max = 1600, q = 0.8) {
@@ -225,8 +224,6 @@ export function mountSerahan(host, { client, profile } = {}) {
     if (!cur) { $("#edh").innerHTML = ""; return; }
     const p = progress(cur, st.items); const miss = missing(cur, st); const done = locked();
     const slot = (key, label, path) => `<button type="button" class="slot ${path ? "has" : ""}" data-photo="${key}" ${done ? "disabled" : ""}>${path && urls[path] ? `<img src="${esc(urls[path])}" alt="">` : ""}<span>${path ? "✓ " : "+ "}${esc(label)}</span></button>`;
-    const sigBlock = cur.signed ? `<p class="mute">Pelanggan sudah menandatangani melalui DO atau Invois. Tandatangan yang sama diguna.</p><canvas class="sig" id="sigv" width="760" height="300"></canvas>`
-      : `<p class="mute">Minta pelanggan tandatangan di bawah${done ? "" : " (guna jari)"}.</p><canvas class="sig" id="sig" width="760" height="300"></canvas>${done ? "" : `<div class="row"><button type="button" class="btn" id="sigclr">Padam tandatangan</button></div>`}`;
     $("#edh").innerHTML = `<div class="ed"><div class="in">
       <div class="top"><div><p class="kick">SEMAKAN SERAHAN</p><h2>${esc(carName(cur))}</h2>
         <p class="mute">${esc(cur.vehicle?.plate || "")} · ${esc(cur.customer?.name || (cur.sale_status === "tempahan" ? "Belum ada jualan" : "Pelanggan"))} · ${cur.loan_lender ? "Loan " + esc(cur.loan_lender) + " · " : cur.price_type === "cash" ? "Cash · " : ""}${cur.sale_status === "tempahan" ? "Ditempah" : cur.sale_status === "reserved" ? "Reserved" : "Terjual"} ${esc(fmtDate(cur.sold_at))}</p>
@@ -240,10 +237,7 @@ export function mountSerahan(host, { client, profile } = {}) {
         <div class="g2"><label class="f">Odometer semasa serah (km)<input class="field" inputmode="numeric" data-info="odometer" value="${esc(st.info.odometer || "")}" ${done ? "disabled" : ""}></label></div>
         <p class="mute">Foto kereta (4 penjuru)</p>
         <div class="ph">${PHOTO_SLOTS.map(([k, l], i) => slot("car:" + i, l, st.photos[i])).join("")}</div>
-        <p class="mute">Foto pelanggan dengan kereta</p>
-        <div class="ph">${slot("cust", "Pelanggan", st.customer_photo)}</div>
         <input type="file" accept="image/*" id="file" hidden></div>
-      <div class="card"><h3>${SECTIONS.length + 2}. Tandatangan pelanggan</h3>${sigBlock}</div>
       <div class="card"><h3>Nota</h3><textarea class="field" rows="3" data-info="notes" placeholder="Nota tambahan untuk pelanggan" ${done ? "disabled" : ""}>${esc(st.info.notes || "")}</textarea></div>
     </div></div>
     <div class="foot"><div class="in2">
@@ -251,8 +245,6 @@ export function mountSerahan(host, { client, profile } = {}) {
         : `<button type="button" class="btn" id="save">Simpan draf</button><button type="button" class="btn ok" id="deliver">✓ Tanda Diserahkan</button>
            ${miss.length ? `<span class="miss">Belum lengkap: ${esc(miss.slice(0, 4).join(", "))}${miss.length > 4 ? ` dan ${miss.length - 4} lagi` : ""}</span>` : `<span class="miss" style="color:#8ee0ad">Semua lengkap. Sedia untuk diserahkan.</span>`}`}
     </div></div>`;
-    const sv = $("#sigv"); if (sv) drawStrokes(sv, cur.signature);
-    const sc = $("#sig"); if (sc) { drawStrokes(sc, st.customer_signature); if (!done) bindPad(sc); }
   }
   function bindPad(cv) {
     let drawing = null;
@@ -274,7 +266,6 @@ export function mountSerahan(host, { client, profile } = {}) {
       dirty = true; refreshFoot(); return;
     }
     if (b.dataset.photo) { photoTarget = b.dataset.photo; $("#file").click(); return; }
-    if (b.id === "sigclr") { st.customer_signature = null; dirty = true; refreshFoot(); return; }
     if (b.id === "save") { await save("draf"); return; }
     if (b.id === "deliver") {
       const miss = missing(cur, st); const bad = Object.entries(st.items).filter(([, s]) => s?.v === "ng" && !String(s.note || "").trim());
@@ -314,7 +305,7 @@ export function mountSerahan(host, { client, profile } = {}) {
     busy = true;
     const items = {}; for (const [k, s] of Object.entries(st.items)) if (s && s.v) items[k] = { v: s.v, ...(s.note ? { note: String(s.note).trim() } : {}), ...(s.auto ? { auto: s.auto } : {}) };
     const photos = [0, 1, 2, 3].map(i => st.photos[i] || null);
-    const payload = { sale_id: cur.sale_id || null, vehicle_id: cur.vehicle?.id || null, items, info: st.info, photos, customer_photo: st.customer_photo || null, customer_signature: cur.signed ? null : (st.customer_signature?.length ? st.customer_signature : null), status };
+    const payload = { sale_id: cur.sale_id || null, vehicle_id: cur.vehicle?.id || null, items, info: st.info, photos, status };
     if (st.id && !cur.sale_id) delete payload.sale_id; // jangan putuskan sambungan jika jualan baru dibuat ketika borang terbuka
     try {
       const q = st.id ? client.from("delivery_checks").update(payload).eq("id", st.id) : client.from("delivery_checks").insert(payload);

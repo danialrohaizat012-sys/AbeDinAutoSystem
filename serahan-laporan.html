@@ -40,7 +40,7 @@ li small{display:block;color:#b3261e;font-size:12.5px}
 <main id="main"><div class="box">Memuatkan laporan…</div></main>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SECTIONS } from './js/serahan.js?v=4';
+import { SECTIONS } from './js/serahan.js?v=6';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "long", year: "numeric" }); };
