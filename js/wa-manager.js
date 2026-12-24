@@ -202,7 +202,7 @@ async function openChat(id, quiet) {
   const th = $('ix-th'); if (!th) return;
   const atBottom = !same || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.replaceChildren();
-  for (const x of (msgs || []).reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'ai' ? ' · 🤖 AI' : ''))); th.append(e); }
+  for (const x of (msgs || []).reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'bot' ? ' · 🤖 bot lain' : x.auto === 'ai' ? ' · 🤖 AI' : ''))); th.append(e); }
   if (!msgs?.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
   if (atBottom) th.scrollTop = th.scrollHeight;
   if (c.unread) await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id);

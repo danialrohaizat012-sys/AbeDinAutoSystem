@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V237: AI kedai menaip pendek macam salesman (GAYA_SALES + pemendek); mesej AI WhatsApp Business ditanda auto=bot (bukan staff).
 // V236: AI belajar setiap jam daripada chat staff; ilmu selamat & terbukti terus dipakai, ilmu berisiko (wang, waranti, janji, bercanggah) tunggu owner.
 // V235: Follow-up AI sentiasa langkau pelanggan yang ada label WhatsApp (senarai, pratonton dan semasa hantar).
 // V234: tukar label pada chat dari sistem -> ikut bertukar pada telefon (tindakan label_chat).
@@ -31,7 +32,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -264,17 +265,25 @@ async function stockText() {
   });
   return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok available)";
 }
-async function runAi(session: string, chatId: string, myAt: string) {
+// V237: jaring keselamatan – jika AI masih menulis panjang, ringkaskan sekali tanpa menambah fakta
+const PANJANG = 170;
+async function pendekkan(t: string, soalan: string) {
+  if (t.length <= PANJANG || /dokumen|document|senarai|list|syarat|alamat|lokasi|address/i.test(soalan)) return t;
+  const o = await askTool("Pendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 25 patah perkataan). Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
+    { name: "pendek", description: "Mesej pendek.", input_schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] } }, 400).catch(() => null);
+  const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
+}
+async function runAi(session: string, chatId: string, myAt: string, uji = false): Promise<any> {
   const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit,ai_guide").eq("id", 1).single();
   if (!s?.ai_enabled) return;
   const { data: sa } = await admin.from("wa_session_ai").select("*").eq("session", session).maybeSingle();
   if (sa && !sa.enabled) return;
   const personal = sa?.profile === "peribadi";
   const guide = sa?.guide || (personal ? null : s.ai_guide);
-  await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
+  if (!uji) await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
   const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c || c.opted_out || (c.ai_paused_until && new Date(c.ai_paused_until) > new Date())) return;
-  const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(40);
+  const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).lte("created_at", uji ? myAt : "9999-12-31").order("created_at", { ascending: false }).limit(40);
   // hanya pengendali mesej masuk terakhir yang membalas, dan hanya jika belum ada balasan selepasnya
   if (!hist?.length || hist[0].direction !== "in" || new Date(hist[0].created_at).getTime() !== new Date(myAt).getTime()) return;
   const dayStart = new Date(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
@@ -282,11 +291,11 @@ async function runAi(session: string, chatId: string, myAt: string) {
     admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").gte("created_at", dayStart),
     admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").eq("session", session).eq("chat_id", chatId).gte("created_at", new Date(Date.now() - 3600e3).toISOString()),
   ]);
-  if ((today || 0) >= s.ai_daily_limit) return;
-  if ((hour || 0) >= 8) { await handover(c, "AI capai had 8 balasan sejam untuk pelanggan ini"); return; }
+  if (!uji && (today || 0) >= s.ai_daily_limit) return;
+  if (!uji && (hour || 0) >= 8) { await handover(c, "AI capai had 8 balasan sejam untuk pelanggan ini"); return; }
   const { key, model } = await aiConfig();
   if (!key) return;
-  const kenal = await kenalChat(admin, askTool, c, personal).catch((e) => { console.error("kenal:", String(e)); return c.ai_kenal || ""; });
+  const kenal = uji ? c.ai_kenal || "" : await kenalChat(admin, askTool, c, personal).catch((e) => { console.error("kenal:", String(e)); return c.ai_kenal || ""; });
   // Rujukan gaya khas orang ini: mesej lama yang ditulis sendiri oleh pemilik/staff (bukan AI/kempen) dalam chat ini, sebelum transkrip semasa
   const oldest = hist[hist.length - 1]?.created_at;
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
@@ -299,7 +308,7 @@ async function runAi(session: string, chatId: string, myAt: string) {
 ${await stockText()}`;
   const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
   const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
-    reply: { type: "string", description: "Mesej WhatsApp untuk dihantar kepada pelanggan" },
+    reply: { type: "string", description: personal ? "Mesej WhatsApp untuk dihantar" : "Mesej WhatsApp pendek, biasanya 3-15 patah perkataan, macam salesman menaip di telefon" },
     handover: { type: "boolean" }, handover_reason: { type: "string" },
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
@@ -307,12 +316,14 @@ ${await stockText()}`;
   }, required: ["reply", "handover", "temperature", "stage"] } };
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 1500, system: system + perChat + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: staffCtx + (kenal ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
   if (!out) return;
+  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")), asal: String(out.reply || "").length, handover: !!out.handover };
+  if (!personal) out.reply = await pendekkan(String(out.reply || "").trim(), String(hist[0].body || ""));
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -397,7 +408,7 @@ async function aiFollowup(ct: any, goal: string | null) {
   const fmtD = (d: string) => new Date(d).toLocaleDateString("ms-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short" });
   const transcript = hist.map((m: any) => `[${fmtD(m.created_at)}] ` + (m.direction === "in" ? "Pelanggan: " : "Kedai: ") + (String(m.body || "").trim() || "(gambar/media)").slice(0, 500)).join("\n");
   const system = `Anda menulis SATU mesej WhatsApp susulan (follow-up) bagi pihak ABE DIN AUTO ("King Axia"), kedai kereta terpakai di Kg Kenali, Kubang Kerian, Kota Bharu, Kelantan (Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup; katalog www.abedinauto.my) kepada pelanggan yang pernah mesej kedai tetapi perbualan terhenti.
-Gaya: Bahasa Melayu Malaysia santai dan mesra, 1–3 ayat, emoji sedikit, panggil nama pertama pelanggan jika ada. Jangan guna bahasa Indonesia. Jangan sebut anda AI.
+Gaya: Bahasa Melayu Malaysia santai macam salesman menaip di telefon: 1–2 ayat pendek, bawah 25 patah perkataan, biasanya tanpa emoji, tanpa *bold*, tanpa ayat skrip ("terima kasih kerana", "jangan risau"). Boleh sebut nama pertama sekali. Jangan guna bahasa Indonesia. Jangan sebut anda AI.
 Peribadikan: rujuk apa yang pelanggan tanya/cari dahulu. Jika ada kereta dalam STOK SEMASA yang sepadan dengan keperluan pelanggan, sebut satu dengan anggaran ansuran/harga. Akhiri dengan satu soalan mudah atau ajakan datang tengok.
 Untuk loan, ansuran sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses; untuk cash, harga kereta sahaja. Guna HANYA stok di bawah; jangan reka harga atau kereta. Jangan janji diskaun, harga akhir atau kelulusan loan.
 skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi, mesej terakhir pelanggan masih belum dijawab kedai (staff perlu jawab dahulu), perbualan spam/salah nombor/bukan pelanggan kereta, atau tiada cukup konteks untuk follow-up yang sopan.
@@ -405,7 +416,8 @@ ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${awa
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
     { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 1500);
-  return { skip: !!out.skip || !String(out.message || "").trim(), reason: String(out.reason || "").slice(0, 200), message: String(out.message || "").trim().slice(0, 1200) };
+  const msg = out.skip ? "" : await pendekkan(String(out.message || "").trim(), "(mesej susulan)");
+  return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
@@ -566,7 +578,9 @@ async function handleHook(ev: any) {
     const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
     const upd: Record<string, unknown> = { unread: 0 };
     let fu: boolean | null = null;
-    if (!same) { // staff menaip dari telefon: rekod; follow-up -> AI aktif, balasan biasa -> jeda 12 jam
+    if (!same && mesejBot(m.id, body)) { // V237: AI WhatsApp Business / borang automatik, bukan staff
+      await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null, auto: "bot" }).then(() => null, () => null);
+    } else if (!same) { // staff menaip dari telefon: rekod; follow-up -> AI aktif, balasan biasa -> jeda 12 jam
       fu = await isFollowup(session, chatId);
       await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body, waha_id: m.id || null }).then(() => null, () => null);
     }
@@ -694,6 +708,10 @@ Deno.serve(async (req) => {
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
+      if (kq && url.searchParams.get("uji")) { // V237: uji gaya balasan pada mesej pelanggan sebenar; TIADA mesej dihantar dan tiada data diubah
+        const { data: xs } = await admin.from("wa_messages").select("chat_id,created_at").eq("session", "hq").eq("direction", "in").not("body", "is", null).neq("body", "").order("created_at", { ascending: false }).range(0, 59);
+        const pick = (xs || []).filter((_: any, i: number) => i % 5 === 0).slice(0, 12); return json(await Promise.all(pick.map((x: any) => runAi("hq", x.chat_id, x.created_at, true).catch((e: any) => ({ ralat: String(e?.message || e) })))));
+      }
       if (lbl) return json(await labelsCron());
       if (kq) { const ss = url.searchParams.get("s"); return json(await kenalBanyak(admin, askTool, ss && SESSION.test(ss) ? ss : null, isPeribadi, "aktif", 12)); }
       if (learn && url.searchParams.get("jam")) return json(await learnKnowledge(false, true));

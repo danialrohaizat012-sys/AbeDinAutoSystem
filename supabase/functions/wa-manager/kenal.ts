@@ -12,7 +12,7 @@ export async function kenalChat(admin: any, askTool: any, c: any, personal: bool
   const lines: string[] = [];
   let len = 0;
   for (const m of data || []) {
-    if (m.auto === "ai") continue; // jangan belajar daripada balasan AI sendiri
+    if (m.auto === "ai" || m.auto === "bot") continue; // jangan belajar daripada balasan AI sendiri
     const t = String(m.body || "").trim();
     if (!t) continue;
     const d = new Date(new Date(m.created_at).getTime() + 8 * 3600e3).toISOString().slice(5, 10).split("-").reverse().join("/");
