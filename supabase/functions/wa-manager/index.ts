@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V239: AI tak hantar jika staff membalas semasa AI "menaip"; AI yang dimatikan manual kekal mati sehingga staff hidupkan.
 // V238: Kawalan Masa – promosi dan AI chat ikut jadual berasingan (wa_waktu_buka).
 // V237: AI kedai menaip pendek macam salesman (GAYA_SALES + pemendek); mesej AI WhatsApp Business ditanda auto=bot (bukan staff).
 // V236: AI belajar setiap jam daripada chat staff; ilmu selamat & terbukti terus dipakai, ilmu berisiko (wang, waranti, janji, bercanggah) tunggu owner.
@@ -87,10 +88,11 @@ async function syncStatus(call: any, session: string) {
 }
 const ensureContact = (session: string, chatId: string) =>
   admin.from("wa_contacts").upsert({ session, chat_id: chatId, phone: /@lid$/.test(chatId) ? null : "+" + phoneOf(chatId) }, { onConflict: "session,chat_id", ignoreDuplicates: true });
-async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null) {
+async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null, masih?: () => Promise<boolean>) {
   await call("POST", "/api/startTyping", { session, chatId }).catch(() => null);
   await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
   await call("POST", "/api/stopTyping", { session, chatId }).catch(() => null);
+  if (masih && !(await masih())) return { ok: false, status: 0, json: null, text: "batal", batal: true }; // V239: staff sudah membalas / pelanggan tulis lagi
   await ensureContact(session, chatId);
   // Simpan dahulu supaya webhook fromMe tahu mesej ini dari sistem (bukan staff menaip di telefon)
   const { data: row } = await admin.from("wa_messages").insert({ session, chat_id: chatId, direction: "out", body: text, sent_by: by, auto }).select("id").single();
@@ -348,7 +350,10 @@ ${await stockText()}`;
     if (personal) { await handover(c, "AI hampir ulang ayat sama – pemilik sila balas sendiri"); return; }
     out.handover = true; out.handover_reason = out.handover_reason || "AI hampir ulang ayat sama";
   }
-  if (text) { const { call } = await waha(); await sendText(call, session, chatId, text, null, "ai"); }
+  if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
+    const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);
+    return !!l?.[0] && new Date(l[0].created_at).getTime() === new Date(myAt).getTime() && !k?.opted_out && !(k?.ai_paused_until && new Date(k.ai_paused_until) > new Date());
+  }); if (sent?.batal) return; }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
 const isPeribadi = async (s: string) => (await admin.from("wa_session_ai").select("profile").eq("session", s).maybeSingle()).data?.profile === "peribadi";
@@ -404,6 +409,7 @@ function followupQuery(session: string, stages: string[], silentDays: number) {
 }
 async function aiFollowup(ct: any, goal: string | null) {
   if (ct.labels?.length) return { skip: true, reason: "Pelanggan ada label WhatsApp" };
+  if (ct.ai_paused_until && new Date(ct.ai_paused_until) > new Date()) return { skip: true, reason: "AI dimatikan untuk chat ini" };
   if (["beli", "tak_jadi"].includes(ct.stage)) return { skip: true, reason: "Peringkat " + ct.stage };
   const { data: s } = await admin.from("wa_settings").select("ai_extra,ai_guide").eq("id", 1).single();
   const { data: ms } = await admin.from("wa_messages").select("direction,body,created_at").eq("session", ct.session).eq("chat_id", ct.chat_id).order("created_at", { ascending: false }).limit(20);
@@ -438,9 +444,9 @@ async function isFollowup(session: string, chatId: string) {
 async function afterStaffSend(session: string, chatId: string, followup: boolean) {
   const { data: c } = await admin.from("wa_contacts").select("id,stage,tags").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c) return;
-  const upd: any = { ai_paused_until: null };
+  const upd: any = {}; // V239: jangan hidupkan semula AI yang staff matikan sendiri
   if (followup && !["booking", "beli"].includes(c.stage)) upd.tags = (c.tags || []).filter((t: string) => t !== "perlu-staff");
-  await admin.from("wa_contacts").update(upd).eq("id", c.id);
+  if (Object.keys(upd).length) await admin.from("wa_contacts").update(upd).eq("id", c.id);
 }
 const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch((e) => console.error("background:", String(e?.stack || e)))); else return p; };
 

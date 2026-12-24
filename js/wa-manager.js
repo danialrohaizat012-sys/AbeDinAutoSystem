@@ -231,14 +231,14 @@ function buildChat(c) {
   const r5 = mk('div', 'row'), aiPill = mk('span', 'pill', '🤖 …');
   client.rpc('wa_ai_on').then(({ data: on }) => {
     if (!on) { aiPill.className = 'pill bad'; aiPill.textContent = '🤖 AI chatbot DIMATIKAN – hidupkan di Tetapan'; }
-    else if (aiPaused(c)) { aiPill.className = 'pill warn'; aiPill.textContent = '🤖 AI dijeda untuk chat ini hingga ' + fmt(c.ai_paused_until); }
+    else if (aiPaused(c)) { aiPill.className = 'pill warn'; aiPill.textContent = '🤖 AI dimatikan untuk chat ini' + (new Date(c.ai_paused_until).getFullYear() > 2090 ? '' : ' hingga ' + fmt(c.ai_paused_until)); }
     else { aiPill.className = 'pill ok'; aiPill.textContent = '🤖 AI aktif untuk chat ini'; }
   });
   r5.append(aiPill);
   if ((c.tags || []).includes('perlu-staff')) r5.append(mk('span', 'pill y', '🙋 Perlu staff'));
   r5.append(mk('span', 'sp'), aiPaused(c)
-    ? btn('Sambung AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; await reopen(c.id); })
-    : btn('Jeda AI', 'sm', async () => { const u = new Date(Date.now() + 24 * 3600e3).toISOString(); const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
+    ? btn('Hidupkan AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; await reopen(c.id); })
+    : btn('Matikan AI', 'sm', async () => { const u = '2099-12-31T00:00:00.000Z'; const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
   hd.append(r1, r5);
   if (c.ai_note) { const n = mk('div', 'mut', '📝 ' + c.ai_note); n.style.fontSize = '12px'; hd.append(n); }
   const th = mk('div', 'thread'); th.id = 'ix-th';
@@ -314,7 +314,7 @@ function buildPanel(c) {
   nxt.append(mk('div', 'mut', c.follow_up_at ? (new Date(c.follow_up_at) <= new Date() ? '⚠ Follow-up tertunggak' : 'Peringatan follow-up ditetapkan') : '+ Tetapkan peringatan follow-up'), fu);
   if (c.follow_up_at) { const done = btn('✓ Follow-up selesai', 'sm', async () => {
     const patch = { follow_up_at: null };
-    if (!['booking', 'beli'].includes(c.stage)) { patch.ai_paused_until = null; patch.tags = (c.tags || []).filter((t) => t !== 'perlu-staff'); } // selepas follow-up, AI sambung jawab balasan pelanggan
+    if (!['booking', 'beli'].includes(c.stage)) { patch.tags = (c.tags || []).filter((t) => t !== 'perlu-staff'); } // selepas follow-up, AI sambung jawab balasan pelanggan
     await upd(patch); await reopen(c.id);
   }); done.style.marginTop = '8px'; nxt.append(done); }
   p.append(nxt);
@@ -969,7 +969,7 @@ async function vTetapan(m) {
   const aiR = mk('div', 'row'); aiR.style.marginTop = '8px';
   aiR.append(mk('span', 'mut', 'Had balasan AI sehari'), aiLim, mk('span', 'sp'), btn('Simpan AI', 'pri', async () => { const { error } = await client.rpc('wa_ai_set', { p_enabled: aiOn.checked, p_extra: aiEx.value, p_limit: +aiLim.value }); if (error) throw error; const { data: on } = await client.rpc('wa_ai_on'); aiSt.className = 'pill ' + (on ? 'ok' : 'bad'); aiSt.textContent = on ? 'HIDUP' : 'MATI'; alert(on ? 'AI chatbot DIHIDUPKAN. Ia akan membalas mesej pelanggan yang masuk selepas ini.' : 'AI chatbot dimatikan.'); }));
   const aiSt = mk('span', 'pill ' + (s.ai_enabled ? 'ok' : 'bad'), s.ai_enabled ? 'HIDUP' : 'MATI'); const aiH = mk('div', 'row'); aiH.append(mk('b', '', '🤖 AI chatbot'), aiSt);
-  ai.append(aiH, mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff, AI dijeda 24 jam) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI berhenti untuk chat itu selama 12 jam.'), aiL, aiEx, aiR);
+  ai.append(aiH, mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI senyap sehingga pelanggan mesej semula, kemudian AI sambung. Untuk matikan AI pada satu chat, buka chat itu dan tekan Matikan AI; ia kekal mati sehingga dihidupkan semula.'), aiL, aiEx, aiR);
   m.append(ai);
   // --- AI ikut nombor ---
   await loadSessions();
@@ -984,7 +984,6 @@ async function vTetapan(m) {
     r1.append(mk('b', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')), prof, el, mk('span', 'sp'), btn('Simpan', 'pri sm', async () => {
       const { error } = await client.rpc('wa_session_ai_set', { p_session: x.session, p_profile: prof.value, p_enabled: en.checked, p_persona: per.value });
       if (error) throw error;
-      if (en.checked) await client.from('wa_contacts').update({ ai_paused_until: null }).eq('session', x.session).gt('ai_paused_until', new Date(Date.now() + 2 * 864e5).toISOString());
       await loadSessions();
       alert('Disimpan: ' + x.label + ' = ' + (prof.value === 'peribadi' ? 'Peribadi' : 'Perniagaan') + ', AI ' + (en.checked ? 'AKTIF' : 'MATI') + (prof.value === 'peribadi' && en.checked && !sessAi[x.session]?.guide ? '.\n\nNota: nombor ini belum ada panduan gaya sendiri. Jalankan "Belajar dari chat lama" untuk nombor ini dahulu supaya AI tiru gaya anda.' : '.'));
     }));
