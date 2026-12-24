@@ -39,7 +39,7 @@ function page(car) {
   const name = [car.make, car.model, car.model_year].filter(Boolean).join(' ');
   const price = car.asking_price ? rm0(car.asking_price) : '';
   const title = [name, price].filter(Boolean).join(' – ') + ' | Abe Din Auto';
-  const bits = [car.model_year && 'Tahun ' + car.model_year, car.mileage_km && Number(car.mileage_km).toLocaleString('en-MY') + ' km', price && 'Harga ' + price];
+  const bits = [car.model_year && 'Tahun ' + car.model_year, price && 'Harga ' + price];
   const desc = bits.filter(Boolean).join(' · ') + '. Tekan untuk lihat gambar & maklumat penuh di Abe Din Auto, Kota Bharu.';
   const img = coverOf(car);
   const url = SITE + '/k/' + encodeURIComponent(id) + '/';

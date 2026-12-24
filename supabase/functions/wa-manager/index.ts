@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V242: AI tidak sebut mileage; setiap model yang disebut disertakan pautan katalog (medan kereta -> pautan oleh kod, disahkan dengan stok).
 // V241: masa menunggu AI ditetapkan owner (ai_tunggu_saat); lebih 60 saat guna giliran wa_ai_giliran + cron ?giliran=.
 // V240: AI balas paling awal 15 saat selepas mesej pelanggan (semua nombor) dan tanda "sedang menaip" jelas kelihatan.
 // V239: AI tak hantar jika staff membalas semasa AI "menaip"; AI yang dimatikan manual kekal mati sehingga staff hidupkan.
@@ -264,7 +265,7 @@ async function aiConfig() {
 // loan = loan_price (atau cash); anggaran bulanan = angka "Dari RM X / bulan" pada kad katalog (monthly_installment).
 // Kereta tanpa angka ansuran pada kad = jualan CASH SAHAJA.
 async function stockText() {
-  const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,mileage_km,asking_price,promo_price,loan_price,monthly_installment")
+  const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,asking_price,promo_price,loan_price,monthly_installment")
     .eq("is_published", true).eq("catalogue_status", "available").order("make").order("model").order("model_year", { ascending: false }).limit(400);
   const rm = (v: number) => "RM" + Math.round(v).toLocaleString("en-MY");
   const lines = (cars || []).map((c: any) => {
@@ -272,9 +273,20 @@ async function stockText() {
     const cash = promo > 0 && base > 0 && promo < base ? promo : base;
     const loanP = Number(c.loan_price || 0) || cash;
     const card = Number(c.monthly_installment || 0);
-    return `- ${c.make} ${c.model} ${c.model_year || ""} | ${c.mileage_km ? Number(c.mileage_km).toLocaleString("en-MY") + "km" : "km -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | www.abedinauto.my/k/${encodeURIComponent(c.vehicle_id || "")}/`;
+    return `- ${c.make} ${c.model} ${c.model_year || ""} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | id ${c.vehicle_id || "-"}`;
   });
-  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok available)";
+  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Setiap kali anda sebut atau cadangkan kereta tertentu daripada senarai ini, isi id kereta itu dalam medan "kereta" (paling banyak 2); sistem akan letak pautan gambar/detail secara automatik di bawah mesej, jadi JANGAN tulis id atau pautan /k/ sendiri. JANGAN SEBUT MILEAGE / km / batu perjalanan langsung, walaupun ada dalam chat lama. Jika pelanggan sendiri tanya mileage, jangan beri angka: cakap staff akan check dan maklumkan, handover=true.` : "(tiada stok available)";
+}
+// V242: buang angka mileage dan letak pautan kereta yang disebut
+const buangKm = (t: string) => t.replace(/\s*[(\[]?\s*(?:mileage|milage|batu|perbatuan)?\s*:?\s*(?:\d{1,3}(?:[,. ]\d{3})+|\d{4,6}|\d{2,3}k)\s*(?:km|kilometer)\b(?:\s*[)\]])?/gi, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/\s+([,.?!])/g, "$1").replace(/,\s*,/g, ",").replace(/^[\s,;]+/, "").trim();
+async function letakPautan(t: string, ids: unknown, sudah: string) {
+  const minta = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x).trim().toUpperCase()).filter((x) => /^[A-Z0-9-]{3,30}$/.test(x)))].slice(0, 2);
+  t = t.replace(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/[A-Za-z0-9-]+\/?/gi, (u) => { const id = u.replace(/\/$/, "").split("/").pop()!.toUpperCase(); if (!minta.includes(id) && minta.length < 2) minta.push(id); return ""; }).replace(/[ \t]+([,.?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+  if (!t || !minta.length) return t;
+  const { data } = await admin.from("vehicles").select("vehicle_id,model,model_year").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available");
+  const ada = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase())); // pautan yang sudah dihantar tidak diulang
+  if (!ada.length) return t;
+  return t + "\n" + ada.map((c: any) => (ada.length > 1 ? `${c.model} ${c.model_year || ""}: `.replace(" :", ":") : "") + `https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n");
 }
 // V237: jaring keselamatan – jika AI masih menulis panjang, ringkaskan sekali tanpa menambah fakta
 const PANJANG = 110;
@@ -340,6 +352,7 @@ ${await stockText()}`;
   const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
   const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
     reply: { type: "string", description: personal ? "Mesej WhatsApp untuk dihantar" : "Mesej WhatsApp pendek, biasanya 3-15 patah perkataan, macam salesman menaip di telefon" },
+    ...(personal ? {} : { kereta: { type: "array", items: { type: "string" }, description: "id (cth. ADA-0001) setiap kereta dalam STOK SEMASA yang disebut atau dicadangkan dalam reply; kosong jika tiada" } }),
     handover: { type: "boolean" }, handover_reason: { type: "string" },
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
@@ -353,8 +366,8 @@ ${await stockText()}`;
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
   if (!out) return;
-  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || ""))), asal: String(out.reply || "").length, handover: !!out.handover };
-  if (!personal) out.reply = kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")));
+  if (!personal) out.reply = await letakPautan(buangKm(kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")))), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"));
+  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, asal: String(out.reply || "").length, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -450,8 +463,8 @@ skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi
 ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER:\n" + k + "\n" : ""; })()}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
-    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 1500);
-  const msg = out.skip ? "" : kemas(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"));
+    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" }, kereta: { type: "array", items: { type: "string" }, description: "id kereta (cth. ADA-0001) yang disebut dalam message" } }, required: ["skip"] } }, 1500);
+  const msg = out.skip ? "" : await letakPautan(buangKm(kemas(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"))), out.kereta, "");
   return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
