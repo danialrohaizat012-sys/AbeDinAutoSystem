@@ -267,7 +267,7 @@ async function stockText() {
 }
 // V237: jaring keselamatan – jika AI masih menulis panjang, ringkaskan sekali tanpa menambah fakta
 const PANJANG = 110;
-const kemas = (t: string) => t.replace(/\s*[😊😄😁🙂☺️]+/gu, "").replace(/\*([^*\n]+)\*/g, "$1").trim();
+const kemas = (t: string) => t.replace(/([\p{L}\p{N}])\s*(?:😊|😄|😁|🙂|☺️?)+(?=\s+\p{Lu})/gu, "$1.").replace(/\s*[😊😄😁🙂☺️]+/gu, "").replace(/\*([^*\n]+)\*/g, "$1").trim();
 async function pendekkan(t: string, soalan: string) {
   if (t.length <= PANJANG || /dokumen|document|senarai|list|syarat|alamat|lokasi|address/i.test(soalan)) return t;
   const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang ayat kelulusan bergantung bank/AEON kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
