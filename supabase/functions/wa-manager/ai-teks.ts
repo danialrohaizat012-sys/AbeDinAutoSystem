@@ -62,3 +62,5 @@ export const STAFF_KONTEKS = (personal: boolean, jam: string) => {
 
 // V231: nombor peribadi – pemilik mahu kata ganti diri "kawe", bukan "aku" (jaring keselamatan selepas AI menulis).
 export const kawe = (t: string) => t.replace(/(?<![\p{L}\p{N}])(aku|aq)(?![\p{L}\p{N}])/giu, (m) => (m[0] === "A" ? "Kawe" : "kawe"));
+// V232: pengepala panggilan API Anthropic (di sini supaya index.ts boleh dibundle untuk deploy)
+export const aiHeaders = (k: string) => ({ "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" });
