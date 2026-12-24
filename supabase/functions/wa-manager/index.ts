@@ -284,10 +284,12 @@ async function letakPautan(t: string, ids: unknown, sudah: string) {
   t = t.replace(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/[A-Za-z0-9-]+\/?/gi, (u) => { const id = u.replace(/\/$/, "").split("/").pop()!.toUpperCase(); if (!minta.includes(id) && minta.length < 2) minta.push(id); return ""; }).replace(/[ \t]+([,.?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   if (!t || !minta.length) return t;
   const { data } = await admin.from("vehicles").select("vehicle_id,model,model_year").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available");
+  const tahun: string[] = t.match(/\b20[0-2]\d\b/g) || [];
   const ada = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
+    .filter((c: any) => !tahun.length || tahun.includes(String(c.model_year))) // tahun mesti sama dengan yang disebut
     .filter((c: any) => !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase())); // pautan yang sudah dihantar tidak diulang
   if (!ada.length) return t;
-  return t + "\n" + ada.map((c: any) => (ada.length > 1 ? `${c.model} ${c.model_year || ""}: `.replace(" :", ":") : "") + `https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n");
+  return t + "\n" + ada.map((c: any) => (ada.length > 1 || !tahun.length ? `${c.model} ${c.model_year || ""}: `.replace(" :", ":") : "") + `https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n");
 }
 // V237: jaring keselamatan – jika AI masih menulis panjang, ringkaskan sekali tanpa menambah fakta
 const PANJANG = 110;
