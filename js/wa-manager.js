@@ -319,8 +319,21 @@ function buildPanel(c) {
   }); done.style.marginTop = '8px'; nxt.append(done); }
   p.append(nxt);
   // Label WhatsApp Business pada chat ini
-  const lbs = (c.labels || []).map((id) => labelMap[c.session + '|' + id]).filter(Boolean);
-  if (lbs.length) { const lc = card('🏷', 'Label WhatsApp'), lr = mk('div', 'row'); lr.style.gap = '6px'; for (const l of lbs) lr.append(labelChip(l)); lc.append(lr, mk('div', 'mut', 'Ditetapkan dalam WhatsApp Business pada telefon.')); p.append(lc); }
+  const lbAll = personal ? [] : Object.values(labelMap).filter((l) => l.session === c.session);
+  if (lbAll.length) {
+    const lc = card('🏷', 'Label WhatsApp'), lr = mk('div', 'row'), msg = mk('div', 'mut', 'Tekan untuk letak atau buang label. Telefon ikut bertukar.'); lr.style.cssText = 'gap:6px;flex-wrap:wrap';
+    for (const l of lbAll) {
+      const on = (c.labels || []).includes(l.label_id), e = mk('button', 'pill lb lbt' + (on ? ' on' : ''), (on ? '✓ ' : '') + l.name);
+      e.type = 'button'; e.title = l.name; e.setAttribute('aria-pressed', String(on)); if (l.color_hex) e.style.setProperty('--lc', l.color_hex);
+      e.onclick = guard(async () => {
+        const bs = lr.querySelectorAll('button'); bs.forEach((x) => { x.disabled = true; }); msg.textContent = (on ? 'Membuang' : 'Meletak') + ' label "' + l.name + '"…';
+        try { await api('label_chat', { session: c.session, chat_id: c.chat_id, label_id: l.label_id, on: !on }); await reopen(c.id); }
+        catch (err) { msg.textContent = 'Label tidak bertukar.'; throw err; } finally { bs.forEach((x) => { x.disabled = false; }); }
+      });
+      lr.append(e);
+    }
+    lc.append(lr, msg); p.append(lc);
+  }
   // Nota dalaman
   const nc = card('📝', 'Nota'), nt = mk('textarea'); nt.id = 'ix-note'; nt.rows = 3; nt.maxLength = 4000; nt.placeholder = 'Nota dalaman untuk staff (pelanggan tak nampak)'; nt.value = c.note || '';
   const ns = mk('div', 'mut', ''); nt.onchange = guard(async () => { await upd({ note: nt.value.trim() || null }); ns.textContent = 'Disimpan ' + fmtT(Date.now()); });

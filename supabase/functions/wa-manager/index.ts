@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V234: tukar label pada chat dari sistem -> ikut bertukar pada telefon (tindakan label_chat).
 // V233: label ditarik & dipadankan automatik (?labels=<token>, pg_cron setiap 30 minit).
 // V232: Label WhatsApp Business (WAHA labels + acara label.*) -> peringkat lead/tag; peringkat tersuai (wa_stages); tindakan labels_sync, labels_save.
 // V231: nombor peribadi – kata ganti diri AI sentiasa "kawe", bukan "aku" (prompt + tapisan teks sebelum hantar, chat biasa & group).
@@ -470,6 +471,35 @@ async function labelsSync(call: any, session: string, cap = 300) {
   const { data: applied, error: ae } = await admin.rpc("wa_labels_auto", { p_session: session }); if (ae) throw new Error(ae.message);
   return { ok: true, labels: live.length, failed, matched, unknown, applied: applied || 0 };
 }
+// V234: letak/buang satu label pada chat di WhatsApp Business. GOWS simpan label ikut @lid (nombor @c.us pulangkan senarai kosong).
+// PUT menggantikan SEMUA label chat, jadi senarai semasa dibaca dahulu dan label lain dikekalkan.
+async function labelChatSet(call: any, session: string, chatId: string, labelId: string, on: boolean) {
+  if (await isPeribadi(session)) throw new Error("Label hanya untuk nombor bisnes.");
+  const { data: lb } = await admin.from("wa_labels").select("label_id,name").eq("session", session).eq("label_id", labelId).maybeSingle();
+  if (!lb) throw new Error("Label tidak dijumpai. Muat semula halaman.");
+  const { data: ct } = await admin.from("wa_contacts").select("id").eq("session", session).eq("chat_id", chatId).maybeSingle();
+  if (!ct) throw new Error("Chat tidak dijumpai.");
+  let target = chatId;
+  if (!chatId.endsWith("@lid")) {
+    const phone = phoneOf(chatId); if (!phone) throw new Error("Chat tidak sah.");
+    const g = await call("GET", `/api/${session}/lids/pn/${phone}`); let lid = String(g.json?.lid || "").replace(/:\d+@/, "@");
+    if (!/^\d+@lid$/.test(lid)) { const { data } = await admin.from("wa_lids").select("lid").eq("phone", phone).order("updated_at", { ascending: false }).limit(1); lid = data?.[0]?.lid || ""; }
+    if (!lid) throw new Error("ID WhatsApp pelanggan ini belum diketahui, jadi label tak dapat ditukar dari sistem. Tukar pada telefon.");
+    target = lid;
+  }
+  const path = `/api/${session}/labels/chats/${encodeURIComponent(target)}/`;
+  const read = async () => { const g = await call("GET", path); if (!g.ok || !Array.isArray(g.json)) throw new Error(`Tak dapat baca label dari WhatsApp (${g.status}). Cuba lagi.`); return g.json.map((x: any) => String(x.id)) as string[]; };
+  const cur = await read();
+  if (cur.includes(labelId) !== on) {
+    const next = on ? [...cur, labelId] : cur.filter((x) => x !== labelId);
+    const w = await call("PUT", path, { labels: next.map((id) => ({ id })) });
+    if (!w.ok) throw new Error(`WhatsApp tolak pertukaran label (${w.status}): ${w.text}`);
+    let ok = false; for (let i = 0; i < 4 && !ok; i++) { if (i) await sleep(700); ok = (await read()).includes(labelId) === on; }
+    if (!ok) throw new Error("WhatsApp belum sahkan pertukaran label. Semak pada telefon, kemudian cuba lagi.");
+  }
+  const { error } = await admin.rpc("wa_label_set", { p_session: session, p_chat: chatId, p_label: labelId, p_add: on }); if (error) throw new Error(error.message);
+  return { ok: true };
+}
 // V233: cron – pastikan webhook label didaftar, kemudian tarik label semua nombor bisnes yang bersambung
 async function labelsCron() {
   const { call } = await waha(); const out: Record<string, unknown> = {};
@@ -766,6 +796,7 @@ Deno.serve(async (req) => {
         return json({ ok: true, recipients: cts.length });
       }
       case "ai_kenal_semua": { ownerOnly(); return json({ ok: true, ...(await kenalBanyak(admin, askTool, b.session && SESSION.test(String(b.session)) ? String(b.session) : null, isPeribadi, "belum", Math.min(20, Number(b.limit) || 10))) }); }
+      case "label_chat": return json(await labelChatSet(call, sess(), String(b.chat_id || ""), String(b.label_id || ""), b.on === true));
       case "labels_sync": { ownerOnly(); return json(await labelsSync(call, sess())); }
       case "labels_save": { // owner padankan label -> peringkat sedia ada / peringkat baharu / tag sahaja, kemudian guna pada chat sedia ada
         ownerOnly(); const s = sess(); const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
