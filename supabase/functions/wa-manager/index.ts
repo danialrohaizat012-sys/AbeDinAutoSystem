@@ -168,6 +168,20 @@ const KNOW_SYS = "Anda membaca perbualan WhatsApp sebenar hari ini antara staff 
 // V236: ilmu yang boleh rugikan pelanggan/kedai jika salah -> sentiasa tunggu owner
 const KNOW_RISK = /\bRM\s*\d|\d\s*(%|peratus)|ringgit|percuma|\bfree\b|waranti|warranty|jamin|diskaun|potongan|refund|pulang(kan)? (wang|duit)|deposit|akaun|pasti lulus|confirm lulus|mesti lulus|blacklist|ctos|ccris|banjir|accident|kemalangan/i;
 const flat = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// Ilmu yang sama ditulis dengan ayat lain: "ulang" -> buang; ayat hampir sama tetapi nombor/penafian berbeza -> "berubah" (tunggu owner)
+const K_STOP = new Set("yang dan atau untuk dengan kepada daripada dari pada dalam ialah adalah boleh perlu akan tidak juga oleh serta jika bila mereka staff pelanggan pemohon kedai abe din auto abedin kereta terpakai".split(" "));
+const kWords = (x: string) => new Set(flat(x).split(" ").filter((w) => w.length > 2 && !K_STOP.has(w)));
+const kSig = (x: string) => [...new Set(flat(x).match(/\d+|\b(tidak|tiada|bukan|tanpa|jangan)\b/g) || [])].map((w) => (/\d/.test(w) ? w : "tidak"));
+function kSama(baru: string, lama: string[]): "baru" | "ulang" | "berubah" {
+  const a = kWords(baru), sa = new Set(kSig(baru)); let out: "baru" | "berubah" = "baru"; if (!a.size) return "ulang";
+  for (const l of lama) {
+    const b = kWords(l); if (b.size < 3) continue;
+    let n = 0; for (const w of a) if (b.has(w)) n++;
+    if (n / a.size < 0.6 && n / (a.size + b.size - n) < 0.5) continue;
+    const sb = new Set(kSig(l)); if ([...sa].every((x) => sb.has(x))) return "ulang"; out = "berubah";
+  }
+  return out;
+}
 async function learnKnowledge(manual = false, hourly = false) {
   const { data: st } = await admin.from("wa_settings").select("knowledge_learned_at,knowledge_auto").eq("id", 1).single();
   const since = st?.knowledge_learned_at && Date.now() - new Date(st.knowledge_learned_at).getTime() < 7 * 864e5 ? st.knowledge_learned_at : new Date(Date.now() - 864e5).toISOString();
@@ -187,7 +201,7 @@ async function learnKnowledge(manual = false, hourly = false) {
     topic: { type: "string", enum: ["Loan & kelayakan", "Dokumen", "Deposit & bayaran", "Penghantaran", "Kedai & waktu", "Proses beli", "Trade-in", "Servis & waranti", "Sewa kereta", "Cara jawab", "Lain-lain"] },
     content: { type: "string", description: "Satu ayat ilmu umum" }, bukti: { type: "string", description: "Petikan tepat daripada satu mesej Kedai" }, conflict: { type: "boolean", description: "true jika bercanggah dengan ilmu sedia ada" } }, required: ["topic", "content", "bukti"] } } }, required: ["items"] } };
   const existing = (await (async () => { const { data } = await admin.from("wa_ai_knowledge").select("content").in("status", ["approved", "pending", "rejected"]).order("created_at", { ascending: false }).limit(500); return (data || []).map((k: any) => "- " + k.content).join("\n"); })()).slice(0, 60000);
-  const found: any[] = []; const seen = new Set(existing.split("\n").map(flat));
+  const found: any[] = []; const known = existing.split("\n").map((x) => x.replace(/^- /, "").replace(/^⚠️ \([^)]*\) /, "")).filter(Boolean);
   for (let i = 0; i < parts.length && i < 100; i += 20) {
     const out = await askTool(KNOW_SYS + "\n" + NO_MODAL, `ILMU SEDIA ADA (jangan ulang):\n${existing || "(tiada)"}\n${found.length ? found.map((x) => "- " + x.content).join("\n") + "\n" : ""}\nPERBUALAN (dipisahkan ===):\n\n${parts.slice(i, i + 20).join("\n\n===\n\n")}\n\nSenaraikan ilmu baharu (maksimum 10).`, tool, 3000);
     const said = parts.slice(i, i + 20).join("\n").split("\n").reduce((a: { on: boolean; t: string[] }, l) => { if (l.startsWith("Kedai: ")) a.on = true; else if (l.startsWith("Pelanggan: ")) a.on = false; if (a.on) a.t.push(l.replace(/^Kedai: /, "")); return a; }, { on: false, t: [] }).t.join("\n");
@@ -195,9 +209,10 @@ async function learnKnowledge(manual = false, hourly = false) {
     for (const it of (Array.isArray(out.items) ? out.items : []).slice(0, 10)) {
       const content = String(it.content || "").trim().slice(0, 400);
       const proof = flat(String(it.bukti || ""));
-      if (!content || /modal|margin|untung|komisen/i.test(content) || seen.has(flat(content))) continue;
+      if (!content || /modal|margin|untung|komisen/i.test(content)) continue;
       if (proof.split(" ").length < 3 || !saidFlat.includes(" " + proof + " ")) continue; // staff tidak pernah tulis begitu -> buang
-      seen.add(flat(content));
+      const rel = kSama(content, known); if (rel === "ulang") continue;
+      known.push(content); if (rel === "berubah") it.conflict = true;
       const safe = st?.knowledge_auto !== false && it.conflict !== true && !KNOW_RISK.test(content + " " + it.bukti);
       found.push({ topic: String(it.topic || "Lain-lain").slice(0, 40), content: (it.conflict ? "⚠️ (bercanggah dengan ilmu lama) " : "") + content, status: safe ? "approved" : "pending", decided_at: safe ? new Date().toISOString() : null });
     }
