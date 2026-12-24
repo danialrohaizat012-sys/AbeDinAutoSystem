@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V240: AI balas paling awal 15 saat selepas mesej pelanggan (semua nombor) dan tanda "sedang menaip" jelas kelihatan.
 // V239: AI tak hantar jika staff membalas semasa AI "menaip"; AI yang dimatikan manual kekal mati sehingga staff hidupkan.
 // V238: Kawalan Masa – promosi dan AI chat ikut jadual berasingan (wa_waktu_buka).
 // V237: AI kedai menaip pendek macam salesman (GAYA_SALES + pemendek); mesej AI WhatsApp Business ditanda auto=bot (bukan staff).
@@ -88,10 +89,15 @@ async function syncStatus(call: any, session: string) {
 }
 const ensureContact = (session: string, chatId: string) =>
   admin.from("wa_contacts").upsert({ session, chat_id: chatId, phone: /@lid$/.test(chatId) ? null : "+" + phoneOf(chatId) }, { onConflict: "session,chat_id", ignoreDuplicates: true });
-async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null, masih?: () => Promise<boolean>) {
-  await call("POST", "/api/startTyping", { session, chatId }).catch(() => null);
-  await sleep(Math.min(6000, 1500 + text.length * 25 + Math.random() * 1500));
-  await call("POST", "/api/stopTyping", { session, chatId }).catch(() => null);
+async function sendText(call: any, session: string, chatId: string, text: string, by: string | null, auto: string | null, masih?: () => Promise<boolean>, paling = 0) {
+  // V240: online -> menaip (nombor & @lid, kerana WhatsApp baharu guna @lid) -> berhenti. Kemudian offline supaya notifikasi telefon tidak tersekat.
+  const pr = (presence: string, chat?: string) => call("POST", `/api/${session}/presence`, chat ? { chatId: chat, presence } : { presence }).catch(() => null);
+  const { data: ld } = await admin.from("wa_lids").select("lid").eq("phone", phoneOf(chatId) || "-").order("updated_at", { ascending: false }).limit(1);
+  const chats = [...new Set([ld?.[0]?.lid, chatId].filter(Boolean))] as string[];
+  await pr("online"); await Promise.all(chats.map((x) => pr("typing", x)));
+  await sleep(Math.max(paling - Date.now(), Math.min(8000, 3000 + text.length * 35 + Math.random() * 1000)));
+  await Promise.all(chats.map((x) => pr("paused", x)));
+  background(sleep(1500).then(() => pr("offline")));
   if (masih && !(await masih())) return { ok: false, status: 0, json: null, text: "batal", batal: true }; // V239: staff sudah membalas / pelanggan tulis lagi
   await ensureContact(session, chatId);
   // Simpan dahulu supaya webhook fromMe tahu mesej ini dari sistem (bukan staff menaip di telefon)
@@ -286,7 +292,7 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false)
   const personal = sa?.profile === "peribadi";
   if (!personal && !uji && !(await waktuBuka("ai"))) return; // V238: di luar jadual AI
   const guide = sa?.guide || (personal ? null : s.ai_guide);
-  if (!uji) await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
+  if (!uji) await sleep(9000); // jumlah tunggu minimum 15 saat (lihat paling di sendText); tunggu pelanggan habis menaip beberapa mesej
   const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c || c.opted_out || (c.ai_paused_until && new Date(c.ai_paused_until) > new Date())) return;
   const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).lte("created_at", uji ? myAt : "9999-12-31").order("created_at", { ascending: false }).limit(40);
@@ -353,7 +359,7 @@ ${await stockText()}`;
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
     const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);
     return !!l?.[0] && new Date(l[0].created_at).getTime() === new Date(myAt).getTime() && !k?.opted_out && !(k?.ai_paused_until && new Date(k.ai_paused_until) > new Date());
-  }); if (sent?.batal) return; }
+  }, new Date(myAt).getTime() + 15000); if (sent?.batal) return; }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
 const isPeribadi = async (s: string) => (await admin.from("wa_session_ai").select("profile").eq("session", s).maybeSingle()).data?.profile === "peribadi";

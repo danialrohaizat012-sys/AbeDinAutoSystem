@@ -58,7 +58,7 @@ export async function handleGroup(d: Deps, session: string, phone: string | null
   if (!trigger || !s?.ai_enabled || (sa && !sa.enabled)) return;
   const personal = sa?.profile === "peribadi";
 
-  await d.sleep(8000); // tunggu dia habis menaip
+  await d.sleep(11000); // V240: jumlah lebih kurang 15 saat sebelum AI balas; tunggu dia habis menaip
   const { data: hist } = await d.admin.from("wa_group_msgs").select("id,sender,sender_name,body,from_me,auto,created_at").eq("session", session).eq("group_id", gid).order("created_at", { ascending: false }).limit(30);
   if (!hist?.length) return;
   // Jangan balas jika pemilik sendiri bercakap dalam group selepas mesej ini atau dalam 5 minit lalu
