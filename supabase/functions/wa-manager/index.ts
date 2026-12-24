@@ -270,7 +270,7 @@ const PANJANG = 110;
 const kemas = (t: string) => t.replace(/\s*[😊😄😁🙂☺️]+/gu, "").replace(/\*([^*\n]+)\*/g, "$1").trim();
 async function pendekkan(t: string, soalan: string) {
   if (t.length <= PANJANG || /dokumen|document|senarai|list|syarat|alamat|lokasi|address/i.test(soalan)) return t;
-  const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang "kelulusan bergantung bank/AEON" kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
+  const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang ayat kelulusan bergantung bank/AEON kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
     { name: "pendek", description: "Mesej pendek.", input_schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] } }, 400).catch(() => null);
   const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
 }
