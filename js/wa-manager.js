@@ -407,18 +407,18 @@ async function vLabel(m) {
   if (!biz.some((s) => s.session === lbSess)) lbSess = (biz.find((s) => all.some((l) => l.session === s.session)) || biz[0] || {}).session || '';
   const ses = sessSelect(false, true); ses.value = lbSess; ses.onchange = () => { lbSess = ses.value; go('label'); };
   const status = mk('span', 'mut', '');
-  const sync = isOwner && lbSess && btn('⟳ Tarik label dari telefon', '', async () => { sync.disabled = true; status.textContent = 'Menarik label…'; try { const r = await api('labels_sync', { session: lbSess }); alert(`${r.labels} label ditarik dan ${r.matched} chat dipadankan.` + (r.unknown ? `\n${r.unknown} chat berlabel belum dapat dikenal pasti nombornya (nombor tersembunyi); ia akan dipadankan bila pelanggan itu mesej lagi atau selepas tarik semula.` : '') + (r.failed ? `\nSenarai chat untuk ${r.failed} label gagal dibaca. Cuba tarik sekali lagi.` : '')); } finally { sync.disabled = false; } go('label'); });
-  m.append(head('Label WhatsApp', 'Terus bekerja dalam WhatsApp Business pada telefon. Beritahu sistem maksud setiap label; bila label itu diletak pada chat, peringkat lead pelanggan di sini ikut berubah.', biz.length > 1 && ses, sync));
+  const sync = isOwner && lbSess && btn('⟳ Tarik sekarang', '', async () => { sync.disabled = true; status.textContent = 'Menarik label…'; try { const r = await api('labels_sync', { session: lbSess }); alert(`${r.labels} label ditarik dan ${r.matched} chat dipadankan.` + (r.unknown ? `\n${r.unknown} chat berlabel belum dapat dikenal pasti nombornya (nombor tersembunyi); ia akan dipadankan bila pelanggan itu mesej lagi atau selepas tarik semula.` : '') + (r.failed ? `\nSenarai chat untuk ${r.failed} label gagal dibaca. Cuba tarik sekali lagi.` : '')); } finally { sync.disabled = false; } go('label'); });
+  m.append(head('Label WhatsApp', 'Terus bekerja dalam WhatsApp Business pada telefon. Bila label itu diletak pada chat, peringkat lead pelanggan di sini ikut berubah. Label ditarik dan dipadankan sendiri; tak perlu tekan apa-apa.', biz.length > 1 && ses, sync));
   if (!lbSess) { m.append(mk('p', 'mut', 'Tiada nombor bisnes bersambung. Sambung nombor di Peranti dahulu.')); return; }
   const mine = all.filter((l) => l.session === lbSess);
   const c = mk('div', 'card'); c.style.maxWidth = '900px';
-  c.append(mk('b', '', 'Padankan label dengan peringkat lead'), mk('p', 'mut', 'Di kiri ialah label pada telefon anda (WhatsApp Business), paling sibuk dahulu. Di kanan, pilih maksud setiap label dalam sistem.'));
+  c.append(mk('b', '', 'Padankan label dengan peringkat lead'), mk('p', 'mut', 'Di kiri ialah label pada telefon anda (WhatsApp Business), paling sibuk dahulu. Di kanan, peringkatnya dalam sistem (tukar hanya jika perlu).'));
   const ex = mk('div', 'lbex'), e1 = mk('div', 'stat box'), e2 = mk('div', 'stat box');
   e1.append(mk('small', '', '📱 PADA TELEFON'), mk('span', '', 'Anda tag chat Ali sebagai "lulus loan" dalam WhatsApp Business'));
   e2.append(mk('small', '', '▦ DALAM SISTEM'), mk('span', '', 'Peringkat lead Ali jadi "lulus loan" dan kadnya bergerak dalam Pipeline'));
   ex.append(e1, mk('b', '', '→'), e2); c.append(ex);
   if (!mine.length) {
-    c.append(mk('p', '', 'Belum ada label ditarik untuk nombor ini.'), mk('p', 'mut', isOwner ? 'Tekan "Tarik label dari telefon" di atas. Label hanya wujud pada akaun WhatsApp Business.' : 'Minta owner tarik label dari telefon dahulu.'), status); m.append(c); return;
+    c.append(mk('p', '', 'Belum ada label ditarik untuk nombor ini.'), mk('p', 'mut', 'Label ditarik sendiri setiap 30 minit. Label hanya wujud pada akaun WhatsApp Business.'), status); m.append(c); return;
   }
   const fresh = !mine.some((l) => l.enabled); // kali pertama: tanda 7 label paling banyak chat, seperti Murpati
   if (fresh) c.append(mk('p', 'mut', 'Kami telah tanda 7 label yang paling banyak chat. Buang tanda pada label yang bukan sebahagian daripada cara anda menjual: label seperti "Keluarga" berguna pada telefon tetapi bukan peringkat lead.'));

@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V233: label ditarik & dipadankan automatik (?labels=<token>, pg_cron setiap 30 minit).
 // V232: Label WhatsApp Business (WAHA labels + acara label.*) -> peringkat lead/tag; peringkat tersuai (wa_stages); tindakan labels_sync, labels_save.
 // V231: nombor peribadi – kata ganti diri AI sentiasa "kawe", bukan "aku" (prompt + tapisan teks sebelum hantar, chat biasa & group).
 // V223: serah kepada staff tidak lagi menjeda AI (dahulu 24 jam bisnes / 30 minit peribadi).
@@ -409,7 +410,7 @@ async function labelChat(session: string, raw: string): Promise<string | null> {
 async function handleLabelEvent(session: string, event: string, p: any) {
   const { data: known } = await admin.from("wa_sessions").select("session").eq("session", session).maybeSingle();
   if (!known) return { ok: true };
-  if (event === "label.upsert") { if (p?.id == null || (p.type != null && !saleLabel(p))) return { ok: true }; const { error } = await admin.from("wa_labels").upsert(labelRow(session, p), { onConflict: "session,label_id" }); return { ok: !error, label: "upsert" }; }
+  if (event === "label.upsert") { if (p?.id == null || (p.type != null && !saleLabel(p))) return { ok: true }; const { error } = await admin.from("wa_labels").upsert(labelRow(session, p), { onConflict: "session,label_id" }); if (!error) await admin.rpc("wa_labels_auto", { p_session: session }); return { ok: !error, label: "upsert" }; }
   if (event === "label.deleted") { if (p?.id == null) return { ok: true }; await admin.rpc("wa_label_drop", { p_session: session, p_label: String(p.id) }); return { ok: true, label: "deleted" }; }
   if (event === "label.chat.added" || event === "label.chat.deleted") {
     const labelId = String(p?.labelId ?? p?.label?.id ?? ""); const chatId = await labelChat(session, chatIdOf(p?.chatId ?? p?.chat));
@@ -424,7 +425,7 @@ async function handleLabelEvent(session: string, event: string, p: any) {
   return { ok: true };
 }
 // GOWS pulangkan chat label sebagai @lid: isi peta wa_lids (pukal dahulu, kemudian satu-satu) supaya label kena pada chat nombor sebenar
-async function fillLids(call: any, session: string, lids: string[]) {
+async function fillLids(call: any, session: string, lids: string[], cap = 300) {
   const have = new Set<string>();
   for (let i = 0; i < lids.length; i += 200) { const { data } = await admin.from("wa_lids").select("lid").in("lid", lids.slice(i, i + 200)); for (const x of data || []) have.add(x.lid); }
   let miss = lids.filter((l) => !have.has(l)); if (!miss.length) return 0;
@@ -437,18 +438,19 @@ async function fillLids(call: any, session: string, lids: string[]) {
     for (const x of arr) { const lid = String(x?.lid || "").replace(/:\d+@/, "@"), pn = pnOf(x?.pn); if (pn && want.has(lid)) { rows.push({ lid, phone: pn }); want.delete(lid); } }
     await save(rows); if (arr.length < 500) break;
   }
-  miss = miss.filter((l) => !have.has(l)).slice(0, 300);
+  miss = miss.filter((l) => !have.has(l)).slice(0, cap);
   for (let i = 0; i < miss.length; i += 6) await Promise.all(miss.slice(i, i + 6).map(async (lid) => { try { const r = await call("GET", `/api/${session}/lids/${encodeURIComponent(lid)}`); const pn = pnOf(r.json?.pn); if (pn) await save([{ lid, phone: pn }]); } catch (_) { /* abaikan */ } }));
   return lids.filter((l) => !have.has(l)).length;
 }
 // Label untuk jualan sahaja: tersuai (5), templat WhatsApp (4) dan lead (16). Senarai terbina dalam (Unread, Favorites, Groups, AI…) diabaikan.
 const saleLabel = (l: any) => l?.id != null && l.isActive !== false && (l.type == null || [4, 5, 16].includes(Number(l.type)));
-async function labelsSync(call: any, session: string) {
+async function labelsSync(call: any, session: string, cap = 300) {
   const r = await call("GET", `/api/${session}/labels`);
   if (!r.ok || !Array.isArray(r.json)) throw new Error(`Tak dapat baca label dari WhatsApp (${r.status}). Pastikan nombor ini WhatsApp Business dan sedang bersambung. ${r.text}`);
   const live = r.json.filter(saleLabel);
   if (live.length) { const { error } = await admin.from("wa_labels").upsert(live.map((l: any) => labelRow(session, l)), { onConflict: "session,label_id" }); if (error) throw new Error(error.message); }
   const { data: old } = await admin.from("wa_labels").select("label_id").eq("session", session);
+  if (!live.length && old?.length) throw new Error("WhatsApp pulangkan senarai label kosong; label sedia ada dikekalkan.");
   for (const o of old || []) if (!live.some((l: any) => String(l.id) === o.label_id)) await admin.rpc("wa_label_drop", { p_session: session, p_label: o.label_id });
   let failed = 0; const chats: Record<string, string[]> = {};
   for (let i = 0; i < live.length; i += 4) await Promise.all(live.slice(i, i + 4).map(async (l: any) => {
@@ -457,11 +459,27 @@ async function labelsSync(call: any, session: string) {
     if (!c.ok || !arr) { failed++; return; }
     chats[String(l.id)] = arr.map(chatIdOf).filter(Boolean).slice(0, 5000);
   }));
+  if (live.length && !Object.values(chats).some((x) => x.length)) { // semua kosong = kemungkinan telefon/WAHA belum siap; jangan buang label sedia ada
+    const { count } = await admin.from("wa_labels").select("label_id", { count: "exact", head: true }).eq("session", session).gt("n_chats", 0);
+    if (count) throw new Error("WhatsApp pulangkan senarai chat kosong untuk semua label; label sedia ada dikekalkan.");
+  }
   const lids = [...new Set(Object.values(chats).flat().filter((x) => x.endsWith("@lid")).map((x) => x.replace(/:\d+@/, "@")))];
-  const unknown = await fillLids(call, session, lids);
+  const unknown = await fillLids(call, session, lids, cap);
   let matched = 0;
   for (const [id, ids] of Object.entries(chats)) { const { data, error } = await admin.rpc("wa_label_replace", { p_session: session, p_label: id, p_chats: ids }); if (error) failed++; else matched += Number(data) || 0; }
-  return { ok: true, labels: live.length, failed, matched, unknown };
+  const { data: applied, error: ae } = await admin.rpc("wa_labels_auto", { p_session: session }); if (ae) throw new Error(ae.message);
+  return { ok: true, labels: live.length, failed, matched, unknown, applied: applied || 0 };
+}
+// V233: cron – pastikan webhook label didaftar, kemudian tarik label semua nombor bisnes yang bersambung
+async function labelsCron() {
+  const { call } = await waha(); const out: Record<string, unknown> = {};
+  const hooks = await fixHooks(call).catch((e) => ({ error: String(e?.message || e) }));
+  const { data: all } = await admin.from("wa_sessions").select("session,status");
+  for (const x of all || []) {
+    if (x.status !== "WORKING" || await isPeribadi(x.session)) continue;
+    try { out[x.session] = await labelsSync(call, x.session, 40); } catch (e) { out[x.session] = { error: String((e as Error)?.message || e).slice(0, 200) }; }
+  }
+  return { ok: true, hooks, sessions: out };
 }
 
 async function handleHook(ev: any) {
@@ -606,12 +624,13 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = new URL(req.url);
-    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn"), kq = url.searchParams.get("kenal");
-    if (hook || run || fix || watch || catchup || learn || kq) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn || kq });
+    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn"), kq = url.searchParams.get("kenal"), lbl = url.searchParams.get("labels");
+    if (hook || run || fix || watch || catchup || learn || kq || lbl) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn || kq || lbl });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
+      if (lbl) return json(await labelsCron());
       if (kq) { const ss = url.searchParams.get("s"); return json(await kenalBanyak(admin, askTool, ss && SESSION.test(ss) ? ss : null, isPeribadi, "aktif", 12)); }
       if (learn) { const k = await learnKnowledge(false); const p = await kenalBanyak(admin, askTool, null, isPeribadi, "aktif", 24).catch(() => null); return json({ ...k, kenal: p }); }
       if (catchup) { // AI jawab mesej pelanggan terakhir yang belum berjawab (senarai chat dari owner/admin)
@@ -765,7 +784,7 @@ Deno.serve(async (req) => {
               keys.add(key); stages!.push({ key, name, sort }); stage = key;
             }
           } else if (stage && !keys.has(stage)) throw new Error("Peringkat tidak dikenali: " + stage);
-          const { error } = await admin.from("wa_labels").update({ enabled: it.enabled === true, stage: it.enabled === true ? stage : null, updated_at: new Date().toISOString() }).eq("session", s).eq("label_id", id);
+          const { error } = await admin.from("wa_labels").update({ enabled: it.enabled === true, stage: it.enabled === true ? stage : null, auto: false, updated_at: new Date().toISOString() }).eq("session", s).eq("label_id", id);
           if (error) throw new Error(error.message);
         }
         const { data: n, error } = await admin.rpc("wa_labels_apply", { p_session: s }); if (error) throw new Error(error.message);
