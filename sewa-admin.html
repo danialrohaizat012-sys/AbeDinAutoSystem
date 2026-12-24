@@ -71,8 +71,8 @@ button{max-width:100%;overflow-wrap:anywhere}
 </div>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { mountSewa } from './js/sewa.js?v=minyakkm1';
-const client = createClient('https://abqrgiebeoyzowvxeggj.supabase.co', 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B',
+import { mountSewa } from './js/sewa.js?v=gabung1';
+const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
   { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'acr-sewa-admin' } });
 const $ = id => document.getElementById(id);
 const say = (t, ok) => { $('msg').textContent = t; $('msg').classList.toggle('ok', !!ok); };
@@ -90,7 +90,7 @@ $('mode').onclick = () => {
 async function start() {
   const { data: { session } } = await client.auth.getSession();
   if (!session) { $('login').hidden = false; $('top').hidden = true; $('host').innerHTML = ''; return; }
-  const { data: profile, error } = await client.from('profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle();
+  const { data: profile, error } = await client.from('sewa_profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle();
   if (error || !profile || profile.enabled !== true) {
     await client.auth.signOut(); $('login').hidden = false;
     say(error ? 'Gagal semak akaun: ' + error.message : 'Akaun anda belum diaktifkan. Minta Owner aktifkan di Admin → 👤 Staff.'); return;

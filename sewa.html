@@ -440,7 +440,7 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
 
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-const client = createClient('https://abqrgiebeoyzowvxeggj.supabase.co', 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B',
+const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
   { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'acr-sewa-form' } });
 
 const $ = s => document.querySelector(s);
@@ -491,7 +491,7 @@ $('#setuju').addEventListener('change', e => {
   $('#decl').hidden = !e.target.checked;
   $('#decl-tarikh').textContent = new Date().toLocaleDateString('ms-MY', { day: '2-digit', month: '2-digit', year: 'numeric' });
 });
-client.rpc('get_public_settings').then(({ data }) => {
+client.rpc('get_sewa_public_settings').then(({ data }) => {
   const x = Array.isArray(data) ? data[0] : data;
   waNumber = String(x?.whatsapp_number || '').replace(/\D/g, '');
 }).catch(() => {});

@@ -1112,12 +1112,12 @@ export function mountSewa(host, ctx) {
       S.wa = v; app.querySelector('#wa').value = v; m.classList.remove('err'); m.textContent = 'No WhatsApp disimpan.';
     } else if (a === 'staf') {
       S.view = 'staf'; S.msg = ''; S.staf = null; render();
-      const { data, error } = await client.from('profiles').select('id,email,full_name,role,enabled,created_at').order('created_at');
+      const { data, error } = await client.from('sewa_profiles').select('id,email,full_name,role,enabled,created_at').order('created_at');
       S.staf = data || []; S.msg = error ? 'Gagal muat: ' + error.message : ''; if (S.view === 'staf') render();
     } else if (a === 'staf-on' || a === 'staf-role') {
       const uid = t.dataset.uid, patch = a === 'staf-on' ? { enabled: t.dataset.v === '1' } : { role: t.dataset.v };
       if (a === 'staf-role' && t.dataset.v === 'owner' && !confirm('Jadikan akaun ini Owner? Owner boleh ubah semua data, harga dan staff.')) return;
-      const { data, error } = await client.from('profiles').update(patch).eq('id', uid).select('id,email,full_name,role,enabled,created_at').single();
+      const { data, error } = await client.from('sewa_profiles').update(patch).eq('id', uid).select('id,email,full_name,role,enabled,created_at').single();
       if (error) { S.msg = 'Gagal: ' + error.message; render(); return; }
       S.staf = S.staf.map(x => x.id === uid ? data : x); S.msg = 'Dikemas kini.'; render();
     }

@@ -25,14 +25,14 @@ p{color:#c8cfe0;margin:0}
 <div class="box" id="box"><img id="logo" alt="Abe Din Car Rental"><h1>PERJANJIAN SEWA</h1><p id="msg">Memuatkan perjanjian anda…</p><div class="spin" id="spin"></div></div>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { perjanjianHtml } from './js/sewa.js?v=minyakkm1';
+import { perjanjianHtml } from './js/sewa.js?v=gabung1';
 import { SEWA_LOGO } from './js/sewa-logo.js?v=2';
 document.getElementById('logo').src = SEWA_LOGO;
 const fail = t => { document.getElementById('msg').textContent = t; document.getElementById('spin').remove(); };
 const tok = new URLSearchParams(location.search).get('t') || '';
 if (!/^[0-9a-f-]{36}$/i.test(tok)) fail('Pautan perjanjian tidak sah. Sila hubungi Abe Din Car Rental.');
 else {
-  const client = createClient('https://abqrgiebeoyzowvxeggj.supabase.co', 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B',
+  const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'acr-perjanjian' } });
   const { data, error } = await client.rpc('get_perjanjian', { p_token: tok });
   if (error) fail('Perjanjian tidak dapat dimuatkan. Sila cuba lagi atau hubungi Abe Din Car Rental.');

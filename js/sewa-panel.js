@@ -1,13 +1,7 @@
 // Abe Din Auto – panel "Sewa" dalam dashboard.
-// Modul Sewa (Abedin Car Rental) guna projek Supabase berasingan (abedinauto's Project).
-// Tiada login berasingan: panel ini guna login dashboard. Fungsi sewa-bridge (Supabase Sewa)
-// menyemak sesi dashboard dan memberi sesi Sewa secara automatik.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { mountSewa } from './sewa.js?v=minyakkm1';
-
-const SEWA_URL = 'https://abqrgiebeoyzowvxeggj.supabase.co';
-const SEWA_KEY = 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B';
-let client = null;
+// V230: modul Sewa kini dalam projek Supabase utama yang sama dengan dashboard,
+// jadi panel ini terus guna sesi login dashboard (tiada sewa-bridge / projek berasingan).
+import { mountSewa } from './sewa.js?v=gabung1';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -19,34 +13,17 @@ function info(host, msg, retry, opts) {
 }
 
 export async function mountSewaPanel(host, opts = {}) {
-  client ||= createClient(SEWA_URL, SEWA_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'acr-sewa-admin' } });
   info(host, 'Menyambung ke Sewa…', false, opts);
   try {
-    const main = opts.mainClient;
-    if (!main) throw new Error('Sambungan dashboard tiada.');
-    const { data: { session: ms } } = await main.auth.getSession();
-    if (!ms) throw new Error('Sila log masuk dashboard dahulu.');
-    const mainEmail = String(ms.user?.email || '').toLowerCase();
-
-    let { data: { session } } = await client.auth.getSession();
-    if (!session || String(session.user?.email || '').toLowerCase() !== mainEmail) {
-      if (session) await client.auth.signOut();
-      const r = await fetch(`${SEWA_URL}/functions/v1/sewa-bridge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: SEWA_KEY, Authorization: `Bearer ${SEWA_KEY}` },
-        body: JSON.stringify({ token: ms.access_token })
-      });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok || !out.token_hash) throw new Error(out.error || `Gagal menyambung (${r.status}).`);
-      const v = await client.auth.verifyOtp({ token_hash: out.token_hash, type: 'magiclink' });
-      if (v.error) throw new Error('Gagal mula sesi Sewa: ' + v.error.message);
-      session = v.data.session;
-    }
-
-    const { data: profile, error } = await client.from('profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle();
-    if (error) throw new Error('Gagal semak akaun Sewa: ' + error.message);
-    if (!profile || profile.enabled !== true) throw new Error('Akaun anda dinyahaktifkan dalam Sewa. Minta Owner aktifkan di Sewa → 👤 Staff.');
-
+    const client = opts.mainClient;
+    if (!client) throw new Error('Sambungan dashboard tiada.');
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) throw new Error('Sila log masuk dashboard dahulu.');
+    const { data: role } = await client.rpc('sewa_role');
+    if (!role) throw new Error('Akaun anda dinyahaktifkan dalam Sewa. Minta Owner aktifkan di Sewa → 👤 Staff.');
+    const { data: row } = await client.from('sewa_profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle();
+    const profile = row || { id: session.user.id, full_name: session.user.email, role, enabled: true };
+    profile.role = role;
     host.innerHTML = '<div data-sewa-mod></div>';
     mountSewa(host.querySelector('[data-sewa-mod]'), { client, profile, formPath: opts.formPath || 'sewa.html', publicFormUrl: 'https://abedinauto.my/sewa.html', manageStaff: true });
   } catch (e) {

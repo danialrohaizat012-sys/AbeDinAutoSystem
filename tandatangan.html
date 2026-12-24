@@ -46,7 +46,7 @@ iframe{width:100%;border:0;display:block;min-height:400px;background:#fff;border
 <div class="wrap" id="app"><div class="card center"><p id="load-msg">Memuatkan perjanjian anda…</p><div class="spin"></div></div></div>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { perjanjianHtml } from './js/sewa.js?v=minyakkm1';
+import { perjanjianHtml } from './js/sewa.js?v=gabung1';
 import { SEWA_LOGO } from './js/sewa-logo.js?v=2';
 const $ = s => document.querySelector(s);
 $('#logo').src = SEWA_LOGO;
@@ -56,7 +56,7 @@ const info = (t, ok) => { app.innerHTML = `<div class="card center">${ok ? '<div
 
 const q = new URLSearchParams(location.hash.slice(1));
 const ref = (q.get('ref') || '').trim().toUpperCase(), tok = (q.get('t') || '').trim().toLowerCase();
-const client = createClient('https://abqrgiebeoyzowvxeggj.supabase.co', 'sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B',
+const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
   { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'acr-tandatangan' } });
 
 if (!ref || !/^[0-9a-f-]{36}$/.test(tok)) info('Pautan tandatangan tidak sah. Sila minta pautan baharu daripada agen atau Abe Din Car Rental.');
