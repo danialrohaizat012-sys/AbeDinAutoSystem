@@ -286,7 +286,12 @@ async function pendekkan(t: string, soalan: string) {
   const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
 }
 // V241: mesej masuk -> jawab terus (tunggu pendek) atau masuk giliran. Mesej baharu pelanggan memulakan semula masa menunggu.
+async function sesamaSendiri(session: string, chatId: string) { // nombor kita sendiri: elak dua AI berbual. AI kedai masih jawab bila owner uji dari nombor peribadi.
+  const { data: lain } = await admin.from("wa_sessions").select("session").eq("phone", phoneOf(chatId) || "-").neq("session", session).limit(1);
+  return !!lain?.[0] && ((await isPeribadi(session)) || !(await isPeribadi(lain[0].session)));
+}
 async function mulaAi(session: string, chatId: string, at: string) {
+  if (await sesamaSendiri(session, chatId)) return;
   const { data: s } = await admin.from("wa_settings").select("ai_tunggu_saat").eq("id", 1).single();
   const saat = Number(s?.ai_tunggu_saat) || 15;
   if (saat <= 60) { await admin.from("wa_ai_giliran").delete().eq("session", session).eq("chat_id", chatId); return await runAi(session, chatId, at, false, saat); }
