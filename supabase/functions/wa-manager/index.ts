@@ -266,10 +266,11 @@ async function stockText() {
   return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Pautan /k/ ialah halaman kereta itu dalam katalog dan boleh dihantar bila pelanggan minta gambar/maklumat lanjut.` : "(tiada stok available)";
 }
 // V237: jaring keselamatan – jika AI masih menulis panjang, ringkaskan sekali tanpa menambah fakta
-const PANJANG = 170;
+const PANJANG = 110;
+const kemas = (t: string) => t.replace(/\s*[😊😄😁🙂☺️]+/gu, "").replace(/\*([^*\n]+)\*/g, "$1").trim();
 async function pendekkan(t: string, soalan: string) {
   if (t.length <= PANJANG || /dokumen|document|senarai|list|syarat|alamat|lokasi|address/i.test(soalan)) return t;
-  const o = await askTool("Pendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 25 patah perkataan). Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
+  const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, angka dan pautan yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang "kelulusan bergantung bank/AEON" kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
     { name: "pendek", description: "Mesej pendek.", input_schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] } }, 400).catch(() => null);
   const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
 }
@@ -322,8 +323,8 @@ ${await stockText()}`;
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
   const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
   if (!out) return;
-  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")), asal: String(out.reply || "").length, handover: !!out.handover };
-  if (!personal) out.reply = await pendekkan(String(out.reply || "").trim(), String(hist[0].body || ""));
+  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || ""))), asal: String(out.reply || "").length, handover: !!out.handover };
+  if (!personal) out.reply = kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")));
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -416,7 +417,7 @@ ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${awa
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
     { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" } }, required: ["skip"] } }, 1500);
-  const msg = out.skip ? "" : await pendekkan(String(out.message || "").trim(), "(mesej susulan)");
+  const msg = out.skip ? "" : kemas(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"));
   return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
