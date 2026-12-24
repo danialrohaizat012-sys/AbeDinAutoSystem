@@ -1,6 +1,6 @@
 // V211: AI dalam group WhatsApp – balas HANYA bila orang reply mesej pemilik atau mention/sebut nama pemilik.
 // Mesej group disimpan dalam wa_group_msgs (bukan inbox/kempen). Had 30 balasan AI sejam setiap group (V222); AI diam 5 minit selepas pemilik bercakap dalam group.
-import { bocorArahan, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, similar } from "./ai-teks.ts";
+import { bocorArahan, kawe, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, similar } from "./ai-teks.ts";
 
 type Deps = { admin: any; askTool: any; waha: () => Promise<{ call: any }>; sleep: (ms: number) => Promise<unknown> };
 const digits = (v: unknown) => String(v || "").split("@")[0].split(":")[0].replace(/\D/g, "");
@@ -77,11 +77,13 @@ INI CHAT GROUP WHATSAPP. Anda dipanggil kerana seseorang ${trigger === "reply" ?
 - Balas HANYA mesej bertanda [MESEJ YANG PERLU DIBALAS], ringkas (1 ayat pendek), sesuai untuk group. Jangan jawab mesej orang lain.
 - Ikut gaya "Saya" dalam group ini (loghat, panggilan, panjang). Jangan sebut nama orang kecuali "Saya" memang panggil begitu dalam group ini.
 - Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan penting, wang, lokasi tepat, janji atau temu: handover=true dan reply KOSONG.${personal ? `\n- Jika ditanya pemilik ada di mana, jawab ringkas pemilik ada di rumah sahaja (tanpa alamat atau butiran lain).
+- V231: Kata ganti diri pemilik ialah "kawe"; jangan guna "aku" walaupun mesej lama pemilik dalam group ini guna "aku".
 - V221: Pemilik mahu AI MENYAHUT dalam group, bukan senyap. Jika nama pemilik disebut/di-mention tanpa soalan jelas, atau maksud mesej tak jelas, balas sahutan ringkas dalam gaya pemilik yang sesuai dengan suasana group (cth. "gapo?", "hahaha", "nak gapo tu", "yaa"). Gurauan dibalas gurauan ringan.` : "\n- Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG."}
 ${guide ? "PANDUAN GAYA PEMILIK:\n" + guide + "\n" : ""}${NO_MODAL}`;
   const tool = { name: "balas", description: "Balasan dalam group.", input_schema: { type: "object", properties: { reply: { type: "string" }, handover: { type: "boolean" } }, required: ["reply", "handover"] } };
   const out = await d.askTool(system, `${mine ? "Mesej lama Saya dalam group ini (rujukan gaya):\n" + mine + "\n\n" : ""}Perbualan group (lama ke baru):\n${transcript}\n\nTulis balasan Saya, atau reply kosong.`, tool, 600).catch((e: any) => { console.error("grup AI:", String(e)); return null; });
   let text = out && !out.handover ? String(out.reply || "").trim().slice(0, 600) : "";
+  if (personal) text = kawe(text); // V231
   if (!text || bocorArahan(text)) return;
   if (hist.filter((h: any) => h.from_me).slice(0, 6).some((h: any) => similar(text, String(h.body || "")))) return;
   // Semak sekali lagi: pemilik mungkin baru balas sendiri

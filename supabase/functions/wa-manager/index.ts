@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V231: nombor peribadi – kata ganti diri AI sentiasa "kawe", bukan "aku" (prompt + tapisan teks sebelum hantar, chat biasa & group).
 // V223: serah kepada staff tidak lagi menjeda AI (dahulu 24 jam bisnes / 30 minit peribadi).
 // V221: nombor peribadi – kurang sensitif: menyahut/tanya balik bila tak jelas; senyap hanya untuk perkara serius, wang, komitmen, AI/robot.
 // V220: nombor peribadi – soalan "di mana" dijawab "ada di rumah sahaja" (jumpa/datang/otw masih diserahkan kepada pemilik).
@@ -25,7 +26,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, similar } from "./ai-teks.ts";
+import { KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -285,8 +286,9 @@ ${await stockText()}`;
     if (cur >= 0 && (want > cur || (out.stage === "tak_jadi" && c.stage === "baru"))) upd.stage = out.stage;
     await admin.from("wa_contacts").update(upd).eq("id", c.id);
   }
-  // V221: nombor peribadi – balasan ringkas tanpa janji ("kejap aku check") dihantar walaupun diserahkan kepada pemilik; perkara serius dibalas kosong oleh AI.
+  // V221: nombor peribadi – balasan ringkas tanpa janji ("kejap kawe check") dihantar walaupun diserahkan kepada pemilik; perkara serius dibalas kosong oleh AI.
   let text = String(out.reply || "").trim().slice(0, 1500);
+  if (personal) text = kawe(text); // V231
   // V207: jangan hantar balasan yang sama/hampir sama dengan mesej keluar terkini dalam chat ini
   if (text && bocorArahan(text)) { console.warn("runAi: arahan dalaman bocor, disekat:", text); if (personal) { await handover(c, "AI hampir hantar teks arahan dalaman"); return; } text = ""; out.handover = true; }
   if (text && hist.filter((m: any) => m.direction === "out").slice(0, 6).some((m: any) => similar(text, String(m.body || "")))) {
