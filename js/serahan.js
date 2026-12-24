@@ -203,7 +203,7 @@ function drawStrokes(cv, strokes) {
 export function mountSerahan(host, { client, profile } = {}) {
   if (!host || !client) return;
   const role = profile?.role;
-  if (!["owner", "operations", "sales_advisor"].includes(role)) { host.textContent = "Akses modul ini tidak dibenarkan."; return; }
+  if (!["owner", "operations", "sales_advisor"].includes(role) || (role !== "owner" && profile?.permissions?.serahan === false)) { host.textContent = "Akses modul ini tidak dibenarkan. Minta owner hidupkan Semakan Serahan untuk akaun anda di halaman Staff."; return; } // V229: ikut suis ON/OFF di Staff
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${CSS}</style><div class="wrap" id="app"></div><div id="edh"></div>`;
   const $ = s => root.querySelector(s);
