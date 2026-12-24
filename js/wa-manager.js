@@ -54,7 +54,7 @@ function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
 // ---------- Navigasi ----------
-const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['label', '🏷', 'Label WhatsApp'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['label', '🏷', 'Label WhatsApp'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['masa', '⏰', 'Kawalan Masa'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
 function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
@@ -495,7 +495,7 @@ async function vBlaster(m) {
   await Promise.all([loadSessions(), loadTemplates()]);
   if (!isOwner) { m.append(head('Message Blaster', 'Hanya owner boleh hantar blast.')); return; }
   const w = mk('div', 'blast'), h = mk('h1', '', 'Hai ' + (me.full_name || '') + ','); h.append(mk('em', '', 'sedia untuk capai lebih ramai pelanggan?'));
-  w.append(h, mk('p', 'sub', 'Taip mesej, pilih penerima, dan sistem hantar berperingkat (batch + rehat) dalam waktu operasi sahaja.'));
+  w.append(h, mk('p', 'sub', 'Taip mesej, pilih penerima, dan sistem hantar berperingkat (batch + rehat) dalam masa promosi (Kawalan Masa) sahaja.'));
   const ses = sessSelect(false, true); const sr = mk('div', 'row'); sr.style.cssText = 'justify-content:flex-end;margin-top:18px'; sr.append(mk('span', 'mut', 'Hantar dari'), ses);
   const box = mk('div', 'box'), ta = mk('textarea'); ta.placeholder = 'Taip mesej WhatsApp di sini… Guna {nama} untuk nama pelanggan dan {Hai|Salam} untuk variasi rawak.';
   const bar = mk('div', 'bar'), out = mk('div'); out.style.cssText = 'text-align:left;margin-top:14px';
@@ -827,11 +827,11 @@ async function vIklan(m) {
 
 // ---------- Auto-reply ----------
 async function vAuto(m) {
-  m.append(head('Auto-reply', 'Balasan automatik ikut kata kunci atau di luar waktu operasi. Sekali setiap pelanggan dalam 6 jam; pelanggan yang taip STOP tidak dibalas.'));
+  m.append(head('Auto-reply', 'Balasan automatik ikut kata kunci atau di luar masa AI chat (Kawalan Masa). Sekali setiap pelanggan dalam 6 jam; pelanggan yang taip STOP tidak dibalas.'));
   if (isOwner) {
     const c = mk('div', 'card'), lb = mk('input'), kw = mk('input'), rp = mk('textarea'), ow = mk('input');
     lb.placeholder = 'Label (cth. Harga)'; kw.placeholder = 'kata kunci: harga, berapa, price'; kw.style.flex = '1'; rp.rows = 3; rp.placeholder = 'Balasan. {nama} = nama pelanggan, {Hai|Salam} = variasi'; ow.type = 'checkbox';
-    const ol = mk('label', 'mut'); ol.append(ow, ' hanya luar waktu operasi (kata kunci boleh kosong)');
+    const ol = mk('label', 'mut'); ol.append(ow, ' hanya luar masa AI chat (kata kunci boleh kosong)');
     const r1 = mk('div', 'row'); r1.append(lb, kw); const r2 = mk('div', 'row'); r2.style.marginTop = '8px';
     r2.append(ol, mk('span', 'sp'), btn('Simpan', 'pri', async () => {
       if (!lb.value.trim() || !rp.value.trim()) throw new Error('Isi label dan balasan.');
@@ -843,7 +843,7 @@ async function vAuto(m) {
   const { data } = await client.from('wa_autoreplies').select('*').order('created_at');
   for (const a of data || []) {
     const c = mk('div', 'card'), r = mk('div', 'row');
-    r.append(mk('b', '', a.label), mk('span', 'pill ' + (a.active ? 'ok' : ''), a.active ? 'aktif' : 'mati'), mk('span', 'mut', a.only_outside_hours ? 'luar waktu operasi' : a.keywords.join(', ')), mk('span', 'sp'));
+    r.append(mk('b', '', a.label), mk('span', 'pill ' + (a.active ? 'ok' : ''), a.active ? 'aktif' : 'mati'), mk('span', 'mut', a.only_outside_hours ? 'luar masa AI chat' : a.keywords.join(', ')), mk('span', 'sp'));
     if (isOwner) r.append(btn(a.active ? 'Matikan' : 'Aktifkan', 'sm', async () => { await client.from('wa_autoreplies').update({ active: !a.active }).eq('id', a.id); go('auto'); }), btn('Padam', 'sm bad', async () => { if (confirm('Padam?')) { await client.from('wa_autoreplies').delete().eq('id', a.id); go('auto'); } }));
     c.append(r, mk('p', 'mut', a.reply)); m.append(c);
   }
@@ -907,78 +907,55 @@ async function vIlmu(m) {
 }
 
 // ---------- Tetapan ----------
-function operationHoursCard(s) {
-  const card = mk('div', 'card');
-  const week = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
-  const start = String(s.open_start).slice(0, 5), end = String(s.open_end).slice(0, 5);
-  // PostgreSQL time supports 24:00. inOpenHours() excludes the end minute.
-  // Keep 24:00 out of HTML time inputs, which only accept 00:00 through 23:59.
-  const active = start === '00:00' && end === '24:00' && week.every((_, i) => s.open_days.includes(i));
-  const toggle = mk('input'), label = mk('label', 'row'), note = mk('p', 'mut');
-  toggle.type = 'checkbox';
-  toggle.checked = active;
-  toggle.style.cssText = 'width:18px;height:18px;accent-color:var(--y);margin:0';
-  label.style.cssText = 'cursor:pointer;min-height:44px;width:fit-content';
-  label.append(toggle, mk('strong', '', '24 jam setiap hari'));
-  const custom = mk('div'), days = mk('div', 'row'), times = mk('div', 'row');
-  const boxes = week.map((name, i) => {
-    const day = mk('label', 'mut'), box = mk('input');
-    box.type = 'checkbox';
-    box.checked = s.open_days.includes(i);
-    day.append(box, ' ' + name);
-    days.append(day);
-    return box;
-  });
-  const st = mk('input'), en = mk('input');
-  st.type = en.type = 'time';
-  st.setAttribute('aria-label', 'Waktu mula');
-  en.setAttribute('aria-label', 'Waktu tamat');
-  st.value = active ? '00:01' : start;
-  en.value = end === '24:00' ? '23:59' : end;
-  times.style.marginTop = '8px';
-  times.append(st, mk('span', 'mut', 'hingga'), en);
-  custom.append(days, times);
-  const actions = mk('div', 'row'), status = mk('span', 'mut');
-  actions.style.marginTop = '12px';
-  status.setAttribute('role', 'status');
-  function renderMode() {
-    custom.hidden = toggle.checked;
-    note.textContent = toggle.checked
-      ? 'Kempen boleh dihantar pada bila-bila masa, termasuk tengah malam. Auto-reply luar waktu tidak akan dihantar.'
-      : 'Kempen hanya dihantar dalam waktu yang dipilih. Auto-reply luar waktu boleh berjalan di luar jadual ini.';
-  }
+// V238: Kawalan Masa – promosi, AI chat dan mesej borang TikTok
+const HARI = ['Ahd', 'Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab'];
+const jam12 = (t) => { const [h, mi] = t.split(':').map(Number); if (h % 24 === 0 && !mi) return '12 tengah malam'; if (h === 12 && !mi) return '12 tengah hari'; return (h % 12 || 12) + (mi ? '.' + String(mi).padStart(2, '0') : '') + (h < 12 ? ' pagi' : h < 14 ? ' tengah hari' : h < 19 ? ' petang' : ' malam'); };
+function dalamJadual(x, at = new Date()) {
+  const d = new Date(at.getTime() + 8 * 3600e3), hm = d.toISOString().slice(11, 16), w = d.getUTCDay();
+  return x.start < x.end ? x.days.includes(w) && hm >= x.start && hm < x.end : (x.days.includes(w) && hm >= x.start) || (x.days.includes((w + 6) % 7) && hm < x.end);
+}
+function sambungBila(x) { // masa jadual buka seterusnya
+  const now = Date.now(); for (let i = 1; i <= 8 * 48; i++) { const t = new Date(Math.ceil(now / 18e5) * 18e5 + (i - 1) * 18e5); if (dalamJadual(x, t)) { const [sh, sm] = x.start.split(':').map(Number), d = new Date(t.getTime() + 8 * 3600e3), hariIni = new Date(now + 8 * 3600e3).toISOString().slice(0, 10) === d.toISOString().slice(0, 10); return (hariIni ? 'hari ini' : HARI[d.getUTCDay()]) + ' ' + jam12(String(sh).padStart(2, '0') + ':' + String(sm).padStart(2, '0')); } } return '';
+}
+function masaCard({ title, desc, x, overnight, simpan, extra }) {
+  const c = mk('div', 'card km'), h = mk('div', 'row'), pill = mk('span', 'pill'), sw = mk('label', 'kmsw'), on = mk('input'); on.type = 'checkbox'; on.checked = !!x.on; on.setAttribute('aria-label', 'Hidupkan ' + title); sw.append(on, mk('i'));
+  h.style.flexWrap = 'nowrap'; h.append(mk('b', '', title), pill, mk('span', 'sp'), sw);
+  const body = mk('div', 'kmb'), full = mk('input'), fl = mk('label', 'row'); full.type = 'checkbox'; full.checked = x.start === '00:00' && x.end === '24:00'; fl.append(full, mk('span', '', '24 jam')); fl.style.cssText = 'gap:8px;min-height:44px;width:fit-content;cursor:pointer';
+  const st = mk('input'), en = mk('input'), tm = mk('div', 'kmt'); st.type = en.type = 'time'; st.value = full.checked ? '09:00' : x.start; en.value = full.checked ? '21:00' : x.end === '24:00' ? '00:00' : x.end;
+  const f = (t, el) => { const l = mk('label'); l.append(mk('small', 'mut', t), el); return l; }; tm.append(f('Mula', st), f('Tamat', en));
+  const picked = new Set(x.days), ds = mk('div', 'kmd');
+  HARI.forEach((n, i) => { const b = mk('button', picked.has(i) ? 'on' : '', n); b.type = 'button'; b.setAttribute('aria-pressed', String(picked.has(i))); b.onclick = () => { picked.has(i) ? picked.delete(i) : picked.add(i); b.className = picked.has(i) ? 'on' : ''; b.setAttribute('aria-pressed', String(picked.has(i))); ubah(); }; ds.append(b); });
+  const info = mk('p', 'mut'), msg = mk('span', 'mut'); msg.setAttribute('role', 'status');
+  const nilai = () => ({ on: on.checked, days: [...picked].sort(), start: full.checked ? '00:00' : st.value, end: full.checked || en.value === '00:00' ? '24:00' : en.value });
+  let saved = { ...x };
+  const status = () => { const b = saved.on && dalamJadual(saved); pill.className = 'pill ' + (!saved.on ? 'bad' : b ? 'ok' : 'warn'); pill.textContent = !saved.on ? 'DIMATIKAN' : b ? 'SEDANG JALAN' : 'BERHENTI'; info.textContent = !saved.on ? 'Tiada mesej dihantar sehingga anda hidupkan semula.' : b ? (saved.start === '00:00' && saved.end === '24:00' ? 'Jalan 24 jam pada hari yang dipilih.' : 'Berhenti pada ' + jam12(saved.end) + '.') : 'Sambung semula ' + sambungBila(saved) + '.'; };
+  const ubah = () => { tm.hidden = full.checked; body.classList.toggle('off', !on.checked); msg.textContent = 'Belum disimpan'; };
+  on.onchange = full.onchange = st.oninput = en.oninput = ubah;
   const save = btn('Simpan', 'pri', async () => {
-    const full = toggle.checked;
-    const selected = boxes.flatMap((box, i) => full || box.checked ? [i] : []);
-    if (!full && (!st.value || !en.value || st.value >= en.value)) {
-      status.textContent = 'Pilih waktu tamat selepas waktu mula.';
-      return;
-    }
-    save.disabled = true;
-    toggle.disabled = true;
-    [...boxes, st, en].forEach(el => { el.disabled = true; });
-    status.textContent = 'Menyimpan…';
-    try {
-      const { error } = await client.rpc('wa_settings_set', {
-        p_days: selected, p_start: full ? '00:00' : st.value, p_end: full ? '24:00' : en.value
-      });
-      if (error) throw error;
-      status.textContent = full ? 'Disimpan · 24 jam setiap hari' : 'Jadual disimpan.';
-    } catch (err) {
-      status.textContent = 'Gagal disimpan. Cuba lagi.';
-      throw err;
-    } finally {
-      save.disabled = false;
-      toggle.disabled = false;
-      [...boxes, st, en].forEach(el => { el.disabled = false; });
-    }
+    const v = nilai(); if (!v.days.length) throw new Error('Pilih sekurang-kurangnya satu hari.');
+    if (!v.start || !v.end || v.start === v.end) throw new Error('Pilih masa mula dan tamat yang berbeza.');
+    if (!overnight && v.start > v.end) throw new Error('Masa tamat mesti selepas masa mula.');
+    if (!overnight && v.on && (v.start < '08:00' || v.end > '22:00') && !confirm(`Mesej akan dihantar antara ${jam12(v.start)} dan ${jam12(v.end)}.\n\nMesej promosi awal pagi atau lewat malam boleh buat pelanggan block atau report nombor. Teruskan?`)) return;
+    save.disabled = true; msg.textContent = 'Menyimpan…';
+    try { await simpan(v); saved = v; status(); msg.textContent = '✓ Disimpan'; } catch (e) { msg.textContent = 'Gagal disimpan.'; throw e; } finally { save.disabled = false; }
   });
-  toggle.onchange = renderMode;
-  card.addEventListener('input', () => { status.textContent = 'Belum disimpan'; });
-  actions.append(save, status);
-  card.append(mk('b', '', 'Waktu operasi'), label, note, custom, actions);
-  renderMode();
-  return card;
+  const act = mk('div', 'row'); act.style.marginTop = '12px'; act.append(save, msg);
+  body.append(mk('small', 'mut', 'Hari'), ds, fl, tm); c.append(h, mk('p', 'mut', desc), info); if (extra) c.append(extra); c.append(body, act);
+  tm.hidden = full.checked; body.classList.toggle('off', !on.checked); status(); return c;
+}
+async function vMasa(m) {
+  m.append(head('Kawalan Masa', 'Tetapkan bila mesej promosi dan AI chat berjalan. Waktu Malaysia.'));
+  if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
+  const [{ data: d, error }, { data: tk }] = await Promise.all([client.rpc('wa_masa_get'), client.rpc('tiktok_auto_status').then((r) => r, () => ({}))]);
+  if (error || !d) throw error || new Error('Tetapan masa gagal dibaca.');
+  const set = (kind) => async (v) => { const { error: e } = await client.rpc('wa_masa_set', { p_kind: kind, p_on: v.on, p_days: v.days, p_start: v.start, p_end: v.end === '24:00' ? '00:00' : v.end }); if (e) throw e; };
+  const w = mk('div'); w.style.maxWidth = '640px';
+  w.append(masaCard({ title: '📣 Mesej promosi', desc: 'Follow-up AI, kempen dan Message Blaster.', x: d.promo, simpan: set('promo'), extra: d.menunggu ? mk('p', '', d.menunggu + ' pelanggan sedang menunggu giliran. Bila masa tamat, hantaran berhenti dan sambung semula pada masa mula.') : null }));
+  w.append(masaCard({ title: '🤖 AI chat', desc: 'AI membalas pelanggan di nombor perniagaan. Di luar masa ini AI senyap dan staff balas sendiri. Boleh melepasi tengah malam, contohnya 6 petang hingga 9 pagi.', x: d.ai, overnight: true, simpan: set('ai') }));
+  if (tk) w.append(masaCard({ title: '🎵 Mesej borang TikTok', desc: 'Mesej automatik kepada orang yang isi borang TikTok.', x: { on: tk.auto_enabled, days: (tk.auto_days || []).map(Number), start: tk.auto_start, end: tk.auto_end }, simpan: async (v) => {
+    const { error: e } = await client.rpc('tiktok_auto_settings_set', { p_enabled: v.on, p_days: v.days, p_start: v.start, p_end: v.end, p_max: tk.auto_max_followups, p_link: tk.auto_link_enabled, p_mode: tk.auto_mode }); if (e) throw e; } }));
+  w.append(mk('p', 'mut', 'Mesej yang masuk semasa AI berhenti tidak dibalas AI secara automatik bila ia hidup semula; ia kekal dalam Inbox di bawah "Perlu balas".'));
+  m.append(w);
 }
 
 async function vTetapan(m) {
@@ -1060,7 +1037,7 @@ async function vTetapan(m) {
   const gr = mk('div', 'row'); gr.style.marginTop = '8px'; gr.append(gInfo, mk('span', 'sp'), saveG); loadGuide();
   lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 1 tahun; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
-  m.append(operationHoursCard(s));
+  { const k = mk('div', 'card'), kr = mk('div', 'row'); kr.append(mk('span', 'mut', 'Masa promosi dan AI chat kini di halaman sendiri.'), mk('span', 'sp'), btn('Buka Kawalan Masa', 'pri', async () => go('masa'))); k.append(mk('b', '', '⏰ Waktu operasi'), kr); m.append(k); }
   await loadTemplates();
   const t = mk('div', 'card'), tn = mk('input'), tb = mk('textarea'); tn.placeholder = 'Nama templat (cth. Harga Axia)'; tb.rows = 4; tb.placeholder = 'Isi mesej. Guna {nama} dan {Hai|Salam}.'; tb.style.marginTop = '8px';
   t.append(mk('b', '', 'Templat mesej'), mk('p', 'mut', 'Digunakan dalam Inbox (balasan pantas) dan Message Blaster.'), tn, tb,
@@ -1069,7 +1046,7 @@ async function vTetapan(m) {
   m.append(t);
 }
 
-const VIEWS = { label: vLabel, ilmu: vIlmu, followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
+const VIEWS = { masa: vMasa, label: vLabel, ilmu: vIlmu, followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
 
 // ---------- Realtime: chat masuk serta-merta ----------
 let rtTimer = null;

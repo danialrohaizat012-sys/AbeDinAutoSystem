@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V238: Kawalan Masa – promosi dan AI chat ikut jadual berasingan (wa_waktu_buka).
 // V237: AI kedai menaip pendek macam salesman (GAYA_SALES + pemendek); mesej AI WhatsApp Business ditanda auto=bot (bukan staff).
 // V236: AI belajar setiap jam daripada chat staff; ilmu selamat & terbukti terus dipakai, ilmu berisiko (wang, waranti, janji, bercanggah) tunggu owner.
 // V235: Follow-up AI sentiasa langkau pelanggan yang ada label WhatsApp (senarai, pratonton dan semasa hantar).
@@ -106,10 +107,11 @@ const firstName = (n: string) => String(n || "").trim().split(/\s+/)[0]?.slice(0
 const spin = (t: string) => { let s = String(t || ""); for (let i = 0; i < 5 && /\{[^{}]*\|[^{}]*\}/.test(s); i++) s = s.replace(/\{([^{}]*\|[^{}]*)\}/g, (_, o: string) => { const a = o.split("|"); return a[Math.floor(Math.random() * a.length)]; }); return s; };
 const fill = (t: string, name: string) => spin(t).replace(/\{nama\}/gi, firstName(name));
 
-async function inOpenHours() {
-  const { data: s } = await admin.from("wa_settings").select("open_days,open_start,open_end").eq("id", 1).single();
-  const myt = new Date(Date.now() + 8 * 3600e3), hm = myt.toISOString().slice(11, 16);
-  return !!s && s.open_days.includes(myt.getUTCDay()) && hm >= String(s.open_start).slice(0, 5) && hm < String(s.open_end).slice(0, 5);
+// V238: jadual owner (promo = follow-up/kempen/blaster; ai = AI chat nombor perniagaan). Ralat: promosi berhenti, AI terus jalan.
+async function waktuBuka(kind: "promo" | "ai") {
+  const { data, error } = await admin.rpc("wa_waktu_buka", { p_kind: kind });
+  if (error) { console.error("waktuBuka:", error.message); return kind === "ai"; }
+  return data === true;
 }
 
 // ---------- Webhook WAHA ----------
@@ -280,6 +282,7 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false)
   const { data: sa } = await admin.from("wa_session_ai").select("*").eq("session", session).maybeSingle();
   if (sa && !sa.enabled) return;
   const personal = sa?.profile === "peribadi";
+  if (!personal && !uji && !(await waktuBuka("ai"))) return; // V238: di luar jadual AI
   const guide = sa?.guide || (personal ? null : s.ai_guide);
   if (!uji) await sleep(9000); // tunggu pelanggan habis menaip beberapa mesej
   const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
@@ -602,7 +605,7 @@ async function handleHook(ev: any) {
   if (/^\s*(stop|berhenti|unsubscribe)\s*$/i.test(body)) { await admin.from("wa_contacts").update({ opted_out: true }).eq("id", c.id); return json({ ok: true }); }
   if (c.opted_out) return json({ ok: true });
   const { data: rules } = await admin.from("wa_autoreplies").select("*").eq("active", true).or(`session.is.null,session.eq.${session}`);
-  const open = await inOpenHours(), low = body.toLowerCase();
+  const open = await waktuBuka("ai"), low = body.toLowerCase();
   const rule = (rules || []).find((r: any) => (!r.only_outside_hours || !open) && (r.keywords.length === 0 ? r.only_outside_hours : r.keywords.some((k: string) => k && low.includes(k.toLowerCase()))));
   if (!rule) { background(runAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
   const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("auto", "reply").gte("created_at", new Date(Date.now() - 6 * 3600e3).toISOString());
@@ -659,7 +662,7 @@ async function watchdog() {
 
 // ---------- Pusingan kempen (maks. satu mesej setiap panggilan) ----------
 async function runCampaigns() {
-  if (!(await inOpenHours())) return json({ skip: "luar_waktu" });
+  if (!(await waktuBuka("promo"))) return json({ skip: "luar_waktu" });
   const { data: camps } = await admin.from("wa_campaigns").select("*").eq("status", "running").order("created_at").limit(5);
   if (!camps?.length) return json({ skip: "tiada_kempen" });
   const { call } = await waha();
