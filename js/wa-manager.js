@@ -856,10 +856,14 @@ async function vIlmu(m) {
   if (!isOwner) { m.append(head('Ilmu AI', 'Hanya owner.')); return; }
   const learnB = btn('🔄 Belajar sekarang', '', async () => {
     learnB.disabled = true; learnB.textContent = 'Sedang belajar…';
-    try { const j = await api('knowledge_learn', {}); alert(j.items ? `AI belajar ${j.items} perkara baharu daripada ${j.chats} chat. Semak di bawah.` : `Tiada ilmu baharu daripada ${j.chats} chat sejak kali terakhir.`); go('ilmu'); }
+    try { const j = await api('knowledge_learn', {}); alert(j.items ? `AI belajar ${j.items} perkara baharu daripada ${j.chats} chat: ${j.used || 0} terus dipakai, ${j.items - (j.used || 0)} tunggu kelulusan.` : `Tiada ilmu baharu daripada ${j.chats} chat sejak kali terakhir.`); go('ilmu'); }
     finally { learnB.disabled = false; learnB.textContent = '🔄 Belajar sekarang'; }
   });
-  m.append(head('🧠 Ilmu AI', 'Setiap malam (11 malam) AI baca chat yang staff balas sendiri hari itu dan catat ilmu baharu. AI hanya guna ilmu yang anda luluskan. Harga & stok sentiasa ikut katalog.', learnB));
+  m.append(head('🧠 Ilmu AI', 'Setiap jam AI baca chat yang staff balas sendiri dan catat ilmu baharu. Harga & stok sentiasa ikut katalog.', learnB));
+  const { data: ks } = await client.rpc('wa_knowledge_auto_get');
+  { const c0 = mk('div', 'card'), lb = mk('label', 'row'), cb = mk('input'); cb.type = 'checkbox'; cb.checked = ks !== false; lb.style.cssText = 'gap:8px;font-weight:600'; lb.append(cb, 'Guna ilmu baharu secara automatik');
+    cb.onchange = guard(async () => { const { error: e } = await client.rpc('wa_knowledge_auto_set', { p_on: cb.checked }); if (e) { cb.checked = !cb.checked; throw e; } });
+    c0.append(lb, mk('p', 'mut', 'Ilmu biasa terus dipakai oleh AI. Ilmu tentang wang, deposit, waranti, janji, rekod kredit atau yang bercanggah tetap menunggu kelulusan anda. Matikan jika mahu luluskan semuanya sendiri.')); m.append(c0); }
   const { data: rows, error } = await client.from('wa_ai_knowledge').select('*').neq('status', 'rejected').order('created_at', { ascending: false }).limit(500);
   if (error) throw error;
   const pend = (rows || []).filter((x) => x.status === 'pending'), appr = (rows || []).filter((x) => x.status === 'approved');
@@ -893,7 +897,7 @@ async function vIlmu(m) {
     { const h = mk('div', 'mut', t); h.style.cssText = 'margin-top:12px;font-weight:600'; kc.append(h); }
     for (const k of list) {
       const r = mk('div', 'row'); r.style.cssText = 'padding:6px 0;border-top:1px solid var(--ln)';
-      const d = mk('div', '', k.content); d.style.flex = '1';
+      const d = mk('div', '', k.content); d.style.flex = '1'; if (k.source === 'auto' && !k.decided_by) d.append(' ', mk('span', 'pill y', '🤖 belajar sendiri · ' + fmt(k.created_at)));
       r.append(d, btn('Edit', 'sm', async () => { const v = prompt('Edit ilmu:', k.content); if (v == null || !v.trim()) return; await set(k.id, 'approved', v); go('ilmu'); }),
         btn('Padam', 'sm bad', async () => { if (!confirm('Padam ilmu ini? AI tidak akan guna lagi.')) return; const { error: e } = await client.rpc('wa_knowledge_delete', { p_id: k.id }); if (e) throw e; go('ilmu'); }));
       kc.append(r);
