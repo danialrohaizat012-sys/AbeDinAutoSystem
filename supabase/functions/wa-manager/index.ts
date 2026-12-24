@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V232: Label WhatsApp Business (WAHA labels + acara label.*) -> peringkat lead/tag; peringkat tersuai (wa_stages); tindakan labels_sync, labels_save.
 // V231: nombor peribadi – kata ganti diri AI sentiasa "kawe", bukan "aku" (prompt + tapisan teks sebelum hantar, chat biasa & group).
 // V223: serah kepada staff tidak lagi menjeda AI (dahulu 24 jam bisnes / 30 minit peribadi).
 // V221: nombor peribadi – kurang sensitif: menyahut/tanya balik bila tak jelas; senyap hanya untuk perkara serius, wang, komitmen, AI/robot.
@@ -53,9 +54,10 @@ async function waha() {
   return { call, cfg };
 }
 const phoneOf = (chatId: string) => (chatId.match(/^(\d+)@/)?.[1]) || "";
+const HOOK_EVENTS = ["message.any", "session.status", "label.upsert", "label.deleted", "label.chat.added", "label.chat.deleted"];
 const hookConfig = async () => {
   const { data } = await admin.from("wa_settings").select("hook_token").eq("id", 1).single();
-  return { url: `${SELF}?hook=${data!.hook_token}`, events: ["message.any", "session.status"] };
+  return { url: `${SELF}?hook=${data!.hook_token}`, events: HOOK_EVENTS };
 };
 async function fixHooks(call: any) {
   const want = await hookConfig(); const fixed: string[] = [], failed: string[] = [];
@@ -63,7 +65,7 @@ async function fixHooks(call: any) {
   for (const x of all || []) {
     const g = await call("GET", "/api/sessions/" + x.session);
     const hooks: any[] = g.json?.config?.webhooks || [];
-    if (hooks.some((h) => h.url === want.url && (h.events || []).includes("message.any"))) continue;
+    if (hooks.some((h) => h.url === want.url && HOOK_EVENTS.every((e) => (h.events || []).includes(e)))) continue;
     const merged = [...hooks.filter((h) => !String(h.url || "").includes("/wa-manager?hook=")), want];
     const r = await call("PUT", "/api/sessions/" + x.session, { name: x.session, config: { ...(g.json?.config || {}), webhooks: merged } });
     (r.ok ? fixed : failed).push(x.session + (r.ok ? "" : ":" + r.status));
@@ -391,6 +393,77 @@ async function afterStaffSend(session: string, chatId: string, followup: boolean
 }
 const background = (p: Promise<unknown>) => { const w = (globalThis as any).EdgeRuntime?.waitUntil; if (w) w.call((globalThis as any).EdgeRuntime, p.catch((e) => console.error("background:", String(e?.stack || e)))); else return p; };
 
+// ---------- V232: Label WhatsApp Business ----------
+const labelRow = (session: string, l: any) => ({ session, label_id: String(l.id), name: String(l.name || "").replace(/[\u200e\u200f\u202a-\u202e]/g, "").trim().slice(0, 60) || "(tanpa nama)", color: Number.isFinite(Number(l.color)) ? Number(l.color) : null, color_hex: /^#[0-9a-f]{3,8}$/i.test(String(l.colorHex || "")) ? String(l.colorHex) : null, updated_at: new Date().toISOString() });
+// id chat dalam pelbagai bentuk (string, {_serialized}, {id}, {jid}, {chatId}) -> string
+const chatIdOf = (x: any): string => { const v = typeof x === "string" ? x : x?.id?._serialized ?? (typeof x?.id === "string" ? x.id : null) ?? x?.chatId ?? x?.jid ?? x?.JID ?? x?.id?.user ?? ""; return String(v || ""); };
+async function labelChat(session: string, raw: string): Promise<string | null> {
+  if (!raw || /@g\.us$|@newsletter$|status@broadcast/.test(raw)) return null;
+  const pn = raw.match(/^(\d{8,15})(?::\d+)?@(c\.us|s\.whatsapp\.net)$/); if (pn) return pn[1] + "@c.us";
+  if (!raw.endsWith("@lid")) return null;
+  const lid = raw.replace(/:\d+@/, "@");
+  const { data } = await admin.from("wa_lids").select("phone").eq("lid", lid).maybeSingle(); if (data?.phone) return data.phone + "@c.us";
+  try { const { call } = await waha(); const r = await call("GET", `/api/${session}/lids/${encodeURIComponent(lid)}`); const p = String(r.json?.pn || "").match(/^(\d{8,15})(?::\d+)?@/); if (p) { await admin.from("wa_lids").upsert({ lid, phone: p[1], updated_at: new Date().toISOString() }); return p[1] + "@c.us"; } } catch (_) { /* abaikan */ }
+  return lid;
+}
+async function handleLabelEvent(session: string, event: string, p: any) {
+  const { data: known } = await admin.from("wa_sessions").select("session").eq("session", session).maybeSingle();
+  if (!known) return { ok: true };
+  if (event === "label.upsert") { if (p?.id == null || (p.type != null && !saleLabel(p))) return { ok: true }; const { error } = await admin.from("wa_labels").upsert(labelRow(session, p), { onConflict: "session,label_id" }); return { ok: !error, label: "upsert" }; }
+  if (event === "label.deleted") { if (p?.id == null) return { ok: true }; await admin.rpc("wa_label_drop", { p_session: session, p_label: String(p.id) }); return { ok: true, label: "deleted" }; }
+  if (event === "label.chat.added" || event === "label.chat.deleted") {
+    const labelId = String(p?.labelId ?? p?.label?.id ?? ""); const chatId = await labelChat(session, chatIdOf(p?.chatId ?? p?.chat));
+    if (!labelId || !chatId) return { ok: true, skip: "tiada_chat" };
+    if (p?.label?.type != null && !saleLabel(p.label)) return { ok: true, skip: "terbina_dalam" };
+    if (p?.label?.id != null && p.label.name) await admin.from("wa_labels").upsert(labelRow(session, p.label), { onConflict: "session,label_id" });
+    else { const { data: have } = await admin.from("wa_labels").select("label_id").eq("session", session).eq("label_id", labelId).maybeSingle(); if (!have) return { ok: true, skip: "label_tak_dikenali" }; } // senarai terbina dalam / belum ditarik
+    if (event === "label.chat.added") await ensureContact(session, chatId);
+    const { error } = await admin.rpc("wa_label_set", { p_session: session, p_chat: chatId, p_label: labelId, p_add: event === "label.chat.added" });
+    return { ok: !error, label: event.slice(11) };
+  }
+  return { ok: true };
+}
+// GOWS pulangkan chat label sebagai @lid: isi peta wa_lids (pukal dahulu, kemudian satu-satu) supaya label kena pada chat nombor sebenar
+async function fillLids(call: any, session: string, lids: string[]) {
+  const have = new Set<string>();
+  for (let i = 0; i < lids.length; i += 200) { const { data } = await admin.from("wa_lids").select("lid").in("lid", lids.slice(i, i + 200)); for (const x of data || []) have.add(x.lid); }
+  let miss = lids.filter((l) => !have.has(l)); if (!miss.length) return 0;
+  const pnOf = (v: unknown) => String(v || "").match(/^(\d{8,15})(?::\d+)?@/)?.[1] || null;
+  const save = async (rows: { lid: string; phone: string }[]) => { if (rows.length) await admin.from("wa_lids").upsert(rows.map((r) => ({ ...r, updated_at: new Date().toISOString() }))); for (const r of rows) have.add(r.lid); };
+  const want = new Set(miss);
+  for (let off = 0; off < 10000 && want.size; off += 500) { // senarai pukal lid -> nombor
+    const r = await call("GET", `/api/${session}/lids?limit=500&offset=${off}`); const arr = Array.isArray(r.json) ? r.json : null; if (!r.ok || !arr?.length) break;
+    const rows: { lid: string; phone: string }[] = [];
+    for (const x of arr) { const lid = String(x?.lid || "").replace(/:\d+@/, "@"), pn = pnOf(x?.pn); if (pn && want.has(lid)) { rows.push({ lid, phone: pn }); want.delete(lid); } }
+    await save(rows); if (arr.length < 500) break;
+  }
+  miss = miss.filter((l) => !have.has(l)).slice(0, 300);
+  for (let i = 0; i < miss.length; i += 6) await Promise.all(miss.slice(i, i + 6).map(async (lid) => { try { const r = await call("GET", `/api/${session}/lids/${encodeURIComponent(lid)}`); const pn = pnOf(r.json?.pn); if (pn) await save([{ lid, phone: pn }]); } catch (_) { /* abaikan */ } }));
+  return lids.filter((l) => !have.has(l)).length;
+}
+// Label untuk jualan sahaja: tersuai (5), templat WhatsApp (4) dan lead (16). Senarai terbina dalam (Unread, Favorites, Groups, AI…) diabaikan.
+const saleLabel = (l: any) => l?.id != null && l.isActive !== false && (l.type == null || [4, 5, 16].includes(Number(l.type)));
+async function labelsSync(call: any, session: string) {
+  const r = await call("GET", `/api/${session}/labels`);
+  if (!r.ok || !Array.isArray(r.json)) throw new Error(`Tak dapat baca label dari WhatsApp (${r.status}). Pastikan nombor ini WhatsApp Business dan sedang bersambung. ${r.text}`);
+  const live = r.json.filter(saleLabel);
+  if (live.length) { const { error } = await admin.from("wa_labels").upsert(live.map((l: any) => labelRow(session, l)), { onConflict: "session,label_id" }); if (error) throw new Error(error.message); }
+  const { data: old } = await admin.from("wa_labels").select("label_id").eq("session", session);
+  for (const o of old || []) if (!live.some((l: any) => String(l.id) === o.label_id)) await admin.rpc("wa_label_drop", { p_session: session, p_label: o.label_id });
+  let failed = 0; const chats: Record<string, string[]> = {};
+  for (let i = 0; i < live.length; i += 4) await Promise.all(live.slice(i, i + 4).map(async (l: any) => {
+    const c = await call("GET", `/api/${session}/labels/${encodeURIComponent(String(l.id))}/chats`);
+    const arr = Array.isArray(c.json) ? c.json : Array.isArray(c.json?.chats) ? c.json.chats : null;
+    if (!c.ok || !arr) { failed++; return; }
+    chats[String(l.id)] = arr.map(chatIdOf).filter(Boolean).slice(0, 5000);
+  }));
+  const lids = [...new Set(Object.values(chats).flat().filter((x) => x.endsWith("@lid")).map((x) => x.replace(/:\d+@/, "@")))];
+  const unknown = await fillLids(call, session, lids);
+  let matched = 0;
+  for (const [id, ids] of Object.entries(chats)) { const { data, error } = await admin.rpc("wa_label_replace", { p_session: session, p_label: id, p_chats: ids }); if (error) failed++; else matched += Number(data) || 0; }
+  return { ok: true, labels: live.length, failed, matched, unknown };
+}
+
 async function handleHook(ev: any) {
   const session = String(ev?.session || "");
   if (!SESSION.test(session)) return json({ ok: true });
@@ -398,6 +471,7 @@ async function handleHook(ev: any) {
     await admin.from("wa_sessions").update({ status: String(ev.payload?.status || "UNKNOWN"), checked_at: new Date().toISOString() }).eq("session", session);
     return json({ ok: true });
   }
+  if (String(ev.event || "").startsWith("label.")) return json(await handleLabelEvent(session, String(ev.event), ev.payload || {}));
   if (ev.event !== "message" && ev.event !== "message.any") return json({ ok: true });
   const m = ev.payload || {};
   const { data: known } = await admin.from("wa_sessions").select("session,phone").eq("session", session).maybeSingle();
@@ -673,6 +747,30 @@ Deno.serve(async (req) => {
         return json({ ok: true, recipients: cts.length });
       }
       case "ai_kenal_semua": { ownerOnly(); return json({ ok: true, ...(await kenalBanyak(admin, askTool, b.session && SESSION.test(String(b.session)) ? String(b.session) : null, isPeribadi, "belum", Math.min(20, Number(b.limit) || 10))) }); }
+      case "labels_sync": { ownerOnly(); return json(await labelsSync(call, sess())); }
+      case "labels_save": { // owner padankan label -> peringkat sedia ada / peringkat baharu / tag sahaja, kemudian guna pada chat sedia ada
+        ownerOnly(); const s = sess(); const items = (Array.isArray(b.items) ? b.items : []).slice(0, 60);
+        const { data: stages } = await admin.from("wa_stages").select("key,name,sort"); const keys = new Set((stages || []).map((x: any) => x.key));
+        let sort = Math.max(100, ...(stages || []).map((x: any) => Number(x.sort) || 0));
+        for (const it of items) {
+          const id = String(it.label_id || ""); if (!id) continue;
+          let stage: string | null = it.stage ? String(it.stage) : null;
+          if (stage === "__new") { // cipta peringkat baharu dengan nama label
+            const name = String(it.new_name || "").trim().slice(0, 40); if (!name) throw new Error("Nama peringkat baharu kosong.");
+            const same = (stages || []).find((x: any) => String(x.name).toLowerCase() === name.toLowerCase());
+            if (same) stage = same.key;
+            else {
+              let key = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36) || "label"; while (keys.has(key)) key = key.slice(0, 34) + "_" + Math.floor(Math.random() * 90 + 10);
+              sort += 10; const { error } = await admin.from("wa_stages").insert({ key, name, sort }); if (error) throw new Error(error.message);
+              keys.add(key); stages!.push({ key, name, sort }); stage = key;
+            }
+          } else if (stage && !keys.has(stage)) throw new Error("Peringkat tidak dikenali: " + stage);
+          const { error } = await admin.from("wa_labels").update({ enabled: it.enabled === true, stage: it.enabled === true ? stage : null, updated_at: new Date().toISOString() }).eq("session", s).eq("label_id", id);
+          if (error) throw new Error(error.message);
+        }
+        const { data: n, error } = await admin.rpc("wa_labels_apply", { p_session: s }); if (error) throw new Error(error.message);
+        return json({ ok: true, applied: n || 0 });
+      }
       case "knowledge_learn": { ownerOnly(); return json(await learnKnowledge(true)); }
       default: return json({ error: "Tindakan tidak dikenali." }, 400);
     }

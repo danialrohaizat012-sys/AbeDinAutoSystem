@@ -1,3 +1,4 @@
+// V232: gaya Murpati – Label WhatsApp (label telefon -> peringkat lead), panel butiran chat (jualan, peringkat, tahap minat, bulan ini, langkah seterusnya, nota, butiran), ringkasan "semasa anda tiada".
 // WhatsApp Manager (V191) – Dashboard, Inbox, Pipeline, Message Blaster, Kempen, Leads, Peranti, Laporan Iklan, Auto-reply, Tetapan.
 // Semua teks pelanggan dipapar guna textContent (bukan innerHTML).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
@@ -16,11 +17,15 @@ const spin = (t) => { let s = String(t || ''); for (let i = 0; i < 5 && /\{[^{}]
 const fillJs = (t, name) => spin(t).replace(/\{nama\}/gi, String(name || '').trim().split(/\s+/)[0] || 'tuan/puan');
 const insertAt = (ta, txt) => { const a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a; ta.value = ta.value.slice(0, a) + txt + ta.value.slice(b); ta.focus(); ta.selectionStart = ta.selectionEnd = a + txt.length; };
 const STATUS = { WORKING: ['Bersambung', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', 'warn'], STARTING: ['Memulakan…', 'warn'], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
-const STAGES = [['baru', 'Baharu'], ['berminat', 'Berminat'], ['nego', 'Rundingan'], ['booking', 'Tempah'], ['beli', 'Beli'], ['tak_jadi', 'Tak jadi']];
+let STAGES = [['baru', 'Baharu'], ['berminat', 'Berminat'], ['nego', 'Rundingan'], ['booking', 'Tempah'], ['beli', 'Beli'], ['tak_jadi', 'Tak jadi']];
 const TEMP = { panas: ['🔥 Panas', 'bad'], suam: ['☀ Suam', 'warn'], sejuk: ['❄ Sejuk', ''] };
 const aiPaused = (c) => c.ai_paused_until && new Date(c.ai_paused_until) > new Date();
 const stageName = (k) => (STAGES.find((s) => s[0] === k) || [k, k])[1];
 
+const FLOW = ['baru', 'berminat', 'nego', 'booking', 'beli']; // aliran asal untuk bar kemajuan & butang peringkat seterusnya
+let labelMap = {}; // session|label_id -> label
+const rm = (n) => 'RM ' + Number(n || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tagOf = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
 let me = null, isOwner = false, view = 'dashboard', sessions = [], sessAi = {}, templates = [], staff = [], timer = null, qrTimer = null;
 const autoSynced = new Set(); let hooksChecked = false;
 
@@ -34,6 +39,14 @@ async function api(action, body = {}) {
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(e.message || e); } };
 async function loadSessions() { const [{ data }, { data: ai }] = await Promise.all([client.from('wa_sessions').select('*').order('created_at'), client.from('wa_session_ai').select('*')]); sessions = data || []; sessAi = {}; for (const x of ai || []) sessAi[x.session] = x; }
 const isPersonal = (s) => sessAi[s]?.profile === 'peribadi';
+async function loadStages() { const { data } = await client.from('wa_stages').select('key,name,sort').order('sort'); if (data?.length) STAGES = data.map((x) => [x.key, x.name]); }
+async function loadLabels() { const { data } = await client.from('wa_labels').select('*').order('n_chats', { ascending: false }); labelMap = {}; for (const l of data || []) labelMap[l.session + '|' + l.label_id] = l; return data || []; }
+const labelChip = (l) => { const e = mk('span', 'pill lb', '🏷 ' + l.name); if (l.color_hex) e.style.borderColor = l.color_hex; return e; };
+// tukar peringkat: 'beli' = terjual (sold_at diisi), peringkat lain = sold_at dikosongkan
+async function setStage(id, k) {
+  const { error } = await client.from('wa_contacts').update(k === 'beli' ? { stage: k } : { stage: k, sold_at: null }).eq('id', id); if (error) throw error;
+  if (k === 'beli') { const r = await client.from('wa_contacts').update({ sold_at: new Date().toISOString() }).eq('id', id).is('sold_at', null); if (r.error) throw r.error; }
+}
 async function loadTemplates() { const { data } = await client.from('wa_templates').select('*').order('name'); templates = data || []; }
 const sessLabel = (s) => (sessions.find((x) => x.session === s) || {}).label || s;
 const sessSelect = (all, bizOnly) => { const s = mk('select'); if (all) { const o = mk('option', '', 'Semua nombor'); o.value = ''; s.append(o); } for (const x of sessions) { if (bizOnly && isPersonal(x.session)) continue; const o = mk('option', '', x.label + (x.phone ? ' (' + x.phone + ')' : '')); o.value = x.session; s.append(o); } return s; };
@@ -41,7 +54,7 @@ function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
 // ---------- Navigasi ----------
-const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['label', '🏷', 'Label WhatsApp'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
 function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
@@ -110,9 +123,10 @@ async function vDashboard(m) {
 }
 
 // ---------- Inbox ----------
-let ixFilter = 'all', ixSel = null, ixSess = (() => { try { return sessionStorage.getItem('wa_sess') || ''; } catch (_) { return ''; } })();
+let ixLabel = '', ixFilter = 'all', ixSel = null, ixSess = (() => { try { return sessionStorage.getItem('wa_sess') || ''; } catch (_) { return ''; } })();
 async function vInbox(m) {
-  await Promise.all([loadSessions(), loadTemplates()]);
+  const seenBefore = Number(ST.get('seen')) || 0;
+  await Promise.all([loadSessions(), loadTemplates(), loadLabels().catch(() => []), loadStages().catch(() => {})]);
   if (!staff.length) { const { data } = await client.from('profiles').select('id,full_name').eq('enabled', true); staff = data || []; }
   const box = mk('div', 'inbox'); box.id = 'ix';
   const il = mk('div', 'il'), top = mk('div', 'top');
@@ -124,14 +138,20 @@ async function vInbox(m) {
     const b = mk('button', 'chip' + (k === ixFilter ? ' on' : ''), t); b.dataset.k = k;
     b.onclick = () => { ixFilter = k; for (const x of chips.children) x.classList.toggle('on', x.dataset.k === k); loadList(); }; chips.append(b);
   }
-  top.append(t1, q, chips);
+  const lf = mk('select'); lf.id = 'ix-lf'; lf.title = 'Tapis ikut label WhatsApp'; { const o = mk('option', '', '🏷 Semua label'); o.value = ''; lf.append(o); }
+  for (const l of Object.values(labelMap)) { if (isPersonal(l.session) || !l.n_chats) continue; const o = mk('option', '', '🏷 ' + l.name + ' (' + l.n_chats + ') · ' + sessLabel(l.session)); o.value = l.session + '|' + l.label_id; lf.append(o); }
+  lf.value = [...lf.options].some((o) => o.value === ixLabel) ? ixLabel : (ixLabel = ''); lf.onchange = () => { ixLabel = lf.value; loadList(); };
+  top.append(t1, q, chips); if (lf.options.length > 1) top.append(lf);
   const list = mk('div', 'list'); list.id = 'ix-list';
   const foot = mk('div', 'row'); foot.style.cssText = 'padding:9px 12px;border-top:1px solid var(--ln)';
   foot.append(mk('span', 'mut', sessions.filter((s) => s.status === 'WORKING').length + ' nombor bersambung'), mk('span', 'sp'), btn('Sync ⟳', 'sm', async () => { await syncAll(); loadList(); }));
   il.append(top, list, foot);
   const ir = mk('div', 'ir'); ir.id = 'ix-r'; ir.append(mk('div', 'empty', 'Pilih perbualan untuk lihat mesej'));
-  box.append(il, ir); m.append(box);
+  const ip = mk('aside', 'ip'); ip.id = 'ix-p';
+  if (ST.get('panel') === '0') box.classList.add('nop');
+  box.append(il, ir, ip); m.append(box);
   await loadList();
+  awayCard(seenBefore).catch(() => {});
   if (ixSel) openChat(ixSel.id);
   timer = setInterval(() => { loadList(); if (ixSel) openChat(ixSel.id, true); }, 30000);
 }
@@ -144,6 +164,7 @@ async function loadList() {
   if (ixFilter === 'reply') qy = qy.eq('last_dir', 'in').eq('opted_out', false);
   if (ixFilter === 'follow') qy = qy.not('follow_up_at', 'is', null).order('follow_up_at');
   if (ixFilter === 'unread') qy = qy.gt('unread', 0);
+  if (ixLabel) { const [ls, li] = ixLabel.split('|'); qy = qy.eq('session', ls).contains('labels', [li]); }
   const [{ data }, { count: nr }] = await Promise.all([
     qy.order('last_msg_at', { ascending: false }).limit(150),
     client.from('wa_contacts').select('id', { count: 'exact', head: true }).eq('last_dir', 'in').eq('opted_out', false),
@@ -160,11 +181,14 @@ async function loadList() {
     if (c.ai_temp && TEMP[c.ai_temp]) tags.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
     if ((c.tags || []).includes('perlu-staff')) tags.append(mk('span', 'pill y', '🙋 Perlu staff'));
     if (c.follow_up_at) tags.append(mk('span', 'pill ' + (new Date(c.follow_up_at) <= new Date() ? 'warn' : ''), 'Follow-up ' + fmt(c.follow_up_at)));
+    for (const id of (c.labels || []).slice(0, 3)) { const l = labelMap[c.session + '|' + id]; if (l) tags.append(labelChip(l)); }
+    if (c.sold_at) tags.append(mk('span', 'pill ok', '✓ Terjual'));
     if (tags.childNodes.length) mid.append(tags);
     const r = mk('div', 'tm', fmtT(c.last_msg_at)); if (c.unread) { r.append(mk('br'), mk('span', 'un', String(c.unread))); }
     d.append(mk('div', 'av', initials(c.name || c.phone)), mid, r); d.onclick = () => openChat(c.id); list.append(d);
   }
   if (!data?.length) { const e = mk('p', 'mut', 'Tiada perbualan.'); e.style.padding = '12px'; list.append(e); }
+  ST.set('seen', String(Date.now()));
   updateBadge();
 }
 async function openChat(id, quiet) {
@@ -184,7 +208,7 @@ async function openChat(id, quiet) {
   if (c.unread) await client.from('wa_contacts').update({ unread: 0 }).eq('id', c.id);
   if (!quiet) loadList();
 }
-function closeChat() { $('ix')?.classList.remove('open'); ixSel = null; ST.set('chat', null); }
+function closeChat() { $('ix')?.classList.remove('open', 'showp'); ixSel = null; ST.set('chat', null); }
 window.addEventListener('popstate', async (e) => {
   const st = e.state || { v: new URLSearchParams(location.search).get('v') || 'dashboard' };
   const v = VIEWS[st.v] ? st.v : 'dashboard';
@@ -193,37 +217,17 @@ window.addEventListener('popstate', async (e) => {
 });
 function buildChat(c) {
   const ir = $('ix-r'); ir.replaceChildren();
-  const hd = mk('div', 'hd'), r1 = mk('div', 'row');
+  const hd = mk('div', 'hd'), r1 = mk('div', 'row'); r1.style.flexWrap = 'nowrap';
   const back = mk('button', 'btn sm back', '←'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
-  const nm = mk('div'); nm.style.minWidth = '0'; nm.append(mk('b', '', c.name || c.phone), mk('div', 'mut', (c.phone || '') + ' · 📱 ' + sessLabel(c.session) + (c.opted_out ? ' · berhenti langganan' : '') + (c.ad_title || c.ad_id ? ' · iklan: ' + (c.ad_title || c.ad_id) : '')));
-  r1.append(back, mk('div', 'av', initials(c.name || c.phone)), nm);
-  const r2 = mk('div', 'row');
-  const st = mk('select'); st.title = 'Peringkat pipeline'; for (const [k, t] of STAGES) { const o = mk('option', '', t); o.value = k; st.append(o); } st.value = c.stage || 'baru';
-  st.onchange = guard(async () => { const { error } = await client.from('wa_contacts').update({ stage: st.value }).eq('id', c.id); if (error) throw error; loadList(); });
-  const fu = mk('input'); fu.type = 'datetime-local'; fu.title = 'Tarikh follow-up'; if (c.follow_up_at) fu.value = toLocalInput(c.follow_up_at);
-  const saveFu = async (v) => { const { error } = await client.from('wa_contacts').update({ follow_up_at: v }).eq('id', c.id); if (error) throw error; loadList(); };
-  fu.onchange = guard(() => saveFu(fu.value ? new Date(fu.value).toISOString() : null));
-  const fuDone = btn('✓ Follow-up selesai', 'sm', async () => {
-    fu.value = ''; await saveFu(null);
-    if (!['booking', 'beli'].includes(c.stage)) { // selepas follow-up, AI sambung jawab balasan pelanggan
-      const t = (c.tags || []).filter((x) => x !== 'perlu-staff');
-      const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error;
-      buildChat({ ...c, follow_up_at: null, ai_paused_until: null, tags: t }); openChat(c.id, true);
-    }
-  });
-  const as = mk('select'); as.title = 'Assign kepada staff';
-  for (const p of [{ id: '', full_name: '— tiada assign —' }, ...staff]) { const o = mk('option', '', p.full_name || 'Staff'); o.value = p.id; as.append(o); }
-  as.value = c.assigned_to || ''; as.onchange = guard(async () => { await client.from('wa_contacts').update({ assigned_to: as.value || null }).eq('id', c.id); });
-  r2.append(mk('span', 'mut', 'Peringkat'), st, mk('span', 'mut', 'Follow-up'), fu, fuDone, as);
-  const r3 = mk('div', 'row'), tags = mk('input'); tags.value = (c.tags || []).join(', '); tags.placeholder = 'tag, dipisah koma'; tags.style.flex = '1';
-  r3.append(tags, btn('Simpan tag', 'sm', async () => {
-    const t = [...new Set(tags.value.split(',').map((x) => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 12);
-    const { error } = await client.from('wa_contacts').update({ tags: t }).eq('id', c.id); if (error) throw error; loadList();
-  }));
-  if (c.phone) client.from('tiktok_leads').select('id,status').eq('phone', c.phone).limit(1).then(({ data }) => {
-    if (!data?.length) return; const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
-    const a = mk('a', 'btn sm', 'TikTok Lead: ' + (L[data[0].status] || data[0].status)); a.href = '/tiktok-leads.html'; r3.append(a);
-  });
+  const nm = mk('div'); nm.style.cssText = 'min-width:0;flex:1'; const nb = mk('b', '', c.name || c.phone || c.chat_id); nb.style.cssText = 'display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  nm.append(nb, mk('div', 'mut', (c.phone || '') + ' · 📱 ' + sessLabel(c.session) + (c.opted_out ? ' · berhenti langganan' : '') + (c.ad_title || c.ad_id ? ' · iklan: ' + (c.ad_title || c.ad_id) : '')));
+  // peringkat sekarang + butang pantas ke peringkat seterusnya (gaya Murpati: New › Contacted)
+  const sc = mk('div', 'row'); sc.style.cssText = 'gap:6px;flex-wrap:nowrap';
+  const cur = c.stage || 'baru', fi = FLOW.indexOf(cur), nx = fi >= 0 && fi < FLOW.length - 1 ? FLOW[fi + 1] : null;
+  sc.append(mk('span', 'pill ' + (cur === 'beli' ? 'ok' : cur === 'tak_jadi' ? 'bad' : 'y'), '● ' + stageName(cur)));
+  if (nx && !isPersonal(c.session)) sc.append(btn('› ' + stageName(nx), 'sm', async () => { await setStage(c.id, nx); await reopen(c.id); }));
+  const info = mk('button', 'btn sm', 'ⓘ'); info.title = 'Butiran pelanggan'; info.onclick = () => { const ix = $('ix'); if (!ix) return; if (matchMedia('(min-width:1181px)').matches) { ix.classList.toggle('nop'); ST.set('panel', ix.classList.contains('nop') ? '0' : '1'); } else ix.classList.toggle('showp'); };
+  r1.append(back, mk('div', 'av', initials(c.name || c.phone)), nm, sc, info);
   const r5 = mk('div', 'row'), aiPill = mk('span', 'pill', '🤖 …');
   client.rpc('wa_ai_on').then(({ data: on }) => {
     if (!on) { aiPill.className = 'pill bad'; aiPill.textContent = '🤖 AI chatbot DIMATIKAN – hidupkan di Tetapan'; }
@@ -231,11 +235,11 @@ function buildChat(c) {
     else { aiPill.className = 'pill ok'; aiPill.textContent = '🤖 AI aktif untuk chat ini'; }
   });
   r5.append(aiPill);
-  if (c.ai_temp && TEMP[c.ai_temp]) r5.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
+  if ((c.tags || []).includes('perlu-staff')) r5.append(mk('span', 'pill y', '🙋 Perlu staff'));
   r5.append(mk('span', 'sp'), aiPaused(c)
-    ? btn('Sambung AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; buildChat({ ...c, ai_paused_until: null, tags: t }); openChat(c.id, true); })
-    : btn('Jeda AI', 'sm', async () => { const u = new Date(Date.now() + 24 * 3600e3).toISOString(); const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; buildChat({ ...c, ai_paused_until: u }); openChat(c.id, true); }));
-  hd.append(r1, r2, r3, r5);
+    ? btn('Sambung AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; await reopen(c.id); })
+    : btn('Jeda AI', 'sm', async () => { const u = new Date(Date.now() + 24 * 3600e3).toISOString(); const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
+  hd.append(r1, r5);
   if (c.ai_note) { const n = mk('div', 'mut', '📝 ' + c.ai_note); n.style.fontSize = '12px'; hd.append(n); }
   const th = mk('div', 'thread'); th.id = 'ix-th';
   const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
@@ -245,11 +249,206 @@ function buildChat(c) {
   const send = mk('button', 'btn pri', 'Hantar');
   send.onclick = guard(async () => {
     if (!ta.value.trim() || send.disabled) return; send.disabled = true;
-    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; const { data: c2 } = await client.from('wa_contacts').select('*').eq('id', c.id).maybeSingle(); if (c2) buildChat(c2); await openChat(c.id, true); } finally { send.disabled = false; ta.focus(); }
+    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; await reopen(c.id); } finally { send.disabled = false; $('ix-ta')?.focus(); }
   });
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
   const r4 = mk('div', 'row'); r4.append(tp, mk('span', 'sp'), send);
   comp.append(ta, r4); ir.append(hd, th, comp);
+  buildPanel(c);
+}
+// bina semula kepala chat + panel dengan data terkini (kekalkan teks yang sedang ditaip)
+async function reopen(id) {
+  const draft = $('ix-ta')?.value || '';
+  const { data: c2 } = await client.from('wa_contacts').select('*').eq('id', id).maybeSingle();
+  if (c2 && ixSel?.id === id) { ixSel = c2; buildChat(c2); if (draft && $('ix-ta')) $('ix-ta').value = draft; }
+  await openChat(id, true); loadList();
+}
+
+// ---------- Panel butiran pelanggan (gaya Murpati) ----------
+function buildPanel(c) {
+  const p = $('ix-p'); if (!p) return; p.replaceChildren();
+  const personal = isPersonal(c.session);
+  const upd = async (patch) => { const { error } = await client.from('wa_contacts').update(patch).eq('id', c.id); if (error) throw error; Object.assign(c, patch); };
+  const card = (icon, title) => { const d = mk('div', 'pcard'), h = mk('div', 'ph'); h.append(mk('span', 'pi', icon), mk('b', '', title)); d.append(h); return d; };
+  // Kepala: nama, nombor, pintasan Mesej / Nota / Ingatkan
+  const top = mk('div', 'ptop'), tl = mk('div', 'row'); tl.style.flexWrap = 'nowrap';
+  const tn = mk('div'); tn.style.cssText = 'min-width:0;flex:1'; const tb = mk('b', '', c.name || c.phone || c.chat_id); tb.style.cssText = 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+  tn.append(tb, mk('div', 'mut', c.phone || c.chat_id), mk('div', 'mut', c.last_in_at ? 'Dalam Leads anda' : 'Belum pernah mesej kedai'));
+  const x = mk('button', 'btn sm px', '×'); x.title = 'Tutup butiran'; x.onclick = () => $('ix')?.classList.remove('showp');
+  tl.append(mk('div', 'av', initials(c.name || c.phone)), tn, x);
+  const acts = mk('div', 'pacts');
+  acts.append(btn('💬 Mesej', 'sm', () => { $('ix')?.classList.remove('showp'); $('ix-ta')?.focus(); }), btn('📝 Nota', 'sm', () => { $('ix-note')?.scrollIntoView({ block: 'center' }); $('ix-note')?.focus(); }), btn('⏰ Ingatkan', 'sm', () => { $('ix-fu')?.scrollIntoView({ block: 'center' }); $('ix-fu')?.focus(); }));
+  top.append(tl, acts); p.append(top);
+
+  if (!personal) {
+    // Jualan: nilai deal + tanda terjual
+    const sale = card('💰', 'Jualan'), dbox = mk('div', 'deal'), dl = mk('div'); dl.style.cssText = 'min-width:0;flex:1';
+    const dv = mk('input'); dv.type = 'number'; dv.min = '0'; dv.step = '0.01'; dv.inputMode = 'decimal'; dv.placeholder = '0.00'; dv.value = c.deal_value ?? ''; dv.title = 'Nilai deal (RM)';
+    const dr = mk('div', 'row'); dr.style.cssText = 'flex-wrap:nowrap;gap:6px'; dr.append(mk('b', '', 'RM'), dv);
+    dl.append(mk('div', 'mut', 'Nilai deal'), dr);
+    dv.onchange = guard(async () => { const v = dv.value === '' ? null : Number(dv.value); if (v != null && (!Number.isFinite(v) || v < 0 || v > 9999999)) throw new Error('Nilai deal tidak sah.'); await upd({ deal_value: v }); loadMonth(); });
+    dbox.append(dl, c.sold_at
+      ? btn('✓ Terjual', 'sm', async () => { if (!confirm('Batalkan tanda terjual untuk ' + (c.name || c.phone) + '?')) return; await setStage(c.id, 'booking'); await reopen(c.id); })
+      : btn('Tanda terjual', 'pri sm', async () => { if (!(Number(c.deal_value) > 0) && !confirm('Nilai deal masih kosong. Tanda terjual juga?')) return; await setStage(c.id, 'beli'); await reopen(c.id); }));
+    sale.append(dbox); if (c.sold_at) sale.append(mk('div', 'mut', 'Terjual pada ' + fmt(c.sold_at) + '. Tekan butang untuk batal.'));
+    // Peringkat + bar kemajuan
+    const st = mk('select'); st.style.width = '100%'; for (const [k, t] of STAGES) { const o = mk('option', '', t); o.value = k; st.append(o); } st.value = c.stage || 'baru';
+    if (st.value !== (c.stage || 'baru')) { const o = mk('option', '', c.stage); o.value = c.stage; st.append(o); st.value = c.stage; }
+    st.onchange = guard(async () => { await setStage(c.id, st.value); await reopen(c.id); });
+    const fi = FLOW.indexOf(c.stage || 'baru'), bar = mk('div', 'pbar'), fill = mk('i'); fill.style.width = (fi >= 0 ? (fi + 1) / FLOW.length * 100 : c.stage === 'tak_jadi' ? 100 : 0) + '%'; if (c.stage === 'tak_jadi') fill.style.background = 'var(--bad)'; if (c.stage === 'beli') fill.style.background = 'var(--ok)'; bar.append(fill);
+    const ends = mk('div', 'row'); ends.style.cssText = 'justify-content:space-between'; ends.append(mk('span', 'mut', stageName('baru')), mk('span', 'mut', fi < 0 && c.stage !== 'tak_jadi' ? 'Peringkat tersuai' : stageName('beli')));
+    const sl = mk('div', 'mut', 'Peringkat'); sl.style.marginTop = '10px';
+    sale.append(sl, st, bar, ends);
+    // Tahap minat (manual; AI juga kemas kini bila ia membalas)
+    const wl = mk('div', 'mut', 'Tahap minat'); wl.style.marginTop = '10px';
+    const wr = mk('div', 'row'); wr.style.gap = '6px';
+    for (const [k, t] of [['sejuk', '❄ Sejuk'], ['suam', '☀ Suam'], ['panas', '🔥 Panas']]) { const b = mk('button', 'chip' + (c.ai_temp === k ? ' on' : ''), t); b.onclick = guard(async () => { await upd({ ai_temp: c.ai_temp === k ? null : k }); buildPanel(c); loadList(); }); wr.append(b); }
+    sale.append(wl, wr); if (!c.ai_temp) sale.append(mk('div', 'mut', 'Belum ditetapkan. Pilih satu, atau biar AI yang baca.'));
+    p.append(sale);
+    // Bulan ini
+    const mon = card('🎯', 'Bulan ini'); mon.id = 'ix-mon'; mon.append(mk('div', 'mut', 'Memuatkan…')); p.append(mon); loadMonth();
+  }
+  // Langkah seterusnya: peringatan follow-up
+  const nxt = card('🚩', 'Langkah seterusnya'), fu = mk('input'); fu.id = 'ix-fu'; fu.type = 'datetime-local'; fu.title = 'Tarikh & masa follow-up'; fu.style.width = '100%'; if (c.follow_up_at) fu.value = toLocalInput(c.follow_up_at);
+  fu.onchange = guard(async () => { await upd({ follow_up_at: fu.value ? new Date(fu.value).toISOString() : null }); buildPanel(c); loadList(); });
+  nxt.append(mk('div', 'mut', c.follow_up_at ? (new Date(c.follow_up_at) <= new Date() ? '⚠ Follow-up tertunggak' : 'Peringatan follow-up ditetapkan') : '+ Tetapkan peringatan follow-up'), fu);
+  if (c.follow_up_at) { const done = btn('✓ Follow-up selesai', 'sm', async () => {
+    const patch = { follow_up_at: null };
+    if (!['booking', 'beli'].includes(c.stage)) { patch.ai_paused_until = null; patch.tags = (c.tags || []).filter((t) => t !== 'perlu-staff'); } // selepas follow-up, AI sambung jawab balasan pelanggan
+    await upd(patch); await reopen(c.id);
+  }); done.style.marginTop = '8px'; nxt.append(done); }
+  p.append(nxt);
+  // Label WhatsApp Business pada chat ini
+  const lbs = (c.labels || []).map((id) => labelMap[c.session + '|' + id]).filter(Boolean);
+  if (lbs.length) { const lc = card('🏷', 'Label WhatsApp'), lr = mk('div', 'row'); lr.style.gap = '6px'; for (const l of lbs) lr.append(labelChip(l)); lc.append(lr, mk('div', 'mut', 'Ditetapkan dalam WhatsApp Business pada telefon.')); p.append(lc); }
+  // Nota dalaman
+  const nc = card('📝', 'Nota'), nt = mk('textarea'); nt.id = 'ix-note'; nt.rows = 3; nt.maxLength = 4000; nt.placeholder = 'Nota dalaman untuk staff (pelanggan tak nampak)'; nt.value = c.note || '';
+  const ns = mk('div', 'mut', ''); nt.onchange = guard(async () => { await upd({ note: nt.value.trim() || null }); ns.textContent = 'Disimpan ' + fmtT(Date.now()); });
+  nc.append(nt, ns); p.append(nc);
+  // Butiran
+  const det = card('🪪', 'Butiran'), dl2 = mk('div', 'pdl');
+  const row = (k, v) => { const a = mk('span', 'mut', k), b = typeof v === 'string' ? mk('span', '', v) : v; dl2.append(a, b); };
+  const sess = sessions.find((s) => s.session === c.session);
+  row('Sumber', c.ad_title || c.ad_id ? 'Iklan: ' + (c.ad_title || c.ad_id) : c.source === 'import' ? 'Import' : 'Peranti (auto-tangkap)');
+  row('Peranti', sessLabel(c.session) + (sess?.phone ? ' · ' + sess.phone : ''));
+  row('Chat pertama', c.first_in_at ? fmt(c.first_in_at) : '-');
+  row('Mesej terakhir', c.last_msg_at ? fmt(c.last_msg_at) : '-');
+  const as = mk('select'); as.title = 'Assign kepada staff'; as.style.width = '100%';
+  for (const s of [{ id: '', full_name: '— tiada —' }, ...staff]) { const o = mk('option', '', s.full_name || 'Staff'); o.value = s.id; as.append(o); }
+  as.value = c.assigned_to || ''; as.onchange = guard(async () => { await upd({ assigned_to: as.value || null }); });
+  row('Ditugaskan', as);
+  det.append(dl2);
+  const tr = mk('div', 'row'), tags = mk('input'); tr.style.cssText = 'margin-top:10px;flex-wrap:nowrap'; tags.value = (c.tags || []).join(', '); tags.placeholder = 'tag, dipisah koma'; tags.style.cssText = 'flex:1;min-width:0';
+  tr.append(tags, btn('Simpan tag', 'sm', async () => {
+    const t = [...new Set(tags.value.split(',').map((v) => v.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 12);
+    await upd({ tags: t }); tags.value = t.join(', '); loadList();
+  }));
+  det.append(tr);
+  if (c.phone) client.from('tiktok_leads').select('id,status').eq('phone', c.phone).limit(1).then(({ data }) => {
+    if (!data?.length) return; const L = { new: 'Baharu', contacted: 'Dihubungi', interested: 'Berminat', closed: 'Selesai', not_interested: 'Tidak berminat' };
+    const a = mk('a', 'btn sm', 'TikTok Lead: ' + (L[data[0].status] || data[0].status)); a.href = '/tiktok-leads.html'; a.style.marginTop = '10px'; det.append(a);
+  });
+  p.append(det);
+}
+async function loadMonth() {
+  const { data: d, error } = await client.rpc('wa_month_sales'); const mon = $('ix-mon'); if (!mon) return;
+  const h = mon.firstChild; mon.replaceChildren(h);
+  if (error || !d) { mon.append(mk('div', 'mut', 'Tak dapat muat angka bulan ini.')); return; }
+  const bulan = new Date().toLocaleDateString('ms-MY', { timeZone: TZ, month: 'long' });
+  const line = (dot, t, v) => { const r = mk('div', 'row'); r.style.cssText = 'flex-wrap:nowrap;justify-content:space-between;margin-top:6px;font-size:14px'; const l = mk('span', '', ''); const i = mk('i', 'dot'); i.style.background = dot; l.append(i, ' ' + t); r.append(l, mk('b', '', rm(v))); return r; };
+  mon.append(line('var(--ok)', 'Terjual bulan ini', d.closed), line('var(--mut)', 'Belum terjual', d.open));
+  const tb = mk('div', 'ptarget');
+  if (d.target > 0) {
+    const pct = Math.min(100, Math.round(d.closed / d.target * 100)), bar = mk('div', 'pbar'), f = mk('i'); f.style.width = pct + '%'; f.style.background = 'var(--ok)'; bar.append(f);
+    tb.append(mk('div', '', 'Sasaran ' + bulan + ': ' + rm(d.target)), bar, mk('div', 'mut', pct + '% tercapai · baki ' + rm(Math.max(0, d.target - d.closed))));
+  } else tb.append(mk('div', 'mut', 'Tetapkan sasaran ' + bulan + ' untuk lihat sejauh mana anda dari sasaran.'));
+  if (isOwner) { const b = btn(d.target > 0 ? 'Ubah sasaran' : 'Tetapkan sasaran ' + bulan, d.target > 0 ? 'sm' : 'pri sm', async () => {
+    const v = prompt('Sasaran jualan bulan ini (RM). Kosongkan untuk buang sasaran.', d.target > 0 ? String(d.target) : ''); if (v === null) return;
+    const n = v.trim() === '' ? null : Number(v.replace(/[^0-9.]/g, '')); if (n != null && !Number.isFinite(n)) throw new Error('Angka tidak sah.');
+    const { error: e2 } = await client.rpc('wa_month_target_set', { p_target: n }); if (e2) throw e2; loadMonth();
+  }); b.style.marginTop = '8px'; tb.append(b); }
+  mon.append(tb, mk('div', 'mut', `${d.new_with_value} daripada ${Number(d.new_chats).toLocaleString('en-MY')} chat baharu bulan ini ada nilai deal`));
+}
+
+// ---------- Ringkasan "semasa anda tiada" (gaya Murpati) ----------
+async function awayCard(last) {
+  const now = Date.now(), shown = Number(ST.get('away')) || 0;
+  if (now - shown < 3 * 3600e3 || (last && now - last < 3600e3)) return; // paling kerap 3 jam sekali, dan hanya selepas tiada sekurang-kurangnya 1 jam
+  const since = new Date(Math.max(last || 0, now - 24 * 3600e3));
+  const { data: d, error } = await client.rpc('wa_away_summary', { p_since: since.toISOString() });
+  if (error || !d || !d.wrote || view !== 'inbox') return;
+  ST.set('away', String(now));
+  const hr = Number(new Date().toLocaleString('en-GB', { timeZone: TZ, hour: '2-digit', hour12: false }));
+  const greet = hr < 12 ? 'Selamat pagi' : hr < 15 ? 'Selamat tengah hari' : hr < 19 ? 'Selamat petang' : 'Selamat malam';
+  const ov = mk('div', 'ov'), box = mk('div', 'aw'), close = () => ov.remove();
+  const hero = mk('div', 'awh'), x = mk('button', 'awx', '×'); x.onclick = close;
+  hero.append(x, mk('small', '', fmt(d.since) + ' hingga ' + fmt(now)), mk('h2', '', greet + ', ' + ((me.full_name || '').split(' ')[0] || '')), mk('p', '', `Semasa anda tiada, ${d.wrote} orang menghantar mesej.`));
+  const body = mk('div', 'awb'), g = mk('div', 'awg');
+  for (const [n, t] of [[d.wrote, 'orang menghantar mesej'], [d.waiting, 'menunggu balasan anda'], [d.new_customers, 'pelanggan baharu']]) { const s = mk('div', 'stat box'); s.append(mk('b', '', String(n)), mk('span', '', t)); g.append(s); }
+  body.append(g);
+  if (d.list?.length) {
+    const w = mk('div', 'stat box'); w.style.marginTop = '12px'; const wt = mk('b', '', 'Masih menunggu sejak anda tiada'); wt.style.cssText = 'font-size:15px;margin-bottom:6px'; w.append(wt);
+    for (const it of d.list) { const r = mk('button', 'awr'); r.append(mk('span', 'av', initials(it.name)), mk('b', '', it.name), mk('span', 'mut', 'sejak ' + (dayKey(it.at) === dayKey(Date.now()) ? fmtT(it.at) : fmt(it.at)))); r.onclick = () => { close(); openChat(it.id); }; w.append(r); }
+    if (d.waiting_since > d.list.length) w.append(mk('div', 'mut', 'dan ' + (d.waiting_since - d.list.length) + ' lagi'));
+    body.append(w);
+  }
+  const foot = mk('div', 'row'); foot.style.marginTop = '14px';
+  if (d.waiting) foot.append(btn(`Jawab ${d.waiting} yang menunggu →`, 'pri', () => { close(); ixFilter = 'reply'; for (const c of $('ix-chips')?.children || []) c.classList.toggle('on', c.dataset.k === 'reply'); loadList(); }));
+  foot.append(btn('Nanti', '', close)); body.append(foot);
+  box.append(hero, body); ov.append(box); ov.onclick = (e) => { if (e.target === ov) close(); }; document.body.append(ov);
+}
+
+// ---------- Label WhatsApp (gaya Murpati: label pada telefon -> peringkat lead) ----------
+let lbSess = '';
+async function vLabel(m) {
+  await Promise.all([loadSessions(), loadStages()]);
+  const all = await loadLabels();
+  const biz = sessions.filter((s) => !isPersonal(s.session));
+  if (!biz.some((s) => s.session === lbSess)) lbSess = (biz.find((s) => all.some((l) => l.session === s.session)) || biz[0] || {}).session || '';
+  const ses = sessSelect(false, true); ses.value = lbSess; ses.onchange = () => { lbSess = ses.value; go('label'); };
+  const status = mk('span', 'mut', '');
+  const sync = isOwner && lbSess && btn('⟳ Tarik label dari telefon', '', async () => { sync.disabled = true; status.textContent = 'Menarik label…'; try { const r = await api('labels_sync', { session: lbSess }); alert(`${r.labels} label ditarik dan ${r.matched} chat dipadankan.` + (r.unknown ? `\n${r.unknown} chat berlabel belum dapat dikenal pasti nombornya (nombor tersembunyi); ia akan dipadankan bila pelanggan itu mesej lagi atau selepas tarik semula.` : '') + (r.failed ? `\nSenarai chat untuk ${r.failed} label gagal dibaca. Cuba tarik sekali lagi.` : '')); } finally { sync.disabled = false; } go('label'); });
+  m.append(head('Label WhatsApp', 'Terus bekerja dalam WhatsApp Business pada telefon. Beritahu sistem maksud setiap label; bila label itu diletak pada chat, peringkat lead pelanggan di sini ikut berubah.', biz.length > 1 && ses, sync));
+  if (!lbSess) { m.append(mk('p', 'mut', 'Tiada nombor bisnes bersambung. Sambung nombor di Peranti dahulu.')); return; }
+  const mine = all.filter((l) => l.session === lbSess);
+  const c = mk('div', 'card'); c.style.maxWidth = '900px';
+  c.append(mk('b', '', 'Padankan label dengan peringkat lead'), mk('p', 'mut', 'Di kiri ialah label pada telefon anda (WhatsApp Business), paling sibuk dahulu. Di kanan, pilih maksud setiap label dalam sistem.'));
+  const ex = mk('div', 'lbex'), e1 = mk('div', 'stat box'), e2 = mk('div', 'stat box');
+  e1.append(mk('small', '', '📱 PADA TELEFON'), mk('span', '', 'Anda tag chat Ali sebagai "lulus loan" dalam WhatsApp Business'));
+  e2.append(mk('small', '', '▦ DALAM SISTEM'), mk('span', '', 'Peringkat lead Ali jadi "lulus loan" dan kadnya bergerak dalam Pipeline'));
+  ex.append(e1, mk('b', '', '→'), e2); c.append(ex);
+  if (!mine.length) {
+    c.append(mk('p', '', 'Belum ada label ditarik untuk nombor ini.'), mk('p', 'mut', isOwner ? 'Tekan "Tarik label dari telefon" di atas. Label hanya wujud pada akaun WhatsApp Business.' : 'Minta owner tarik label dari telefon dahulu.'), status); m.append(c); return;
+  }
+  const fresh = !mine.some((l) => l.enabled); // kali pertama: tanda 7 label paling banyak chat, seperti Murpati
+  if (fresh) c.append(mk('p', 'mut', 'Kami telah tanda 7 label yang paling banyak chat. Buang tanda pada label yang bukan sebahagian daripada cara anda menjual: label seperti "Keluarga" berguna pada telefon tetapi bukan peringkat lead.'));
+  const hdr = mk('div', 'lbrow lbh'); hdr.append(mk('span', '', ''), mk('span', 'mut', 'LABEL PADA TELEFON'), mk('span', '', ''), mk('span', 'mut', 'PERINGKAT LEAD DALAM SISTEM')); c.append(hdr);
+  const rows = [];
+  mine.forEach((l, i) => {
+    const r = mk('div', 'lbrow'), cb = mk('input'); cb.type = 'checkbox'; cb.disabled = !isOwner; cb.checked = fresh ? i < 7 && l.n_chats > 0 : l.enabled;
+    const nm = mk('div'); nm.style.minWidth = '0'; const dot = mk('i', 'dot'); if (l.color_hex) dot.style.background = l.color_hex; nm.append(dot, ' ', mk('b', '', l.name), ' ', mk('span', 'mut', l.n_chats + ' chat'));
+    const sel = mk('select'); sel.style.width = '100%';
+    const same = STAGES.find(([, t]) => t.toLowerCase() === l.name.trim().toLowerCase());
+    if (!same) { const o = mk('option', '', 'Cipta baharu: ' + l.name); o.value = '__new'; sel.append(o); }
+    for (const [k, t] of STAGES) { const o = mk('option', '', t); o.value = k; sel.append(o); }
+    { const o = mk('option', '', 'Tag sahaja: #' + (tagOf(l.name) || 'label')); o.value = ''; sel.append(o); }
+    sel.value = l.enabled ? (l.stage || '') : same ? same[0] : '__new';
+    const sync2 = () => { sel.disabled = !isOwner || !cb.checked; r.classList.toggle('off', !cb.checked); }; cb.onchange = sync2; sync2();
+    r.append(cb, nm, mk('span', 'mut', '→'), sel); c.append(r); rows.push({ l, cb, sel });
+  });
+  if (isOwner) {
+    const f = mk('div', 'row'); f.style.marginTop = '14px';
+    f.append(btn('Simpan & guna pada chat sedia ada', 'pri', async () => {
+      const items = rows.map(({ l, cb, sel }) => ({ label_id: l.label_id, enabled: cb.checked, stage: sel.value || null, new_name: l.name }));
+      const nNew = items.filter((x) => x.enabled && x.stage === '__new').length, nOn = items.filter((x) => x.enabled).length;
+      if (!confirm(`Simpan padanan untuk ${nOn} label?` + (nNew ? `\n\n${nNew} peringkat baharu akan dicipta dalam Pipeline.` : '') + '\n\nChat yang sudah ada label ini akan dipindah ke peringkat yang dipilih.')) return;
+      const r = await api('labels_save', { session: lbSess, items }); await loadStages();
+      alert(`Disimpan. ${r.applied} chat dikemas kini.`); go('label');
+    }), status);
+    c.append(f);
+  }
+  c.append(mk('p', 'mut', 'Bila satu chat ada beberapa label, label yang paling jarang digunakan menentukan peringkatnya. Chat dalam peringkat tersuai tidak dimasukkan dalam Follow-up AI automatik; AI chatbot masih membalas seperti biasa.'));
+  m.append(c);
 }
 
 // ---------- Pipeline ----------
@@ -258,7 +457,7 @@ async function vPipeline(m) {
   m.append(head('Pipeline', 'Gerakkan pelanggan ikut peringkat jualan. Seret kad atau tukar peringkat; tekan kad untuk buka chat.'));
   const { data } = await client.from('wa_contacts').select('id,name,phone,stage,last_preview,last_msg_at,session,ad_id').not('last_in_at', 'is', null).order('last_msg_at', { ascending: false }).limit(800);
   const board = mk('div', 'board');
-  const move = async (id, k) => { const { error } = await client.from('wa_contacts').update({ stage: k }).eq('id', id); if (error) throw error; go('pipeline'); };
+  const move = async (id, k) => { await setStage(id, k); go('pipeline'); };
   for (const [k, t] of STAGES) {
     const items = (data || []).filter((c) => (c.stage || 'baru') === k);
     const col = mk('div', 'col'), h = mk('h3'); h.append(mk('span', '', t), mk('span', 'mut', String(items.length))); col.append(h);
@@ -853,7 +1052,7 @@ async function vTetapan(m) {
   m.append(t);
 }
 
-const VIEWS = { ilmu: vIlmu, followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
+const VIEWS = { label: vLabel, ilmu: vIlmu, followup: vFollowup, dashboard: vDashboard, inbox: vInbox, pipeline: vPipeline, blaster: vBlaster, kempen: vKempen, leads: vLeads, peranti: vPeranti, iklan: vIklan, auto: vAuto, tetapan: vTetapan };
 
 // ---------- Realtime: chat masuk serta-merta ----------
 let rtTimer = null;
@@ -868,10 +1067,12 @@ function liveRefresh() {
   const { data: p } = await client.from('profiles').select('id,full_name,role,enabled,permissions').eq('id', session.user.id).maybeSingle();
   me = p; isOwner = p?.enabled === true && p.role === 'owner';
   if (!(isOwner || (p?.enabled === true && p.permissions?.wa === true))) { $('main').replaceChildren(mk('p', '', 'Anda tiada akses ke modul WhatsApp. Minta owner benarkan.')); return; }
+  await loadStages().catch(() => {});
   const who = $('who'); who.append(mk('b', '', p.full_name || ''), mk('span', '', isOwner ? 'Owner' : 'Staff'));
   client.channel('wa-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_labels' }, () => { loadLabels().catch(() => {}); })
     .subscribe();
   const qs = new URLSearchParams(location.search);
   let start = qs.get('v') || ST.get('view'); if (!VIEWS[start]) start = 'dashboard';
