@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V235: Follow-up AI sentiasa langkau pelanggan yang ada label WhatsApp (senarai, pratonton dan semasa hantar).
 // V234: tukar label pada chat dari sistem -> ikut bertukar pada telefon (tindakan label_chat).
 // V233: label ditarik & dipadankan automatik (?labels=<token>, pg_cron setiap 30 minit).
 // V232: Label WhatsApp Business (WAHA labels + acara label.*) -> peringkat lead/tag; peringkat tersuai (wa_stages); tindakan labels_sync, labels_save.
@@ -352,10 +353,11 @@ async function learnMerge(notes: string[], personal = false) {
 const FU_STAGES = ["baru", "berminat", "nego", "booking"];
 function followupQuery(session: string, stages: string[], silentDays: number) {
   const st = (stages || []).filter((x) => FU_STAGES.includes(x));
-  return admin.from("wa_contacts").select("*").eq("session", session).eq("opted_out", false).not("last_in_at", "is", null)
+  return admin.from("wa_contacts").select("*").eq("session", session).eq("opted_out", false).not("last_in_at", "is", null).eq("labels", "{}")
     .in("stage", st.length ? st : FU_STAGES).lt("last_msg_at", new Date(Date.now() - Math.max(0, silentDays) * 864e5).toISOString());
 }
 async function aiFollowup(ct: any, goal: string | null) {
+  if (ct.labels?.length) return { skip: true, reason: "Pelanggan ada label WhatsApp" };
   if (["beli", "tak_jadi"].includes(ct.stage)) return { skip: true, reason: "Peringkat " + ct.stage };
   const { data: s } = await admin.from("wa_settings").select("ai_extra,ai_guide").eq("id", 1).single();
   const { data: ms } = await admin.from("wa_messages").select("direction,body,created_at").eq("session", ct.session).eq("chat_id", ct.chat_id).order("created_at", { ascending: false }).limit(20);
@@ -628,6 +630,7 @@ async function runCampaigns() {
     let text = "";
     if (c.mode === "ai") {
       const skip = async (why: string) => { await admin.from("wa_campaign_recipients").update({ status: "skipped", error: why.slice(0, 200) }).eq("id", rec.id); };
+      if (ct.labels?.length) { await skip("Pelanggan ada label WhatsApp"); continue; }
       if (c.approved_at && ct.last_msg_at && new Date(ct.last_msg_at) > new Date(c.approved_at)) { await skip("Ada perbualan baharu selepas follow-up dimulakan"); continue; }
       const g = await aiFollowup(ct, c.ai_goal).catch((e) => ({ skip: true, reason: "AI gagal: " + String(e?.message || e), message: "" }));
       if (g.skip) { await skip("AI langkau: " + (g.reason || "tidak sesuai")); continue; }

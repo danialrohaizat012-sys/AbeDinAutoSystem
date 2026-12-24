@@ -460,7 +460,7 @@ async function vLabel(m) {
     }), status);
     c.append(f);
   }
-  c.append(mk('p', 'mut', 'Bila satu chat ada beberapa label, label yang paling jarang digunakan menentukan peringkatnya. Chat dalam peringkat tersuai tidak dimasukkan dalam Follow-up AI automatik; AI chatbot masih membalas seperti biasa.'));
+  c.append(mk('p', 'mut', 'Bila satu chat ada beberapa label, label yang paling jarang digunakan menentukan peringkatnya. Chat yang ada label tidak dimasukkan dalam Follow-up AI; AI chatbot masih membalas seperti biasa.'));
   m.append(c);
 }
 
@@ -545,7 +545,7 @@ async function vBlaster(m) {
 // ---------- Follow-up AI ----------
 async function vFollowup(m) {
   await loadSessions();
-  m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat.'));
+  m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat. Pelanggan yang ada label WhatsApp sentiasa dilangkau.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
   await autoFollowupCard(m);
   m.append(mk('h3', '', 'Follow-up manual (sekali jalan)'));
