@@ -943,13 +943,27 @@ function masaCard({ title, desc, x, overnight, simpan, extra }) {
   body.append(mk('small', 'mut', 'Hari'), ds, fl, tm); c.append(h, mk('p', 'mut', desc), info); if (extra) c.append(extra); c.append(body, act);
   tm.hidden = full.checked; body.classList.toggle('off', !on.checked); status(); return c;
 }
+// V241: berapa lama AI tunggu sebelum jawab
+const lama = (s) => (s < 60 ? s + ' saat' : s % 60 ? (s / 60).toFixed(1).replace('.0', '') + ' minit' : s / 60 + ' minit');
+function tungguCard(kini) {
+  const c = mk('div', 'card km'), h = mk('div', 'row'), pill = mk('span', 'pill y'), g = mk('div', 'kmp'), msg = mk('span', 'mut'); msg.setAttribute('role', 'status');
+  const n = mk('input'), save = btn('Simpan', 'pri', async () => { const v = Number(n.value); if (!(v >= 1 && v <= 120)) throw new Error('Taip antara 1 dan 120 minit.'); await simpan(Math.round(v * 60)); });
+  n.type = 'number'; n.min = 1; n.max = 120; n.inputMode = 'numeric'; n.placeholder = 'Minit'; n.setAttribute('aria-label', 'Berapa minit'); n.style.cssText = 'width:110px;min-height:44px;font-size:16px';
+  const pilih = [15, 30, 60, 120, 180, 300, 600, 900], bs = pilih.map((s) => { const b = mk('button', '', lama(s)); b.type = 'button'; b.onclick = guard(() => simpan(s)); g.append(b); return b; });
+  const papar = () => { pill.textContent = lama(kini); bs.forEach((b, i) => { const on = pilih[i] === kini; b.className = on ? 'on' : ''; b.setAttribute('aria-pressed', String(on)); }); n.value = kini >= 60 && !pilih.includes(kini) ? kini / 60 : ''; };
+  const simpan = async (s) => { bs.forEach((b) => { b.disabled = true; }); msg.textContent = 'Menyimpan…'; try { const { error } = await client.rpc('wa_ai_tunggu_set', { p_saat: s }); if (error) throw error; kini = s; papar(); msg.textContent = '✓ Disimpan'; } catch (e) { msg.textContent = 'Gagal disimpan.'; throw e; } finally { bs.forEach((b) => { b.disabled = false; }); } };
+  const r = mk('div', 'row'); r.style.marginTop = '12px'; r.append(mk('span', 'mut', 'Masa lain'), n, mk('span', 'mut', 'minit'), save);
+  h.append(mk('b', '', '⏱️ AI tunggu sebelum jawab'), pill, msg);
+  c.append(h, mk('p', 'mut', 'Masa untuk staff jawab dulu. Jika staff jawab dalam tempoh ini, AI tak jawab. Dikira dari mesej terakhir pelanggan, untuk semua nombor termasuk peribadi.'), g, r); papar(); return c;
+}
 async function vMasa(m) {
   m.append(head('Kawalan Masa', 'Tetapkan bila mesej promosi dan AI chat berjalan. Waktu Malaysia.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
-  const [{ data: d, error }, { data: tk }] = await Promise.all([client.rpc('wa_masa_get'), client.rpc('tiktok_auto_status').then((r) => r, () => ({}))]);
+  const [{ data: d, error }, { data: tg }, { data: tk }] = await Promise.all([client.rpc('wa_masa_get'), client.rpc('wa_ai_tunggu_get'), client.rpc('tiktok_auto_status').then((r) => r, () => ({}))]);
   if (error || !d) throw error || new Error('Tetapan masa gagal dibaca.');
   const set = (kind) => async (v) => { const { error: e } = await client.rpc('wa_masa_set', { p_kind: kind, p_on: v.on, p_days: v.days, p_start: v.start, p_end: v.end === '24:00' ? '00:00' : v.end }); if (e) throw e; };
   const w = mk('div'); w.style.maxWidth = '640px';
+  w.append(tungguCard(Number(tg) || 15));
   w.append(masaCard({ title: '📣 Mesej promosi', desc: 'Follow-up AI, kempen dan Message Blaster.', x: d.promo, simpan: set('promo'), extra: d.menunggu ? mk('p', '', d.menunggu + ' pelanggan sedang menunggu giliran. Bila masa tamat, hantaran berhenti dan sambung semula pada masa mula.') : null }));
   w.append(masaCard({ title: '🤖 AI chat', desc: 'AI membalas pelanggan di nombor perniagaan. Di luar masa ini AI senyap dan staff balas sendiri. Boleh melepasi tengah malam, contohnya 6 petang hingga 9 pagi.', x: d.ai, overnight: true, simpan: set('ai') }));
   if (tk) w.append(masaCard({ title: '🎵 Mesej borang TikTok', desc: 'Mesej automatik kepada orang yang isi borang TikTok.', x: { on: tk.auto_enabled, days: (tk.auto_days || []).map(Number), start: tk.auto_start, end: tk.auto_end }, simpan: async (v) => {

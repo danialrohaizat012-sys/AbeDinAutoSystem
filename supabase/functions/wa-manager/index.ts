@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V241: masa menunggu AI ditetapkan owner (ai_tunggu_saat); lebih 60 saat guna giliran wa_ai_giliran + cron ?giliran=.
 // V240: AI balas paling awal 15 saat selepas mesej pelanggan (semua nombor) dan tanda "sedang menaip" jelas kelihatan.
 // V239: AI tak hantar jika staff membalas semasa AI "menaip"; AI yang dimatikan manual kekal mati sehingga staff hidupkan.
 // V238: Kawalan Masa – promosi dan AI chat ikut jadual berasingan (wa_waktu_buka).
@@ -284,7 +285,20 @@ async function pendekkan(t: string, soalan: string) {
     { name: "pendek", description: "Mesej pendek.", input_schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] } }, 400).catch(() => null);
   const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
 }
-async function runAi(session: string, chatId: string, myAt: string, uji = false): Promise<any> {
+// V241: mesej masuk -> jawab terus (tunggu pendek) atau masuk giliran. Mesej baharu pelanggan memulakan semula masa menunggu.
+async function mulaAi(session: string, chatId: string, at: string) {
+  const { data: s } = await admin.from("wa_settings").select("ai_tunggu_saat").eq("id", 1).single();
+  const saat = Number(s?.ai_tunggu_saat) || 15;
+  if (saat <= 60) { await admin.from("wa_ai_giliran").delete().eq("session", session).eq("chat_id", chatId); return await runAi(session, chatId, at, false, saat); }
+  const { error } = await admin.from("wa_ai_giliran").upsert({ session, chat_id: chatId, msg_at: at, due_at: new Date(new Date(at).getTime() + saat * 1000).toISOString() });
+  if (error) console.error("giliran:", error.message);
+}
+async function jalanGiliran() {
+  const { data, error } = await admin.rpc("wa_ai_giliran_ambil", { p_had: 40 }); if (error) return json({ error: error.message }, 500);
+  background(Promise.all((data || []).map(async (g: any, i: number) => { await sleep((i % 10) * 700); await runAi(g.session, g.chat_id, g.msg_at, false, (new Date(g.due_at).getTime() - new Date(g.msg_at).getTime()) / 1000).catch((e) => console.error("giliran:", String(e?.stack || e))); })));
+  return json({ ok: true, giliran: (data || []).length });
+}
+async function runAi(session: string, chatId: string, myAt: string, uji = false, saat = 15): Promise<any> {
   const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit,ai_guide").eq("id", 1).single();
   if (!s?.ai_enabled) return;
   const { data: sa } = await admin.from("wa_session_ai").select("*").eq("session", session).maybeSingle();
@@ -292,7 +306,7 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false)
   const personal = sa?.profile === "peribadi";
   if (!personal && !uji && !(await waktuBuka("ai"))) return; // V238: di luar jadual AI
   const guide = sa?.guide || (personal ? null : s.ai_guide);
-  if (!uji) await sleep(9000); // jumlah tunggu minimum 15 saat (lihat paling di sendText); tunggu pelanggan habis menaip beberapa mesej
+  if (!uji) await sleep(Math.max(0, new Date(myAt).getTime() + (saat - 6) * 1000 - Date.now())); // baki untuk AI menulis + tanda menaip (lihat paling di sendText); tunggu pelanggan habis menaip beberapa mesej
   const { data: c } = await admin.from("wa_contacts").select("*").eq("session", session).eq("chat_id", chatId).maybeSingle();
   if (!c || c.opted_out || (c.ai_paused_until && new Date(c.ai_paused_until) > new Date())) return;
   const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).lte("created_at", uji ? myAt : "9999-12-31").order("created_at", { ascending: false }).limit(40);
@@ -359,7 +373,7 @@ ${await stockText()}`;
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
     const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);
     return !!l?.[0] && new Date(l[0].created_at).getTime() === new Date(myAt).getTime() && !k?.opted_out && !(k?.ai_paused_until && new Date(k.ai_paused_until) > new Date());
-  }, new Date(myAt).getTime() + 15000); if (sent?.batal) return; }
+  }, new Date(myAt).getTime() + saat * 1000); if (sent?.batal) return; }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
 const isPeribadi = async (s: string) => (await admin.from("wa_session_ai").select("profile").eq("session", s).maybeSingle()).data?.profile === "peribadi";
@@ -619,9 +633,9 @@ async function handleHook(ev: any) {
   const { data: rules } = await admin.from("wa_autoreplies").select("*").eq("active", true).or(`session.is.null,session.eq.${session}`);
   const open = await waktuBuka("ai"), low = body.toLowerCase();
   const rule = (rules || []).find((r: any) => (!r.only_outside_hours || !open) && (r.keywords.length === 0 ? r.only_outside_hours : r.keywords.some((k: string) => k && low.includes(k.toLowerCase()))));
-  if (!rule) { background(runAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
+  if (!rule) { background(mulaAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
   const { count } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("auto", "reply").gte("created_at", new Date(Date.now() - 6 * 3600e3).toISOString());
-  if ((count || 0) > 0) { background(runAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
+  if ((count || 0) > 0) { background(mulaAi(session, chatId, ins.created_at)); return json({ ok: true, ai: true }); }
   const { call } = await waha();
   await sendText(call, session, chatId, fill(rule.reply, name || c.name || ""), null, "reply");
   return json({ ok: true, replied: rule.id });
@@ -718,9 +732,9 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   try {
     const url = new URL(req.url);
-    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn"), kq = url.searchParams.get("kenal"), lbl = url.searchParams.get("labels");
-    if (hook || run || fix || watch || catchup || learn || kq || lbl) {
-      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn || kq || lbl });
+    const hook = url.searchParams.get("hook"), run = url.searchParams.get("run"), fix = url.searchParams.get("fix"), watch = url.searchParams.get("watch"), catchup = url.searchParams.get("catchup"), learn = url.searchParams.get("learn"), kq = url.searchParams.get("kenal"), lbl = url.searchParams.get("labels"), gil = url.searchParams.get("giliran");
+    if (hook || run || fix || watch || catchup || learn || kq || lbl || gil) {
+      const { data: ok } = await admin.rpc("wa_hook_check", { p_token: hook || run || fix || watch || catchup || learn || kq || lbl || gil });
       if (ok !== true) return new Response("Forbidden", { status: 403 });
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
@@ -729,6 +743,7 @@ Deno.serve(async (req) => {
         const pick = (xs || []).filter((_: any, i: number) => i % 5 === 0).slice(0, 12); return json(await Promise.all(pick.map((x: any) => runAi("hq", x.chat_id, x.created_at, true).catch((e: any) => ({ ralat: String(e?.message || e) })))));
       }
       if (lbl) return json(await labelsCron());
+      if (gil) return await jalanGiliran();
       if (kq) { const ss = url.searchParams.get("s"); return json(await kenalBanyak(admin, askTool, ss && SESSION.test(ss) ? ss : null, isPeribadi, "aktif", 12)); }
       if (learn && url.searchParams.get("jam")) return json(await learnKnowledge(false, true));
       if (learn) { const k = await learnKnowledge(false); const p = await kenalBanyak(admin, askTool, null, isPeribadi, "aktif", 24).catch(() => null); return json({ ...k, kenal: p }); }
