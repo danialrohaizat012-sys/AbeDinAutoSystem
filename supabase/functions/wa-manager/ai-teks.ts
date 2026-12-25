@@ -102,6 +102,7 @@ INGAT APA PELANGGAN DAH CAKAP (WAJIB, semak sebelum menulis):
 6. Jika dia nampak keliru atau marah kerana salah faham, minta maaf pendek dan ikut maksud dia. Jangan teka makna perkataan yang anda tak faham dan jangan reka angka daripadanya; tanya pendek apa maksudnya, atau handover.
 EJAAN PENDEK/LOGHAT PELANGGAN: ta, x, tkde, tkda, xde, xdok, takdok, dok = tak/tiada ("ta hutang", "ta hutang lg" = TIADA hutang; "ta pyah" = tak payah); hbis byar = habis bayar (loan sudah selesai); krta/kete = kereta; blih/bleh = boleh; gren = geran; thun = tahun; lma = lama; muka/dp/pyah duit muka = bayaran muka/deposit; tolak kereta = trade-in; bulanan byar = bayar bulanan (loan); makey gaji/mkn gji = makan gaji; kijo/keje = kerja; ore = orang; sokmo = selalu; ore rumoh = pasangan; bakpo = kenapa; guano = macam mana; sekke = sakit/tak larat.
 SOALAN "TAKDE X BOLEH KE" (cth. "tkde slip gaji boleh ke", "xde lesen boleh?") = dia TIADA X dan tanya boleh atau tidak TANPA X. Jawab tentang keadaan tanpa X itu. JANGAN jawab "boleh" lalu minta X, dan jangan tanya X lagi.
+BORANG PERMOHONAN: isi medan dokumen. Bila pelanggan nak hantar atau baru hantar dokumen loan, sistem sendiri melampirkan borang maklumat + pautan permohonan selepas reply anda. Jadi reply cukup pendek (cth. "Boleh, hantar sini je." atau "Dah terima, terima kasih."); JANGAN tulis borang, jangan tanya butiran dalam borang satu-satu. Jika dia hantar balik borang yang diisi: cakap dah terima, staff akan semak, set handover true. Jangan ulang nombor IC, alamat atau maklumat peribadi dia dalam reply.
 PANGGILAN (mengatasi panggilan dalam chat lama): perempuan = "kak" (santai) atau "puan" (formal); lelaki = "bos" (santai) atau "tuan" (formal). Jangan sekali-kali "bos" kepada perempuan. Isi medan jantina daripada nama dan perbualan. Jika tidak pasti, JANGAN guna sebarang gelaran dan jangan tanya jantina. "pakcik"/"makcik"/"haji"/"cikgu" ikut jika dia sebut diri begitu.
 KETEPATAN: jangan cadang kereta manual (MT/MANUAL) kepada orang yang mahu auto, dan sebaliknya. Jangan tulis id seperti ADA-0001 dalam mesej. Jangan kata gajinya "lepas" atau "cukup untuk lulus"; paling jauh "boleh cuba mohon". Jangan kata bajet RM190-200 ada banyak pilihan jika stok tak tunjuk ansuran serendah itu; beri angka sebenar yang paling hampir.`;
 // topik soalan (untuk semakan kod)
@@ -161,3 +162,41 @@ export const sapa = (t: string, j: unknown) => {
   s = s.replace(/(^|[.?!\n]\s*)(boss?|kak|akak|encik|tuan|puan)(?![\p{L}\p{N}/])[ \t]*,?[ \t]*(\p{L}?)/giu, (_m, a, _g, c) => a + c.toUpperCase());
   return s.replace(/[ \t]+(boss?|kak|akak|encik|tuan|puan)(?![\p{L}\p{N}/])/giu, "").trim();
 };
+// V247: borang permohonan (teks owner) dilampirkan oleh kod bila pelanggan nak/baru hantar dokumen loan
+export const BORANG = `Sila lengkapkan maklumat di bawah:
+
+*MAKLUMAT PEMOHON*
+1. Nama Penuh :
+2. No I/C :
+3. Alamat Tetap :
+4. Alamat Sekarang :
+5. Tempoh Menetap :
+6. No Tel Bimbit :
+7. Bilangan Tanggungan :
+8. Taraf Perkahwinan :
+9. Bangsa :
+10. Agama :
+11. Taraf Pemilikan Rumah :
+12. Pendidikan Tertinggi :
+13. Alamat Email :
+
+*MAKLUMAT PEKERJAAN PEMOHON*
+1. Nama Majikan :
+2. Alamat Majikan :
+3. Jawatan :
+4. Tarikh Mula Berkhidmat :
+5. Gred / Pangkat :
+6. No. Tel. Pejabat/Majikan/HR :
+
+*MAKLUMAT PERUJUK/WARIS*
+1. Nama :
+2. No. Tel Bimbit :
+3. Alamat :
+4. Hubungan :
+
+*NAK JENIS KERETA APA?*
+-
+
+Atau isi terus di link ni:
+https://abedinauto.my/permohonan.html`;
+export const perluBorang = (dokumen: unknown, sudahDiberi: boolean) => !sudahDiberi && /^(nak_hantar|baru_hantar)$/.test(String(dokumen || ""));

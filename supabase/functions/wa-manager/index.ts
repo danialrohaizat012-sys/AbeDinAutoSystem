@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V247: pelanggan nak/baru hantar dokumen loan -> borang permohonan + pautan dilampirkan sekali (sekali setiap 30 hari).
 // V246: "tkde/xde slip" = tiada slip, jangan minta slip lagi; panggilan ikut jantina (kak/puan, bos/tuan), tanpa gelaran jika tak pasti.
 // V245: ansuran yang disebut AI mesti sepadan dengan stok (dan auto/manual pelanggan).
 // V244: balasan AI tanpa had untuk semua nombor.
@@ -41,7 +42,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -379,6 +380,7 @@ ${await stockText()}`;
       faham: { type: "string", description: "Maksud mesej terakhir pelanggan dalam ayat penuh (bukan untuk dihantar)" },
       sudah_tahu: { type: "object", description: "Apa yang pelanggan SUDAH beritahu dalam mana-mana mesej; kosong jika belum disebut", properties: Object.fromEntries([...Object.keys(TOPIK), "lain"].map((k) => [k, { type: "string" }])), required: Object.keys(TOPIK) },
       jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" },
+      dokumen: { type: "string", enum: ["tiada", "nak_hantar", "baru_hantar", "borang_diisi"], description: "Dokumen permohonan LOAN sahaja (IC, slip gaji, penyata bank, KWSP, SSM). nak_hantar = dia kata nak/boleh hantar atau tanya cara hantar dokumen; baru_hantar = dia baru hantar, atau (gambar/media) masuk selepas dokumen diminta; borang_diisi = dia hantar borang maklumat yang diisi. Gambar kereta/geran trade-in, resit, atau pembelian cash = tiada. Tidak pasti = tiada" },
       reply: { type: "string", description: "Jawapan pendek macam salesman menaip di telefon, TANPA soalan" },
       soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
     }),
@@ -387,7 +389,7 @@ ${await stockText()}`;
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "dokumen"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
@@ -438,7 +440,13 @@ ${await stockText()}`;
     if (!out.reply.trim() && !out.handover) { out.reply = "Jap ya, saya check."; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
   }
   if (!personal) out.reply = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis);
-  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  let borang = false; // V247
+  if (!personal && perluBorang(out.dokumen, false)) {
+    const { count, error } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).ilike("body", "%MAKLUMAT PEMOHON%")
+      .gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).lte("created_at", uji ? myAt : "9999-12-31");
+    borang = !error && perluBorang(out.dokumen, !!count);
+  }
+  if (uji) return { dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -459,6 +467,7 @@ ${await stockText()}`;
     if (personal) { await handover(c, "AI hampir ulang ayat sama – pemilik sila balas sendiri"); return; }
     out.handover = true; out.handover_reason = out.handover_reason || "AI hampir ulang ayat sama";
   }
+  if (borang) text = [text, BORANG].filter(Boolean).join("\n\n"); // selepas semakan, supaya teks borang tak diubah
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
     const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);
     return !!l?.[0] && new Date(l[0].created_at).getTime() === new Date(myAt).getTime() && !k?.opted_out && !(k?.ai_paused_until && new Date(k.ai_paused_until) > new Date());
