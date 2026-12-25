@@ -100,6 +100,20 @@ export const buangMaps = (t: string) => t.replace(new RegExp("(?:(?:ni|ini)\\s+)
 export const letakMaps = (t: string) => [t.trim(), "Google Maps: " + MAPS_KEDAI].filter(Boolean).join("\n");
 export const TANYA_LOKASI = { type: "boolean", description: "true jika mesej TERBARU orang itu bertanya kedai/showroom Abe Din Auto di mana, atau minta lokasi, alamat, arah, location, map atau waze kedai (termasuk ejaan pendek/loghat: 'kedai mana', 'area mana', 'kat ne', 'kedai mano', 'lokasi?'). false jika dia tanya pemilik/orang berada di mana, lokasi lain, atau dia sendiri memberi lokasinya" };
 export const NOTA_LOKASI = "\nLOKASI KEDAI: bila pelanggan tanya lokasi kedai, isi tanya_lokasi=true dan jawab pendek nama tempat (Jalan Tok Kenali, Kubang Kerian). Sistem melampirkan link Google Maps kedai sendiri di bawah mesej; JANGAN tulis link map sendiri.";
+// V257: link TikTok penuh dilampirkan oleh kod setiap kali AI mengajak ke TikTok kedai (dahulu AI tulis "TikTok kami" / "@abedin.auto" sahaja, atau link terpotong bila ada tanda soal).
+export const TIKTOK_KEDAI = "https://www.tiktok.com/@abedin.auto";
+const TT_LINK = /(?:https?:\/\/)?(?:www\.|vt\.|vm\.)?tiktok\.com(?:\/[^\s*)?!,]*)?|(?<![\p{L}\p{N}.\/])@abedin(?:\.?auto)?(?![\p{L}\p{N}])/giu;
+/** Buang link/handle TikTok yang AI tulis; tinggalkan perkataan "TikTok" supaya letakTiktok tahu perlu melampirkan link. */
+export const buangTiktok = (t: string) => {
+  if (!new RegExp(TT_LINK.source, "iu").test(t)) return t;
+  const kosong = t.replace(TT_LINK, " "), ada = /tik\s?tok/i.test(kosong);
+  return (ada ? t.replace(new RegExp("[ \\t]*(?:👉|:|\\(|(?<!\\p{L})(?:di|kat|dekat|ni|link|pautan)(?!\\p{L}))*[ \\t]*\\*?(?:" + TT_LINK.source + ")\\*?\\)?", "giu"), "") : t.replace(TT_LINK, "TikTok kami"))
+    .replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,?!])/g, "$1").trim();
+};
+/** true jika mesej mengajak ke TikTok kedai; "borang/minat di TikTok" (asal lead) tidak dikira. */
+export const ajakTiktok = (t: string) => /tik\s?tok/i.test(t.replace(/(borang|minat|hubungi|datang|jumpa kami|nampak)[^.?!\n]{0,30}tik\s?tok/gi, "").replace(/(dari|daripada|melalui)\s+(live\s+)?tik\s?tok/gi, ""));
+export const letakTiktok = (t: string) => (ajakTiktok(t) && !t.includes(TIKTOK_KEDAI) ? t.trim() + "\nTikTok: " + TIKTOK_KEDAI : t);
+export const NOTA_TIKTOK = "\nTIKTOK KEDAI: bila pelanggan minta link TikTok atau anda ajak dia tengok TikTok/live, sebut \"TikTok kami\" sahaja dalam reply. Sistem melampirkan link penuh di bawah mesej; JANGAN tulis link atau @nama sendiri.";
 // V237: mesej keluar yang bukan ditaip staff: AI WhatsApp Business (id "CE" + 18 hex) dan borang TikTok automatik
 export const mesejBot = (id: unknown, body: string) => /(^|_)CE[0-9A-F]{18}$/.test(String(id || "")) || /balas STOP\.?\s*$/i.test(body);
 

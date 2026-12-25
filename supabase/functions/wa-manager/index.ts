@@ -46,7 +46,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -417,12 +417,13 @@ ${await stockText()}`;
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT + NOTA_LOKASI + TERUS_BAGI) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT + NOTA_LOKASI + NOTA_TIKTOK + TERUS_BAGI) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${personal ? kenal.replace(/^Kata ganti:.*$/m, "Kata ganti: diri sendiri = kawe, dia = demo") : kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
   const o = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
   if (o && adaMaps(`${o.reply || ""} ${o.soalan || ""}`)) { o.reply = buangMaps(String(o.reply || "")); if (o.soalan) o.soalan = buangMaps(String(o.soalan)); o.tanya_lokasi = true; } // V255: pautan betul dilampirkan oleh kod
+  if (o && !personal) { o.reply = buangTiktok(String(o.reply || "")); if (o.soalan) o.soalan = buangTiktok(String(o.soalan)); } // V257
   return o;
   };
   const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
@@ -506,7 +507,7 @@ ${await stockText()}`;
     borang = !error && perluBorang(out.dokumen, !!count);
   }
   const lokasi = out.tanya_lokasi === true && (!personal || !!String(out.reply || "").trim()); // V255
-  if (uji) return { lokasi, kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: ((t: string) => lokasi ? letakMaps(t) : t)(personal ? kawe(String(out.reply || "")) : String(out.reply || "")), jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  if (uji) return { lokasi, kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: ((t: string) => lokasi ? letakMaps(t) : t)(personal ? kawe(String(out.reply || "")) : letakTiktok(String(out.reply || ""))), jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -527,6 +528,7 @@ ${await stockText()}`;
     if (personal) { await handover(c, "AI hampir ulang ayat sama – pemilik sila balas sendiri"); return; }
     out.handover = true; out.handover_reason = out.handover_reason || "AI hampir ulang ayat sama";
   }
+  if (!personal && text) text = letakTiktok(text); // V257
   if (lokasi) text = letakMaps(text); // V255: selepas semakan ulang, supaya link sentiasa dihantar bila ditanya
   if (borang) text = [text, BORANG].filter(Boolean).join("\n\n"); // selepas semakan, supaya teks borang tak diubah
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
@@ -608,8 +610,8 @@ ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${awa
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}${notaJantina(jk)}${sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))) ? NOTA_KREDIT.replace(" Isi medan kredit.", "") : ""}\n\nTulis mesej follow-up atau skip.`,
     { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" }, message: { type: "string" }, cadang_stok: { type: "boolean", description: "true jika tawarkan unit tertentu sebagai tersedia" }, kereta: { type: "array", items: { type: "string" }, description: "ID setiap unit tersedia yang ditawarkan dalam message; kosong jika bukan tawaran" } }, required: ["skip", "jantina", "kereta", "cadang_stok"] } }, 1500);
-  const checked = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"), jk || out.jantina))), out.kereta, "", "", out.cadang_stok === true);
-  const msg = checked || "";
+  const checked = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(buangTiktok(String(out.message || "").trim()), "(mesej susulan)"), jk || out.jantina))), out.kereta, "", "", out.cadang_stok === true);
+  const msg = letakTiktok(checked || ""); // V257
   return { skip: !!out.skip || !msg, reason: checked === null ? "Cadangan stok tidak dapat disahkan tersedia" : String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
