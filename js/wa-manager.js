@@ -225,13 +225,54 @@ async function fetchChat(id, row) {
   const { data: c } = await cp; if (!c) return { c: null };
   const m = await fetchMsgs(c); return { c, msgs: m.data, error: m.error };
 }
+// V248: balasan staff terus muncul dalam chat; penghantaran (server papar "sedang menaip" beberapa saat) berjalan di belakang, satu demi satu ikut turutan.
+const outbox = new Map(); // id kontak -> [{ text, at, state: 'hantar'|'gagal', err, seen }]
+const sending = new Set();
+function pendingFor(id, msgs) { // sembunyikan yang barisnya sudah ada dalam pangkalan data (elak nampak dua kali)
+  const used = new Set();
+  return (outbox.get(id) || []).filter((o) => { if (o.state === 'gagal') return true; const m = msgs.find((x) => x.direction === 'out' && !x.auto && x.body === o.text && !o.seen.has(x.id) && !used.has(x.id)); if (m) used.add(m.id); return !m; });
+}
+const repaint = (id) => { if (ixSel?.id === id && $('ix-th')?.dataset.id === id) paintMsgs(chatCache.get(id)?.msgs || []); };
+function queueSend(c, text) {
+  const q = outbox.get(c.id) || []; outbox.set(c.id, q);
+  q.push({ text, at: new Date().toISOString(), state: 'hantar', seen: new Set((chatCache.get(c.id)?.msgs || []).map((m) => m.id)) });
+  repaint(c.id); const th = $('ix-th'); if (th) th.scrollTop = th.scrollHeight;
+  drain(c);
+}
+async function drain(c) {
+  if (sending.has(c.id)) return; sending.add(c.id);
+  try {
+    for (let o; (o = (outbox.get(c.id) || []).find((x) => x.state === 'hantar'));) {
+      try {
+        await api('reply', { session: c.session, chat_id: c.chat_id, text: o.text });
+        if (ixSel?.id === c.id) await openChat(c.id, true).catch(() => {});
+        const q = outbox.get(c.id); q.splice(q.indexOf(o), 1);
+      } catch (e) { o.state = 'gagal'; o.err = e.message || String(e); }
+      repaint(c.id);
+    }
+  } finally { sending.delete(c.id); }
+  if (ixSel?.id === c.id && $('ix-th')?.dataset.id === c.id) buildChat(ixSel, true);
+  loadList();
+}
+window.addEventListener('beforeunload', (e) => { if (sending.size) { e.preventDefault(); e.returnValue = ''; } });
 function paintMsgs(msgs) {
   const th = $('ix-th'); if (!th) return;
-  const sig = JSON.stringify(msgs); if (th.dataset.sig === sig) return;
+  const pend = pendingFor(th.dataset.id, msgs);
+  const sig = JSON.stringify([msgs, pend.map((o) => [o.at, o.state])]); if (th.dataset.sig === sig) return;
   const atBottom = !th.dataset.sig || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.dataset.sig = sig; th.replaceChildren();
   for (const x of [...msgs].reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'bot' ? ' · 🤖 bot lain' : x.auto === 'ai' ? ' · 🤖 AI' : x.auto === 'manual' ? ' · ✓ tanda manual' : ''))); th.append(e); }
-  if (!msgs.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
+  for (const o of pend) {
+    const e = mk('div', 'm out', o.text); e.append(mk('small', '', o.state === 'gagal' ? '⚠ Gagal dihantar: ' + o.err : '🕓 Menghantar…'));
+    if (o.state === 'gagal') {
+      const id = th.dataset.id, row = mk('div', 'row'); row.style.cssText = 'gap:6px;margin-top:6px';
+      row.append(btn('Cuba lagi', 'sm', () => { const c = ixSel; if (c?.id !== id) return; o.state = 'hantar'; o.seen = new Set((chatCache.get(id)?.msgs || []).map((m) => m.id)); repaint(id); drain(c); }),
+        btn('Buang', 'sm', () => { const q = outbox.get(id) || []; q.splice(q.indexOf(o), 1); repaint(id); }));
+      e.append(row);
+    }
+    th.append(e);
+  }
+  if (!msgs.length && !pend.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
   if (atBottom) th.scrollTop = th.scrollHeight;
 }
 function chatLoading(row) {
@@ -268,8 +309,8 @@ window.addEventListener('popstate', async (e) => {
   if (v !== view || !$('main').firstChild) await go(v, true);
   if (v === 'inbox') { if (st.c) { openChat.fromPop = true; try { await openChat(st.c, true); } finally { openChat.fromPop = false; } } else closeChat(); }
 });
-function buildChat(c) {
-  const ir = $('ix-r'); ir.replaceChildren();
+function buildChat(c, headOnly) {
+  const ir = $('ix-r'); if (!headOnly) ir.replaceChildren();
   const hd = mk('div', 'hd'), r1 = mk('div', 'row'); r1.style.flexWrap = 'nowrap';
   const back = mk('button', 'btn sm back', '←'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
   const nm = mk('div'); nm.style.cssText = 'min-width:0;flex:1'; const nb = mk('b', '', c.name || c.phone || c.chat_id); nb.style.cssText = 'display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
@@ -307,16 +348,14 @@ function buildChat(c) {
     : btn('Matikan AI', 'sm', async () => { const u = '2099-12-31T00:00:00.000Z'; const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
   hd.append(r1, r5);
   if (c.ai_note) { const n = mk('div', 'mut', '📝 ' + c.ai_note); n.style.fontSize = '12px'; hd.append(n); }
+  if (headOnly) { ir.querySelector('.hd')?.replaceWith(hd); return; } // kekalkan kotak taip & papan kekunci
   const th = mk('div', 'thread'); th.id = 'ix-th'; th.dataset.id = c.id;
   const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
   const tp = mk('select'); const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
   for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tp.append(o); }
   tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; };
   const send = mk('button', 'btn pri', 'Hantar');
-  send.onclick = guard(async () => {
-    if (!ta.value.trim() || send.disabled) return; send.disabled = true;
-    try { await api('reply', { session: c.session, chat_id: c.chat_id, text: ta.value }); ta.value = ''; await reopen(c.id); } finally { send.disabled = false; $('ix-ta')?.focus(); }
-  });
+  send.onclick = () => { const t = ta.value.trim(); if (!t) return; ta.value = ''; ta.focus(); queueSend(c, t); };
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
   const r4 = mk('div', 'row'); r4.append(tp, mk('span', 'sp'), send);
   comp.append(ta, r4); ir.append(hd, th, comp);
