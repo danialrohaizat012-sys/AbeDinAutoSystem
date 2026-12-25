@@ -1,6 +1,6 @@
 // V4 draft UI. Counts-only preview, explicit confirmation, status lookup. No background refresh.
-const ENDPOINT='https://abqrgiebeoyzowvxeggj.supabase.co/functions/v1/crm-owner-sync-v4';
-const APIKEY='sb_publishable_ofappLwL3Q_OZzlmlcbNqQ_y5y-fC3B';
+const ENDPOINT='https://buzpdyvvoiqgbeventwm.supabase.co/functions/v1/crm-owner-sync-v4';
+const APIKEY='sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0';
 const ISS='https://buzpdyvvoiqgbeventwm.supabase.co/auth/v1';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const btn=(label,fn,cls)=>{const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b};
