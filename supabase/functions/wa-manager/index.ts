@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V249: stok AI wajib disahkan oleh status inventori DAN katalog; sekat draf kereta tidak tersedia sebelum hantar.
 // V248: pemohon yang ada AKPK/CCRIS/CTOS/SAA/blacklist dijawab tak layak loan (tawar cash / nama lain), tiada borang.
 // V247: pelanggan nak/baru hantar dokumen loan -> borang permohonan + pautan dilampirkan sekali (sekali setiap 30 hari).
 // V246: "tkde/xde slip" = tiada slip, jangan minta slip lagi; panggilan ikut jantina (kak/puan, bos/tuan), tanpa gelaran jika tak pasti.
@@ -286,8 +287,9 @@ function ansuranSalah(t: string, mahu: string, cars: any[], disebut: string) {
   return out;
 }
 async function stockText() {
-  const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,asking_price,promo_price,loan_price,monthly_installment")
-    .eq("is_published", true).eq("catalogue_status", "available").order("make").order("model").order("model_year", { ascending: false }).limit(400);
+  const { data: cars, error } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,asking_price,promo_price,loan_price,monthly_installment")
+    .eq("is_published", true).eq("catalogue_status", "available").eq("status", "available").order("make").order("model").order("model_year", { ascending: false }).limit(400);
+  if (error) { console.warn("stockText: semakan stok gagal", error.code); return "(stok tidak dapat disahkan sekarang. Jangan tawarkan apa-apa unit; minta staff semak.)"; }
   const rm = (v: number) => "RM" + Math.round(v).toLocaleString("en-MY");
   const lines = (cars || []).map((c: any) => {
     const base = Number(c.asking_price || 0), promo = Number(c.promo_price || 0);
@@ -296,22 +298,36 @@ async function stockText() {
     const card = Number(c.monthly_installment || 0);
     return `- ${c.make} ${c.model} ${c.model_year || ""} | ${gear(c.model) || "gear -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | id ${c.vehicle_id || "-"}`;
   });
-  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Setiap kali anda sebut atau cadangkan kereta tertentu daripada senarai ini, isi id kereta itu dalam medan "kereta" (paling banyak 2); sistem akan letak pautan gambar/detail secara automatik di bawah mesej, jadi JANGAN tulis id atau pautan /k/ sendiri. JANGAN SEBUT MILEAGE / km / batu perjalanan langsung, walaupun ada dalam chat lama. Jika pelanggan sendiri tanya mileage, jangan beri angka: cakap staff akan check dan maklumkan, handover=true.` : "(tiada stok available)";
+  return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Stok semasa mengatasi semua chat lama, panduan dan ilmu kedai. Jangan dakwa unit lama masih ada. Jika tiada pilihan yang menepati bajet, nyatakan dengan jujur. Setiap kali anda sebut atau cadangkan kereta tertentu daripada senarai ini, isi id kereta itu dalam medan "kereta" (paling banyak 2) dan cadang_stok=true; sistem akan letak pautan gambar/detail secara automatik di bawah mesej, jadi JANGAN tulis id atau pautan /k/ sendiri. JANGAN SEBUT MILEAGE / km / batu perjalanan langsung, walaupun ada dalam chat lama. Jika pelanggan sendiri tanya mileage, jangan beri angka: cakap staff akan check dan maklumkan, handover=true.` : "(tiada stok available; jangan tawarkan unit tertentu walaupun ada dalam chat lama, panduan atau ilmu kedai. Minta staff semak.)";
 }
 // V242: buang angka mileage dan letak pautan kereta yang disebut
 const buangKm = (t: string) => t.replace(/\s*[(\[]?\s*(?:mileage|milage|batu|perbatuan)?\s*:?\s*(?:\d{1,3}(?:[,. ]\d{3})+|\d{4,6}|\d{2,3}k)\s*(?:km|kilometer)\b(?:\s*[)\]])?/gi, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/\s+([,.?!])/g, "$1").replace(/,\s*,/g, ",").replace(/^[\s,;]+/, "").trim();
-async function letakPautan(t: string, ids: unknown, sudah: string, tapis = "") {
-  const minta = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x).trim().toUpperCase()).filter((x) => /^[A-Z0-9-]{3,30}$/.test(x)))].slice(0, 2);
+function idsStok(t: string, ids: unknown): string[] {
+  return [...new Set([...(Array.isArray(ids) ? ids : []), ...[...t.matchAll(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/([A-Za-z0-9-]+)\/?/gi)].map((m) => m[1])].map((id) => String(id).trim().toUpperCase()).filter((id) => /^[A-Z0-9-]{3,30}$/.test(id)))];
+}
+async function stokMasihAda(t: string, ids: unknown): Promise<boolean> {
+  const minta = idsStok(t, ids);
+  if (!minta.length) return true;
+  const { data, error } = await admin.from("vehicles").select("vehicle_id").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available").eq("status", "available");
+  return !error && minta.every((id) => (data || []).some((c: any) => String(c.vehicle_id).toUpperCase() === id));
+}
+async function letakPautan(t: string, ids: unknown, sudah: string, tapis = "", cadangStok = false): Promise<string | null> {
+  const minta = idsStok(t, ids);
+  if (minta.length > 2) return null;
   t = t.replace(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/[A-Za-z0-9-]+\/?/gi, (u) => { const id = u.replace(/\/$/, "").split("/").pop()!.toUpperCase(); if (!minta.includes(id) && minta.length < 2) minta.push(id); return ""; }).replace(/[ \t]+([,.?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
+  if (cadangStok && !minta.length) return null; // draf tawaran tanpa ID yang boleh disahkan
   if (!t || !minta.length) return t;
-  const { data } = await admin.from("vehicles").select("vehicle_id,model,model_year,asking_price,promo_price,loan_price,monthly_installment").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available");
+  const { data, error } = await admin.from("vehicles").select("vehicle_id,model,model_year,asking_price,promo_price,loan_price,monthly_installment").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available").eq("status", "available");
+  if (error || minta.some((id) => !(data || []).some((c: any) => String(c.vehicle_id).toUpperCase() === id))) return null;
   const tahun: string[] = t.match(/\b20[0-2]\d\b/g) || [];
   const harga = [...t.matchAll(/RM\s?(\d{1,3}(?:,\d{3})+|\d+)/g)].map((m) => Number(m[1].replace(/,/g, ""))).filter((x) => x !== 1500 && x !== 190);
-  const ada = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
+  const sepadan = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
     .filter((c: any) => !harga.length || [c.asking_price, c.promo_price, c.loan_price, c.monthly_installment].some((v: any) => harga.includes(Math.round(Number(v || 0))))) // harga dalam mesej mesti harga kereta itu
     .filter((c: any) => !tahun.length || tahun.includes(String(c.model_year))) // tahun mesti sama dengan yang disebut
-    .filter((c: any) => tapis !== "auto" || !/\b(MT|MANUAL)\b/i.test(String(c.model))) // pelanggan mahu auto
-    .filter((c: any) => !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase())); // pautan yang sudah dihantar tidak diulang
+    .filter((c: any) => tapis !== "auto" || !/\b(MT|MANUAL)\b/i.test(String(c.model))); // pelanggan mahu auto
+  // Semua unit mesti sah dan sepadan; pautan lama boleh ditinggalkan hanya selepas semakan stok.
+  if (sepadan.length !== minta.length) return null;
+  const ada = sepadan.filter((c: any) => !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase()));
   if (!ada.length) return t;
   return t + "\n" + ada.map((c: any) => (ada.length > 1 || !tahun.length ? `${c.model} ${c.model_year || ""}: `.replace(" :", ":") : "") + `https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n");
 }
@@ -386,12 +402,12 @@ ${await stockText()}`;
       reply: { type: "string", description: "Jawapan pendek macam salesman menaip di telefon, TANPA soalan" },
       soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
     }),
-    ...(personal ? {} : { kereta: { type: "array", items: { type: "string" }, description: "id (cth. ADA-0001) setiap kereta dalam STOK SEMASA yang disebut atau dicadangkan dalam reply; kosong jika tiada" } }),
+    ...(personal ? {} : { cadang_stok: { type: "boolean", description: "true jika menyatakan unit tertentu ada, menawarkan unit, harga atau ansuran unit; false jika hanya bertanya keperluan atau menyatakan tiada stok" }, kereta: { type: "array", items: { type: "string" }, description: "ID setiap unit dalam STOK SEMASA yang ditawarkan atau disebut sebagai ada; wajib apabila cadang_stok=true, kosong jika bukan tawaran" } }),
     handover: { type: "boolean" }, handover_reason: { type: "string" },
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "dokumen"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "dokumen"]), "reply", ...(personal ? [] : ["soalan", "kereta", "cadang_stok"]), "handover", "temperature", "stage"] } };
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
@@ -415,7 +431,7 @@ ${await stockText()}`;
       const slip = xSlip && mintaSlip(`${o.reply || ""}\n${o.soalan || ""}`).length ? ["slip_gaji (dia TIADA slip)"] : [];
       return slip.concat(topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2));
     };
-    const { data: stok } = await admin.from("vehicles").select("model,model_year,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").limit(400);
+    const { data: stok } = await admin.from("vehicles").select("model,model_year,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").eq("status", "available").limit(400);
     const katanya = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")).join(" ") + " 190"; // bajet pelanggan & promo RM190
     const mahu = (o: any) => { const g = String(o.sudah_tahu?.auto_manual || "").toLowerCase(); return /auto/.test(g) === /manual/.test(g) ? "" : /auto/.test(g) ? "AUTO" : "MANUAL"; };
     const salah = (o: any) => (stok?.length ? ansuranSalah(String(o.reply || "") + " " + String(o.soalan || ""), mahu(o), stok, katanya) : []);
@@ -424,7 +440,7 @@ ${await stockText()}`;
       console.warn("runAi: ansuran salah:", harga.join(","), out.reply);
       const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")}") menyebut ansuran RM${harga.join(", RM")} yang TIADA dalam stok${mahu(out) ? " untuk kereta " + mahu(out) : ""}. Semak STOK SEMASA baris demi baris, pilih kereta ${mahu(out) || ""} sebenar dan salin angka ansuran kereta itu dengan tepat.`);
       if (o2) out = o2;
-      if (salah(out).length) { out.reply = "Jap ya, saya check harga tepat dulu."; out.soalan = ""; out.kereta = []; out.handover = true; out.handover_reason = "AI tak pasti ansuran yang tepat"; }
+      if (salah(out).length) { out.reply = "Jap ya, saya check harga tepat dulu."; out.soalan = ""; out.kereta = []; out.cadang_stok = false; out.handover = true; out.handover_reason = "AI tak pasti ansuran yang tepat"; }
     }
     ulang = semak(out);
     if (ulang.length) {
@@ -435,7 +451,7 @@ ${await stockText()}`;
     if (kr && out.kredit === "pemohon_ada" && ajakLoan(`${out.reply || ""}\n${out.soalan || ""}`)) { // V248
       const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") masih mengajak pelanggan yang TIDAK LAYAK memohon loan. Tulis semula ikut PERATURAN OWNER.`);
       if (o2 && !salah(o2).length) out = o2;
-      if (out.kredit === "pemohon_ada" && ajakLoan(`${out.reply || ""}\n${out.soalan || ""}`)) { out.reply = TAK_LAYAK; out.soalan = ""; out.kereta = []; }
+      if (out.kredit === "pemohon_ada" && ajakLoan(`${out.reply || ""}\n${out.soalan || ""}`)) { out.reply = TAK_LAYAK; out.soalan = ""; out.kereta = []; out.cadang_stok = false; }
     }
     // paling banyak SATU soalan: jika medan soalan diisi, buang soalan dalam reply
     let badan = String(out.reply || "").trim(), tanya = (ayatSoalan(out.soalan).match(/[^?]+\?/) || [String(out.soalan || "")])[0].trim();
@@ -448,7 +464,13 @@ ${await stockText()}`;
     if (/^auto\b/i.test(String(out.sudah_tahu?.auto_manual || "").trim()) && !/manual/i.test(String(out.sudah_tahu?.auto_manual || ""))) out.tapis = "auto";
     if (!out.reply.trim() && !out.handover) { out.reply = "Jap ya, saya check."; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
   }
-  if (!personal) out.reply = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis);
+  if (!personal) {
+    const checked = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis, out.cadang_stok === true);
+    if (checked === null) {
+      out.reply = "Jap ya, saya semak stok yang masih ada dulu.";
+      out.kereta = []; out.cadang_stok = false; out.handover = true; out.handover_reason = "Cadangan stok tidak dapat disahkan tersedia";
+    } else out.reply = checked;
+  }
   let borang = false; // V247
   if (!personal && !(kr && out.kredit === "pemohon_ada") && perluBorang(out.dokumen, false)) {
     const { count, error } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).ilike("body", "%MAKLUMAT PEMOHON%")
@@ -479,7 +501,9 @@ ${await stockText()}`;
   if (borang) text = [text, BORANG].filter(Boolean).join("\n\n"); // selepas semakan, supaya teks borang tak diubah
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
     const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);
-    return !!l?.[0] && new Date(l[0].created_at).getTime() === new Date(myAt).getTime() && !k?.opted_out && !(k?.ai_paused_until && new Date(k.ai_paused_until) > new Date());
+    if (!l?.[0] || new Date(l[0].created_at).getTime() !== new Date(myAt).getTime() || k?.opted_out || (k?.ai_paused_until && new Date(k.ai_paused_until) > new Date())) return false;
+    if (!personal && !(await stokMasihAda(text, out.kereta))) { await handover(c, "Stok berubah semasa AI menaip; tawaran dibatalkan"); return false; }
+    return true;
   }, new Date(myAt).getTime() + saat * 1000); if (sent?.batal) return; }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
@@ -553,9 +577,10 @@ skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi
 ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER:\n" + k + "\n" : ""; })()}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
   const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}${notaJantina(jk)}${sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))) ? NOTA_KREDIT.replace(" Isi medan kredit.", "") : ""}\n\nTulis mesej follow-up atau skip.`,
-    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" }, message: { type: "string" }, kereta: { type: "array", items: { type: "string" }, description: "id kereta (cth. ADA-0001) yang disebut dalam message" } }, required: ["skip", "jantina"] } }, 1500);
-  const msg = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"), jk || out.jantina))), out.kereta, "");
-  return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
+    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" }, message: { type: "string" }, cadang_stok: { type: "boolean", description: "true jika tawarkan unit tertentu sebagai tersedia" }, kereta: { type: "array", items: { type: "string" }, description: "ID setiap unit tersedia yang ditawarkan dalam message; kosong jika bukan tawaran" } }, required: ["skip", "jantina", "kereta", "cadang_stok"] } }, 1500);
+  const checked = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"), jk || out.jantina))), out.kereta, "", "", out.cadang_stok === true);
+  const msg = checked || "";
+  return { skip: !!out.skip || !msg, reason: checked === null ? "Cadangan stok tidak dapat disahkan tersedia" : String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {
   const tags = [...new Set([...(c.tags || []), "perlu-staff"])];
