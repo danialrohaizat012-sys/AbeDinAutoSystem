@@ -281,3 +281,26 @@ export function cadangKereta(stok: any[], tahu: any, masuk: string[], sudah: str
   const warna = masuk.slice(0, 4).some((t) => /warna|colou?r|\b(merah|putih|hitam|biru|kelabu|silver|grey|gray|kuning|hijau)\b/i.test(t));
   return `${tepat ? "Ni yang sesuai:" : "Yang paling hampir ada ni:"}\n` + guna.map((c) => `${String(c.model).replace(/\s+/g, " ").trim()} ${c.model_year || ""}, ${cash ? "cash " + rm(harga(c)) : "lebih kurang " + rm(harga(c)) + " sebulan"}: https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n") + (warna ? "\nWarna boleh tengok pada gambar dalam link." : "");
 }
+
+// V258: bankrap, pendapatan kasar bawah RM1,500 atau umur lebih 65 = tak layak loan atas nama sendiri (peraturan owner)
+export const NOTA_HALANGAN = `
+
+SYARAT LOAN PEMOHON (peraturan owner, mengatasi panduan, ilmu dan mesej lama): orang yang bankrap/muflis, ATAU pendapatan/pencen KASAR bawah RM1,500 sebulan, ATAU umur LEBIH 65 tahun (66 ke atas) TIDAK LAYAK loan atas nama sendiri. Isi medan halangan untuk orang yang akan memohon.
+- Jika ada halangan dan dia nak beli/tanya loan/ansuran: cakap jelas "tak layak loan atas nama sendiri" (BUKAN "susah", "rendah sikit" atau "agak ketat"), sebut sebabnya pendek, dengan nada baik. Terus tawar beli cash, atau guna nama lain yang layak (cth. pasangan atau anak). Jangan tawar ansuran atas nama dia. JANGAN suruh cuba mohon, JANGAN minta dokumen dia, JANGAN kata bergantung pada bank atau staff akan semak kelayakan. Jika sudah diterangkan dalam chat ini, jangan ulang; jawab soalan terakhir dia sahaja.
+- Umur 65 dan ke bawah atau pendapatan tepat RM1,500 ke atas = tiada halangan. RM1,500 dikira KASAR: jika dia sebut gaji BERSIH bawah RM1,500 dan kasar belum diketahui, halangan=tiada dan tanya gaji kasar. Jangan anggap bajet, ansuran atau separuh gaji sebagai pendapatan.
+- Jika yang bankrap/tua/bergaji rendah itu BUKAN pemohon, atau dia sudah kata akan guna nama lain yang layak: halangan=tiada, teruskan ikut syarat biasa untuk pemohon itu.`;
+export const HALANGAN = { type: "string", enum: ["tiada", "bankrap", "pendapatan_rendah", "umur_lebih_65"], description: "Sebab orang yang akan memohon loan tak layak, HANYA jika pelanggan sendiri menyebutnya: bankrap/muflis; pendapatan kasar bawah RM1,500; umur 66 ke atas. Jika tidak disebut, tidak pasti, atau guna nama orang lain yang layak = tiada" };
+/** kod sahkan: halangan yang AI isi mesti ada buktinya dalam mesej pelanggan. */
+export const adaHalangan = (h: unknown, masuk: string[]): boolean => {
+  const t = masuk.map((x) => String(x || "").replace(/(\d)[., ](?=\d{3}(?!\d))/g, "$1")).join("\n");
+  const no = [...t.matchAll(/(?<![\d.])(\d{1,5})(?:\.\d{1,2})?(?!\d)/g)].map((m) => Number(m[1]));
+  if (h === "bankrap") return /bankrap|bankrup|bankcrup|muflis|insolven/i.test(t);
+  if (h === "umur_lebih_65") return no.some((n) => n >= 66 && n <= 99) || /\b(19[2-5]\d)\b/.test(t);
+  if (h === "pendapatan_rendah") return no.some((n) => n >= 100 && n < 1500) || /seribu|ratus|\b1\s?(k|ribu)\b|(takde|tiada|xde|x de) (gaji|pendapatan)/i.test(t);
+  return false;
+};
+export const ayatHalangan = (h: unknown) => h === "bankrap" ? "Maaf, kalau bankrap memang tak layak loan atas nama sendiri. Boleh beli cash, atau guna nama lain yang layak."
+  : h === "umur_lebih_65" ? "Maaf, umur lebih 65 memang tak layak loan atas nama sendiri. Boleh beli cash, atau guna nama lain macam anak atau pasangan."
+  : h === "pendapatan_rendah" ? "Maaf, pendapatan bawah RM1,500 memang tak layak loan atas nama sendiri. Boleh beli cash, atau guna nama lain yang layak." : TAK_LAYAK;
+/** jawapan lembik ("rendah sikit", "agak ketat") yang mesti ditegaskan */
+export const lembikLoan = (t: string) => /rendah sikit|kurang sikit|agak (ketat|susah|sukar)|belum tentu|mungkin (tak|susah|belum)/i.test(t) && !/tak layak/i.test(t);
