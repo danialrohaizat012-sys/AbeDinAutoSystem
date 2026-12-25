@@ -49,9 +49,49 @@ const VIDEO_MAX_MB = 50;          // had bucket serahan-video
 const VIDEO_TARGET_MB = 10;       // video lebih besar dikecilkan sendiri sebelum dimuat naik
 const VIDEO_SOURCE_MAX_MB = 1000; // had fail asal yang boleh dipilih untuk dikecilkan
 
-// Kecilkan video dalam pelayar: main semula ke kanvas (maks 1280px) dan rakam semula dengan MediaRecorder
-// pada kadar data yang disasarkan ~9.5 MB. Masa proses lebih kurang sama dengan panjang video.
+// V253: hentikan kerja yang senyap terlalu lama supaya skrin tidak tersekat (contoh: kekal 0% di iPhone).
+function withStall(run, ms, onStall) {
+  return new Promise((res, rej) => {
+    let t = null, over = false;
+    const fin = fn => x => { if (over) return; over = true; clearTimeout(t); fn(x); };
+    const no = fin(rej), ok = fin(res);
+    const beat = () => { if (over) return; clearTimeout(t); t = setTimeout(() => { try { onStall?.(); } catch (_) {} no(new Error("Proses video tersekat")); }, ms); };
+    beat(); Promise.resolve().then(() => run(beat)).then(ok, no);
+  });
+}
+const videoRate = dur => Math.round(Math.min(2500000, Math.max(350000, VIDEO_TARGET_MB * 0.9 * 8 * 1048576 / dur - 192000)));
+
+// Cara utama (V253): nyahkod dan kod semula terus dengan WebCodecs. Tidak perlu memainkan video, jadi tidak terhalang oleh sekatan main automatik iPhone.
+async function compressFast(file, onProgress) {
+  if (typeof VideoEncoder === "undefined" || typeof VideoDecoder === "undefined") throw new Error("Tiada WebCodecs");
+  let conv = null, input = null;
+  try {
+    return await withStall(async beat => {
+      const M = await import("../assets/vendor/mediabunny-1.66.8.min.js"); beat();
+      input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+      const track = await input.getPrimaryVideoTrack(); if (!track) throw new Error("Tiada gambar dalam video");
+      const dur = await input.computeDuration(); if (!isFinite(dur) || dur <= 0) throw new Error("Tempoh video tidak sah");
+      const W = await track.getDisplayWidth(), H = await track.getDisplayHeight(), k = Math.min(1, 1280 / Math.max(W, H));
+      const width = Math.max(2, Math.round(W * k / 2) * 2), height = Math.max(2, Math.round(H * k / 2) * 2);
+      const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
+      conv = await M.Conversion.init({ input, output, tracks: "primary", showWarnings: false, tags: {},
+        video: { width, height, fit: "fill", codec: "avc", bitrate: videoRate(dur), allowTransformationMetadata: false } });
+      if (!conv.isValid || conv.discardedTracks.some(d => d.track.type === "video")) throw new Error("Format video tidak disokong");
+      conv.onProgress = p => { beat(); onProgress(Math.min(0.99, p)); };
+      beat(); await conv.execute();
+      const buf = output.target.buffer; if (!buf?.byteLength) throw new Error("Hasil video kosong");
+      onProgress(1); return new File([buf], "video.mp4", { type: "video/mp4" });
+    }, 20000, () => conv?.cancel()?.catch?.(() => {}));
+  } finally { try { input?.dispose?.(); } catch (_) {} }
+}
 export async function compressVideo(file, onProgress = () => {}) {
+  try { return await compressFast(file, onProgress); }
+  catch (err) { console.warn("compressFast", err); return compressByPlayback(file, onProgress); }
+}
+
+// Cara sandaran untuk pelayar lama: main semula ke kanvas (maks 1280px) dan rakam semula dengan MediaRecorder
+// pada kadar data yang disasarkan ~9.5 MB. Masa proses lebih kurang sama dengan panjang video.
+async function compressByPlayback(file, onProgress = () => {}) {
   if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) throw new Error("Pelayar ini tidak boleh mengecilkan video");
   const url = URL.createObjectURL(file);
   const v = document.createElement("video");
@@ -59,7 +99,7 @@ export async function compressVideo(file, onProgress = () => {}) {
   v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1";
   document.body.appendChild(v);
   let ac = null, stopped = false;
-  try {
+  try { return await withStall(async beat => {
     await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error("Video tidak dapat dibaca")); });
     const dur = v.duration; if (!isFinite(dur) || dur <= 0) throw new Error("Tempoh video tidak sah");
     const k = Math.min(1, 1280 / Math.max(v.videoWidth || 1280, v.videoHeight || 720));
@@ -69,17 +109,21 @@ export async function compressVideo(file, onProgress = () => {}) {
     let withAudio = false;
     try {
       const AC = window.AudioContext || window.webkitAudioContext; ac = new AC();
+      // iPhone: resume() boleh menunggu selama-lamanya tanpa sentuhan pengguna
+      await Promise.race([ac.resume(), new Promise(res => setTimeout(res, 1000))]); if (ac.state !== "running") throw new Error("Audio disekat");
       const src = ac.createMediaElementSource(v), dest = ac.createMediaStreamDestination(); src.connect(dest);
-      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); await ac.resume(); withAudio = true;
-    } catch (_) {}
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t)); withAudio = true;
+    } catch (_) { v.muted = true; }
     const types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
     const mimeType = types.find(t => MediaRecorder.isTypeSupported(t)) || "";
     const vbps = Math.round(Math.min(2500000, Math.max(350000, (VIDEO_TARGET_MB * 0.95 * 8 * 1048576) / dur - (withAudio ? 96000 : 0))));
     const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), videoBitsPerSecond: vbps, audioBitsPerSecond: 96000 });
     const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise(res => { rec.onstop = res; });
+    let last = -1;
     const draw = () => {
       if (stopped) return;
+      if (v.currentTime !== last) { last = v.currentTime; beat(); }
       try { cx.drawImage(v, 0, 0, w, h); } catch (_) {}
       onProgress(Math.min(0.99, v.currentTime / dur));
       if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
@@ -94,7 +138,7 @@ export async function compressVideo(file, onProgress = () => {}) {
     const blob = new Blob(chunks, { type }); onProgress(1);
     if (!blob.size) throw new Error("Hasil video kosong");
     return new File([blob], "video." + (type.includes("mp4") ? "mp4" : "webm"), { type });
-  } finally {
+  }, 10000); } finally {
     stopped = true; try { v.pause(); } catch (_) {} v.remove(); URL.revokeObjectURL(url); try { ac && ac.close(); } catch (_) {}
   }
 }
@@ -384,7 +428,7 @@ export function mountSerahan(host, { client, profile } = {}) {
       try {
         const small = await compressVideo(f, r => setSt(`Mengecilkan video ${Math.round(f.size / 1048576)} MB… ${Math.round(r * 100)}%. Biar skrin terbuka.`));
         if (small.size < f.size) file = small;
-      } catch (err) { console.warn("compressVideo", err); }
+      } catch (err) { console.warn("compressVideo", err); if (f.size <= VIDEO_MAX_MB * 1048576) toast("Video tidak dapat dikecilkan pada telefon ini. Video asal dimuat naik."); }
       if (file.size > VIDEO_MAX_MB * 1048576) { toast(`Video tidak dapat dikecilkan bawah ${VIDEO_MAX_MB} MB. Rakam video lebih pendek.`); busy = false; refreshFoot(); return; }
     }
     setSt(`Memuat naik video ${(file.size / 1048576).toFixed(1)} MB… jangan tutup halaman.`);
