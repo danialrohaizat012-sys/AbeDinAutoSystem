@@ -1,4 +1,4 @@
-const C='abe-din-v252-1',IMG='ada-gambar-1';const AS=['/abe-din-otw.webp','/catalogue-hero-showroom.webp','/abe-din-logo.png','/icon-192.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(AS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C&&k!==IMG).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+const C='abe-din-v253-1',IMG='ada-gambar-2';const AS=['/abe-din-otw.webp','/catalogue-hero-showroom.webp','/abe-din-logo.png','/icon-192.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(AS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C&&k!==IMG).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 /* V251: LAJU. Fail js/css ber-?v= dan library: terus dari simpanan telefon, dikemas kini di belakang (jika ?v= lupa dinaikkan, bukaan seterusnya dapat fail baharu).
    Halaman: tunggu rangkaian sekejap (400 ms); jika lambat, papar simpanan dahulu dan beritahu halaman bila ada versi baharu. */
 const put=(k,x)=>{if(x.ok&&!x.redirected&&x.type==='basic'){const y=x.clone();return caches.open(C).then(c=>c.put(k,y)).catch(()=>{})}};
@@ -15,7 +15,7 @@ async function page(e){const u=new URL(e.request.url),key=u.origin+u.pathname,c=
  const slow=new Promise(r=>setTimeout(()=>r(null),400));
  const first=await Promise.race([net.catch(()=>null),slow]);if(first&&(first.ok||first.status===302||first.status===404))return first;served=true;return hit}
 /* V252: gambar awam bersaiz kecil disimpan dalam telefon (nama fail unik, tak pernah berubah). Had 500 gambar; gambar asal yang besar tidak disimpan. */
-const PIC=/^https:\/\/buzpdyvvoiqgbeventwm\.supabase\.co\/storage\/v1\/(render\/image\/public\/(vehicle-images|sewa-catalog-images)|object\/public\/testimoni)\//;
+const PIC=/^https:\/\/buzpdyvvoiqgbeventwm\.supabase\.co\/storage\/v1\/object\/public\/(gambar-kecil|testimoni)\//;
 async function pic(e){const c=await caches.open(IMG),hit=await c.match(e.request.url);if(hit)return hit;
  let x;try{x=await fetch(e.request.url,{mode:'cors',credentials:'omit'})}catch(_){return fetch(e.request)}
  if(x.status===200){const y=x.clone();e.waitUntil(c.put(e.request.url,y).then(async()=>{const ks=await c.keys();if(ks.length>500)await Promise.all(ks.slice(0,60).map(k=>c.delete(k)))}).catch(()=>{}))}

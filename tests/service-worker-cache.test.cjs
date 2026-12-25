@@ -22,5 +22,6 @@ test('old caches are cleared on activate',()=>{
 });
 
 test('small public photos are kept on the phone, originals are not',async()=>{let n=0;const s=boot(async(u,R)=>{n++;return R('g'+n)}),B='https://buzpdyvvoiqgbeventwm.supabase.co/storage/v1/';
- const k=B+'render/image/public/vehicle-images/a/b.jpg?width=240';assert.equal(await s.go(k),'g1');assert.equal(await s.go(k),'g1');assert.equal(n,1);
+ const k=B+'object/public/gambar-kecil/240/vehicle-images/a/b.jpg.webp';assert.equal(await s.go(k),'g1');assert.equal(await s.go(k),'g1');assert.equal(n,1);
  await assert.rejects(s.go(B+'object/public/vehicle-images/a/b.jpg'));});
+test('no page uses the billed image transformation endpoint',()=>{for(const f of ['app.html','rental/index.html','agent.html','wa.html','service-worker.js']){const s=fs.readFileSync(path.resolve(__dirname,'..',f),'utf8');assert.doesNotMatch(s,/storage\/v1\/render\/image/,f);assert.doesNotMatch(s,/transform:\{width/,f)}});
