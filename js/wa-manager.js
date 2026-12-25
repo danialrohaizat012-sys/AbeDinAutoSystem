@@ -311,6 +311,21 @@ window.addEventListener('popstate', async (e) => {
   if (v !== view || !$('main').firstChild) await go(v, true);
   if (v === 'inbox') { if (st.c) { openChat.fromPop = true; try { await openChat(st.c, true); } finally { openChat.fromPop = false; } } else closeChat(); }
 });
+// V250: di telefon, chat memenuhi skrin dan kotak taip + Hantar terapung di bawah (ikut naik atas papan kekunci).
+const PHONE = matchMedia('(max-width:900px)');
+(() => {
+  const vv = window.visualViewport, root = document.documentElement; if (!vv) return;
+  let raf = 0;
+  const apply = () => { raf = 0;
+    if (vv.scale > 1.05) return; // pengguna sedang zoom sendiri
+    const th = $('ix-th'), bottom = th && th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+    root.style.setProperty('--vvh', Math.round(vv.height) + 'px'); root.style.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px');
+    const el = document.activeElement; root.classList.toggle('kb', el?.id === 'ix-ta' && vv.height < 520);
+    if (bottom) th.scrollTop = th.scrollHeight;
+  };
+  const q = () => { if (!raf) raf = requestAnimationFrame(apply); };
+  vv.addEventListener('resize', q); vv.addEventListener('scroll', q); document.addEventListener('focusin', q); document.addEventListener('focusout', q); apply();
+})();
 function buildChat(c, headOnly) {
   const ir = $('ix-r'); if (!headOnly) ir.replaceChildren();
   const hd = mk('div', 'hd'), r1 = mk('div', 'row'); r1.style.flexWrap = 'nowrap';
@@ -349,18 +364,19 @@ function buildChat(c, headOnly) {
     ? btn('Hidupkan AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; await reopen(c.id); })
     : btn('Matikan AI', 'sm', async () => { const u = '2099-12-31T00:00:00.000Z'; const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
   hd.append(r1, r5);
-  if (c.ai_note) { const n = mk('div', 'mut', '📝 ' + c.ai_note); n.style.fontSize = '12px'; hd.append(n); }
+  if (c.ai_note) { const n = mk('div', 'mut nota', '📝 ' + c.ai_note); n.style.fontSize = '12px'; n.onclick = () => n.classList.toggle('penuh'); hd.append(n); }
   if (headOnly) { ir.querySelector('.hd')?.replaceWith(hd); return; } // kekalkan kotak taip & papan kekunci
   const th = mk('div', 'thread'); th.id = 'ix-th'; th.dataset.id = c.id;
-  const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
+  const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = PHONE.matches ? 1 : 2; ta.placeholder = PHONE.matches ? 'Taip balasan…' : 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
+  const grow = () => { if (!PHONE.matches) return; const b = th.scrollHeight - th.scrollTop - th.clientHeight < 80; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 132) + 'px'; if (b) th.scrollTop = th.scrollHeight; }; ta.addEventListener('input', grow);
   ta.addEventListener('focus', warmReply); warmReply();
-  const tp = mk('select'); const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
+  const tp = mk('select', 'tpl'); tp.title = 'Templat mesej'; const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
   for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tp.append(o); }
-  tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; };
+  tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; grow(); };
   const send = mk('button', 'btn pri', 'Hantar');
-  send.onclick = () => { const t = ta.value.trim(); if (!t) return; ta.value = ''; ta.focus(); queueSend(c, t); };
+  send.onclick = () => { const t = ta.value.trim(); if (!t) return; ta.value = ''; grow(); ta.focus(); queueSend(c, t); };
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
-  const r4 = mk('div', 'row'); r4.append(tp, mk('span', 'sp'), send);
+  const r4 = mk('div', 'row cr'); r4.append(tp, mk('span', 'sp'), send);
   comp.append(ta, r4); ir.append(hd, th, comp);
   buildPanel(c);
 }
