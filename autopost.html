@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Auto Post Group · AbeDin Auto</title><meta name="theme-color" content="#101419"><link rel="icon" href="icon-admin-32.png">
+<script>(function(){try{let t=localStorage.getItem('ada_theme2')||'',light=['terang','kabus','korporat','minimal','wabi'].includes(t)||(!t&&localStorage.getItem('ada_theme')==='light');document.documentElement.classList.toggle('light',light)}catch(e){}})()</script>
+<link rel="stylesheet" href="css/group-posting.css?v=1">
+</head><body>
+<header class="top"><a class="back" href="/admin/">‹ Dashboard</a><div class="brand"><img src="icon-admin-32.png" alt="" width="34" height="34"><div><strong>AbeDin Auto</strong><small>Pemasaran Facebook Group</small></div></div><span id="account" class="account"></span></header>
+<main>
+<div id="auth-state" role="status" class="panel"><h2>Memeriksa akses owner…</h2><p>Modul menggunakan akaun AbeDin Auto yang sedia ada.</p></div>
+<section id="workspace" hidden>
+ <div class="heading"><div><h1>Auto Post Group</h1><p>Jadual, caption dan rekod posting Facebook Group dalam satu tempat.</p></div><button id="new-post" class="primary">+ Jadual kandungan</button></div>
+ <div class="notice"><strong>Mode bantuan posting</strong><span>Jadual ini menyediakan tugasan untuk owner. Facebook Group tidak menyokong penerbitan terus dari sini. Buka group dan terbitkan sendiri, kemudian rekodkan hasilnya.</span></div>
+ <section id="stats" class="stats" aria-label="Ringkasan jadual"></section>
+ <nav class="tabs" aria-label="Menu Auto Post"><button data-tab="queue" aria-selected="true">Jadual</button><button data-tab="groups" aria-selected="false">Group saya</button><button data-tab="discovery" aria-selected="false">Cari group</button></nav>
+ <div id="message" role="status" aria-live="polite"></div>
+ <section id="queue-view" class="view">
+  <div class="toolbar"><h2>Barisan posting</h2><div><select id="filter" aria-label="Tapis status"><option value="all">Semua status</option><option value="scheduled">Dijadualkan / sedia</option><option value="submitted">Menunggu admin</option><option value="published">Disahkan terbit</option><option value="rejected">Ditolak</option><option value="cancelled">Dibatalkan</option></select><button id="refresh">Muat semula</button></div></div>
+  <div id="queue-list" class="entries"></div>
+ </section>
+ <section id="groups-view" class="view" hidden><div class="toolbar"><h2>Group saya</h2><button id="new-group" class="primary">+ Tambah group</button></div><p class="subtle">Sahkan anda dibenarkan menjual kereta dan baca peraturan group sebelum mengaktifkan jadual.</p><div id="group-list" class="entries"></div></section>
+ <section id="discovery-view" class="view" hidden><div class="toolbar"><h2>Carian group berpotensi</h2></div><p class="subtle">30 kata kunci carian, bukan senarai group yang telah disahkan. Buka carian Facebook, semak group sebenar dan tambah pautannya di Group saya.</p><div id="discovery-list" class="discovery"></div></section>
+</section>
+</main>
+<dialog id="group-dialog"><form id="group-form" method="dialog"><div class="dialog-head"><h2 id="group-title">Tambah group</h2><button class="icon" type="button" data-close="group-dialog" aria-label="Tutup">×</button></div><input type="hidden" id="group-id">
+<label>Nama group sebenar<input id="group-name" required maxlength="120" placeholder="Nama seperti di Facebook"></label>
+<label>Pautan group<input id="group-url" type="url" required placeholder="https://www.facebook.com/groups/…/"></label>
+<label>Kawasan<select id="group-region"></select></label>
+<label>Peraturan / hari dibenarkan<textarea id="group-rules" rows="3" maxlength="1000" placeholder="Contoh: iklan jual beli hanya pada hari tertentu"></textarea></label>
+<label class="check"><input type="checkbox" id="group-verified"> Saya telah menyemak peraturan, keahlian/akses dan group membenarkan promosi kereta AbeDin Auto.</label>
+<div class="dialog-actions"><button type="button" data-close="group-dialog">Batal</button><button class="primary" type="submit">Simpan group</button></div><p class="form-error" role="alert" id="group-error"></p></form></dialog>
+<dialog id="post-dialog"><form id="post-form" method="dialog"><div class="dialog-head"><h2>Jadual kandungan</h2><button type="button" class="icon" data-close="post-dialog" aria-label="Tutup">×</button></div>
+<label>Group yang telah disahkan<select id="post-group" required></select></label><p id="post-rules" class="subtle"></p>
+<label>Tarikh dan masa (Malaysia)<input id="post-time" required type="datetime-local"></label>
+<div class="inline"><label>Topik<select id="post-topic"></select></label><button type="button" id="generate">Jana variasi caption</button></div>
+<label>Caption<textarea id="post-caption" rows="6" required maxlength="2500"></textarea></label>
+<label>Bahan foto / video (pilihan)<a class="field-link" id="drive-folder" href="https://drive.google.com/drive/folders/1nU_cVH2sVdNYA7vKNvr_4vhxF87EshWO" target="_blank" rel="noopener">Buka folder Auto Post ↗</a><input id="post-media" type="url" placeholder="Pautan fail khusus dari folder tersebut"></label>
+<label class="check"><input id="post-approved" type="checkbox" required> Saya telah menyemak caption, kesesuaian peraturan group dan memastikan dakwaan, kandungan media serta maklumat pelanggan selamat; bahan (jika ada) berasal dari folder Auto Post.</label>
+<div class="dialog-actions"><button type="button" data-close="post-dialog">Batal</button><button class="primary" type="submit">Simpan jadual</button></div><p class="form-error" role="alert" id="post-error"></p></form></dialog>
+<dialog id="status-dialog"><form id="status-form" method="dialog"><div class="dialog-head"><h2 id="status-title">Rekod posting</h2><button type="button" class="icon" data-close="status-dialog" aria-label="Tutup">×</button></div>
+<input type="hidden" id="status-id"><label>Status<select id="status-select"></select></label>
+<label id="link-label" hidden>Pautan posting sebenar<input id="status-link" type="url" placeholder="https://www.facebook.com/groups/…/posts/…/"></label>
+<label>Catatan (pilihan)<textarea id="status-note" maxlength="500" rows="3"></textarea></label>
+<label class="check"><input id="status-confirm" type="checkbox" required> Saya mengesahkan status ini benar. Jika posting telah dihantar, saya telah menyemaknya di Facebook.</label>
+<div class="dialog-actions"><button type="button" data-close="status-dialog">Batal</button><button class="primary" type="submit">Simpan rekod</button></div><p class="form-error" id="status-error" role="alert"></p></form></dialog>
+<script type="module">
+import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {mountGroupPosting} from './js/group-posting.mjs?v=1';
+const client=createClient('https://buzpdyvvoiqgbeventwm.supabase.co','sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
+mountGroupPosting(client);
+</script></body></html>
