@@ -19,6 +19,7 @@ const insertAt = (ta, txt) => { const a = ta.selectionStart ?? ta.value.length, 
 const STATUS = { WORKING: ['Bersambung', 'ok'], SCAN_QR_CODE: ['Perlu scan QR', 'warn'], STARTING: ['Memulakan…', 'warn'], STOPPED: ['Berhenti', 'bad'], FAILED: ['Gagal', 'bad'], NOT_FOUND: ['Tiada di WAHA', 'bad'], ERROR: ['Tak dapat sambung', 'bad'] };
 let STAGES = [['baru', 'Baharu'], ['berminat', 'Berminat'], ['nego', 'Rundingan'], ['booking', 'Tempah'], ['beli', 'Beli'], ['tak_jadi', 'Tak jadi']];
 const TEMP = { panas: ['🔥 Panas', 'bad'], suam: ['☀ Suam', 'warn'], sejuk: ['❄ Sejuk', ''] };
+const MANUAL_TXT = '(Staff sudah balas secara manual)'; // sama dengan V247 SQL
 const aiPaused = (c) => c.ai_paused_until && new Date(c.ai_paused_until) > new Date();
 const stageName = (k) => (STAGES.find((s) => s[0] === k) || [k, k])[1];
 
@@ -199,7 +200,7 @@ function paintList() {
   for (const c of data) {
     const d = mk('div', 'ct' + (ixSel?.id === c.id ? ' on' : ''));
     const mid = mk('div'); mid.style.minWidth = '0';
-    mid.append(mk('div', 'nm', c.name || c.phone || c.chat_id), mk('div', 'pv', (c.last_dir === 'out' ? 'Anda: ' : '') + (c.last_preview || '')));
+    mid.append(mk('div', 'nm', c.name || c.phone || c.chat_id), mk('div', 'pv', c.last_preview === MANUAL_TXT ? '✓ Sudah balas manual' : (c.last_dir === 'out' ? 'Anda: ' : '') + (c.last_preview || '')));
     const meta = mk('div', 'mut'); meta.style.fontSize = '12px'; meta.textContent = '📱 ' + sessLabel(c.session) + (c.stage && c.stage !== 'baru' ? ' · ' + stageName(c.stage) : '') + (c.ad_id ? ' · dari iklan' : ''); mid.append(meta);
     const tags = mk('div', 'row'); tags.style.cssText = 'gap:4px;margin-top:3px';
     if (c.last_dir === 'in' && !c.opted_out) tags.append(mk('span', 'pill bad', 'Perlu balas · ' + ago(c.last_in_at || c.last_msg_at)));
@@ -229,7 +230,7 @@ function paintMsgs(msgs) {
   const sig = JSON.stringify(msgs); if (th.dataset.sig === sig) return;
   const atBottom = !th.dataset.sig || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.dataset.sig = sig; th.replaceChildren();
-  for (const x of [...msgs].reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'bot' ? ' · 🤖 bot lain' : x.auto === 'ai' ? ' · 🤖 AI' : ''))); th.append(e); }
+  for (const x of [...msgs].reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'bot' ? ' · 🤖 bot lain' : x.auto === 'ai' ? ' · 🤖 AI' : x.auto === 'manual' ? ' · ✓ tanda manual' : ''))); th.append(e); }
   if (!msgs.length) th.append(mk('p', 'mut', 'Belum ada mesej disimpan. Tekan Sync untuk tarik sejarah chat.'));
   if (atBottom) th.scrollTop = th.scrollHeight;
 }
@@ -288,7 +289,20 @@ function buildChat(c) {
   });
   r5.append(aiPill);
   if ((c.tags || []).includes('perlu-staff')) r5.append(mk('span', 'pill y', '🙋 Perlu staff'));
-  r5.append(mk('span', 'sp'), aiPaused(c)
+  r5.append(mk('span', 'sp'));
+  // V247: dibalas di luar sistem -> tanda sudah balas; padam chat (owner sahaja)
+  const manual = c.last_dir === 'out' && c.last_preview === MANUAL_TXT;
+  const tanda = async (on) => { const { error } = await client.rpc('wa_chat_mark_replied', { p_contact: c.id, p_on: on }); if (error) throw error; await reopen(c.id); };
+  if (c.last_dir === 'in' || (c.tags || []).includes('perlu-staff')) r5.append(btn('✓ Sudah balas', 'pri sm', () => tanda(true)));
+  else if (manual) r5.append(btn('↩ Belum balas', 'sm', () => tanda(false)));
+  if (isOwner) { const del = btn('🗑 Padam', 'sm', async () => {
+    if (!confirm('Padam semua mesej chat ' + (c.name || c.phone || c.chat_id) + ' dari sistem?\n\nTak boleh dibatalkan. Chat dalam telefon tidak terpadam.')) return;
+    del.disabled = true;
+    try { const { error } = await client.rpc('wa_chat_delete', { p_contact: c.id }); if (error) throw error; } finally { del.disabled = false; }
+    chatCache.delete(c.id); const viaBack = history.state?.c; closeChat(); $('ix-r')?.replaceChildren(mk('div', 'empty', 'Chat dipadam. Pilih perbualan lain.')); $('ix-p')?.replaceChildren();
+    if (viaBack) history.back(); loadList();
+  }); del.title = 'Padam chat dari sistem'; r5.append(del); }
+  r5.append(aiPaused(c)
     ? btn('Hidupkan AI', 'sm', async () => { const t = (c.tags || []).filter((x) => x !== 'perlu-staff'); const { error } = await client.from('wa_contacts').update({ ai_paused_until: null, tags: t }).eq('id', c.id); if (error) throw error; await reopen(c.id); })
     : btn('Matikan AI', 'sm', async () => { const u = '2099-12-31T00:00:00.000Z'; const { error } = await client.from('wa_contacts').update({ ai_paused_until: u }).eq('id', c.id); if (error) throw error; await reopen(c.id); }));
   hd.append(r1, r5);
