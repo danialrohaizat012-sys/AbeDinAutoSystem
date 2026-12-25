@@ -228,3 +228,42 @@ export const ajakLoan = (t: string) => (String(t || "").match(/[^.?!\n]+[.?!]?/g
 /** "susah nak lulus loan" -> "tak layak loan" (hanya ayat pasal loan) */
 export const tegasTakLayak = (t: string) => String(t || "").split(/(?<=[.?!\n])/).map((a) => /loan|lulus|lepas/i.test(a)
   ? a.replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?((?: (?:nak|untuk|dapat|lulus|lepas))+)(?: (loan))?(?!\p{L})/giu, "tak layak loan").replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?(?!\p{L})/giu, "tak layak") : a).join("");
+
+// V256: AI tak boleh berjanji "nak semak stok" kemudian diam. Stok sudah ada dalam arahan, jadi terus beri kereta + pautan.
+export const janjiStok = (t: string) => /\b(jap|kejap|sekejap|nanti|saya|staff|kami)\b[^.?!\n]{0,20}\b(semak|check|cek)(kan)?\b[^.?!\n]{0,25}\b(stok|stock|unit|kereta)\b/i.test(t);
+export const TERUS_BAGI = `
+JANGAN JANJI SEMAK STOK: STOK SEMASA sudah lengkap di depan anda. JANGAN tulis "jap saya semak stok", "saya check dulu kereta yang ada" atau "staff akan semak stok". Terus beri 1-2 kereta yang paling hampir dengan permintaan dia (id dalam medan kereta, pautan dilampirkan sendiri). Jika tiada yang tepat, cakap jujur dan beri yang paling hampir.
+Jika mesej Kedai sebelum ini berjanji nak semak stok dan belum beri kereta, beri kereta itu SEKARANG walaupun dia hanya jawab "ok".
+WARNA: stok tiada maklumat warna. Jangan reka warna dan jangan berhenti sebab warna; beri kereta yang sesuai dan cakap warna boleh tengok pada gambar dalam link.
+Jika mesej terakhir bukan pasal kereta tertentu (cth. dokumen, lokasi, jenis loan), jawab soalan itu sahaja: kereta kosong, cadang_stok=false.`;
+export const NOTA_TULIS_STOK = (draf: string) => `\n\nPERHATIAN: draf anda tadi ("${draf.slice(0, 300)}") ditolak kerana kereta, tahun, gear atau harga di dalamnya tidak sepadan dengan id dalam STOK SEMASA, atau kerana ia hanya berjanji nak semak stok. Tulis semula: jawab mesej terakhir pelanggan. Jika menyebut kereta, salin model, tahun dan harga TEPAT daripada satu baris STOK SEMASA dan isi id baris itu. Jika mesej terakhir bukan pasal kereta tertentu, jawab tanpa menyebut unit, kereta kosong, cadang_stok=false. JANGAN kata nak semak atau check stok.`;
+const gearStok = (m: string) => (/\b(MT|MANUAL)\b/i.test(m) ? "MANUAL" : /\b(AT|AUTO|AUTOMATIK|CVT)\b/i.test(m) ? "AUTO" : "");
+const namaModel = (m: string) => (String(m).match(/[a-z]+/i)?.[0] || "").toLowerCase();
+const adaPerkataan = (t: string, w: string) => !!w && new RegExp(`(^|[^a-z])${w}([^a-z]|$)`, "i").test(t);
+/** Sandaran tanpa AI: pilih 1-2 kereta available paling hampir dengan permintaan. masuk: mesej pelanggan, terbaharu dahulu. "" jika tiada apa yang sesuai. */
+export function cadangKereta(stok: any[], tahu: any, masuk: string[], sudah: string, cashSahaja = false): string {
+  const g = String(tahu?.auto_manual || ""), mahu = /auto/i.test(g) === /manual/i.test(g) ? "" : /auto/i.test(g) ? "AUTO" : "MANUAL";
+  const b = String(tahu?.bajet || "").replace(/(\d)[, ](?=\d{3}\b)/g, "$1").match(/(\d+(?:\.\d+)?)\s*(?:(k|ribu|ratus)\b)?/i);
+  const bajet = b ? Number(b[1]) * (/^(k|ribu)$/i.test(b[2] || "") ? 1000 : /ratus/i.test(b[2] || "") ? 100 : 1) : 0;
+  const cl = String(tahu?.cash_loan || "");
+  const cash = cashSahaja || bajet >= 2000 || (/cash|tunai/i.test(cl) && !/loan|bulan|ansur/i.test(cl));
+  const had = bajet >= 100 && (cash ? bajet >= 2000 : true) ? bajet : 0;
+  const nama = [...new Set(stok.map((c) => namaModel(c.model)).filter((w) => w.length > 2))];
+  const teks = [String(tahu?.kereta_dicari || ""), ...masuk].find((t) => nama.some((w) => adaPerkataan(t, w))) || "";
+  const model = nama.filter((w) => adaPerkataan(teks, w));
+  if (!mahu && !had && !model.length) return ""; // tiada petunjuk langsung: jangan teka
+  const rm = (v: number) => "RM" + Math.round(v).toLocaleString("en-MY");
+  const harga = (c: any) => { if (!cash) return Number(c.monthly_installment || 0); const a = Number(c.asking_price || 0), p = Number(c.promo_price || 0); return p > 0 && p < a ? p : a; };
+  const semua = stok.filter((c) => harga(c) > 0 && (!mahu || gearStok(c.model) === mahu) && !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase()));
+  const ikutModel = semua.filter((c) => !model.length || model.includes(namaModel(c.model)));
+  const cukup = (xs: any[]) => xs.filter((c) => !had || harga(c) <= had);
+  const susun = (xs: any[]) => xs.slice().sort((x, y) => (had ? Number(y.model_year) - Number(x.model_year) : 0) || harga(x) - harga(y));
+  let pilih = susun(cukup(ikutModel)), tepat = true;
+  if (!pilih.length) { tepat = false; pilih = ikutModel.slice().sort((x, y) => harga(x) - harga(y)).slice(0, 1); }
+  if (!pilih.length) pilih = susun(cukup(semua));
+  const guna: any[] = [];
+  for (const c of pilih) if (guna.length < 2 && !guna.some((x) => namaModel(x.model) === namaModel(c.model) && x.model_year === c.model_year)) guna.push(c);
+  if (!guna.length) return "";
+  const warna = masuk.slice(0, 4).some((t) => /warna|colou?r|\b(merah|putih|hitam|biru|kelabu|silver|grey|gray|kuning|hijau)\b/i.test(t));
+  return `${tepat ? "Ni yang sesuai:" : "Yang paling hampir ada ni:"}\n` + guna.map((c) => `${String(c.model).replace(/\s+/g, " ").trim()} ${c.model_year || ""}, ${cash ? "cash " + rm(harga(c)) : "lebih kurang " + rm(harga(c)) + " sebulan"}: https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n") + (warna ? "\nWarna boleh tengok pada gambar dalam link." : "");
+}
