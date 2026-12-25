@@ -45,7 +45,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, TANYA_LOKASI, NOTA_LOKASI } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -404,19 +404,22 @@ ${await stockText()}`;
       soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
     }),
     ...(personal ? {} : { cadang_stok: { type: "boolean", description: "true jika menyatakan unit tertentu ada, menawarkan unit, harga atau ansuran unit; false jika hanya bertanya keperluan atau menyatakan tiada stok" }, kereta: { type: "array", items: { type: "string" }, description: "ID setiap unit dalam STOK SEMASA yang ditawarkan atau disebut sebagai ada; wajib apabila cadang_stok=true, kosong jika bukan tawaran" } }),
+    tanya_lokasi: TANYA_LOKASI,
     handover: { type: "boolean" }, handover_reason: { type: "string" },
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "dokumen"]), "reply", ...(personal ? [] : ["soalan", "kereta", "cadang_stok"]), "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "dokumen"]), "reply", ...(personal ? [] : ["soalan", "kereta", "cadang_stok"]), "tanya_lokasi", "handover", "temperature", "stage"] } };
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT + NOTA_LOKASI) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
       messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${personal ? kenal.replace(/^Kata ganti:.*$/m, "Kata ganti: diri sendiri = kawe, dia = demo") : kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
-  return (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
+  const o = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
+  if (o && adaMaps(`${o.reply || ""} ${o.soalan || ""}`)) { o.reply = buangMaps(String(o.reply || "")); if (o.soalan) o.soalan = buangMaps(String(o.soalan)); o.tanya_lokasi = true; } // V255: pautan betul dilampirkan oleh kod
+  return o;
   };
   const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
   const jk = personal ? "" : jantinaKod(c.name, hist); // V246
@@ -478,7 +481,8 @@ ${await stockText()}`;
       .gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).lte("created_at", uji ? myAt : "9999-12-31");
     borang = !error && perluBorang(out.dokumen, !!count);
   }
-  if (uji) return { kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: personal ? kawe(String(out.reply || "")) : out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  const lokasi = out.tanya_lokasi === true && (!personal || !!String(out.reply || "").trim()); // V255
+  if (uji) return { lokasi, kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: ((t: string) => lokasi ? letakMaps(t) : t)(personal ? kawe(String(out.reply || "")) : String(out.reply || "")), jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -499,6 +503,7 @@ ${await stockText()}`;
     if (personal) { await handover(c, "AI hampir ulang ayat sama – pemilik sila balas sendiri"); return; }
     out.handover = true; out.handover_reason = out.handover_reason || "AI hampir ulang ayat sama";
   }
+  if (lokasi) text = letakMaps(text); // V255: selepas semakan ulang, supaya link sentiasa dihantar bila ditanya
   if (borang) text = [text, BORANG].filter(Boolean).join("\n\n"); // selepas semakan, supaya teks borang tak diubah
   if (text) { const { call } = await waha(); const sent: any = await sendText(call, session, chatId, text, null, "ai", async () => {
     const [{ data: l }, { data: k }] = await Promise.all([admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1), admin.from("wa_contacts").select("ai_paused_until,opted_out").eq("id", c.id).maybeSingle()]);

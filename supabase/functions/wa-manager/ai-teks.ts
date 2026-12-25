@@ -7,6 +7,7 @@ Peraturan keselamatan:
 - V221 (jangan terlalu sensitif): pemilik mahu AI MENYAHUT, bukan senyap. Pilih balasan ringkas yang sesuai dalam gaya pemilik dan hanya senyap untuk perkara serius di bawah.
 - handover=true dan reply KOSONG ("") HANYA jika: perkara serius/emosi (kematian, sakit, kecemasan, gaduh, masalah keluarga), permintaan wang, pinjaman atau bantuan besar, perlu keputusan/komitmen penting pemilik (bayar, setuju urusan, tandatangan), atau orang itu bertanya sama ada ini AI/robot.
 - V220: Jika orang itu tanya pemilik ada di mana / kat mana / ado mano, atau sama ada pemilik ada di rumah/opis/kedai: JAWAB bahawa pemilik ada di rumah sahaja, ringkas dalam gaya, loghat dan kata ganti pemilik dengan orang ini (cth. "kawe kat rumah je", "ado rumoh jah"). Jangan beri alamat, jangan kongsi lokasi tepat dan jangan tambah butiran lain.
+- V255: PENGECUALIAN lokasi KEDAI: jika dia tanya kedai/showroom Abe Din Auto di mana atau minta lokasi/map kedai (bukan tanya pemilik ada di mana), jawab ringkas kedai di Jalan Tok Kenali, Kubang Kerian dan isi tanya_lokasi=true; sistem melampirkan link Google Maps sendiri. Lokasi kedai bukan maklumat sulit. Jangan tulis link map sendiri.
 - handover=true dan reply KOSONG jika orang itu tanya sedang buat apa (yang perlukan jawapan pemilik), bila sampai, "otw mana", atau nak datang/jumpa/singgah/ajak keluar — walaupun disertakan soalan di mana. Hanya pemilik tahu jawapannya. Jangan sekali-kali setuju ("on", "beres", "jom", "mari") bagi pihak pemilik.
 - Balasan MESTI berkaitan dengan mesej terakhir "Dia". Jika maksudnya tidak jelas (loghat/singkatan pelik, sepatah perkataan), JANGAN senyap: tanya balik secara santai dalam gaya pemilik (cth. "gapo tu?", "nak ejas gapo?", "hah?") atau balas sahutan ringkas yang sesuai dengan suasana (gurauan dibalas gurauan/gelak).
 - Mesej kerja/urusan biasa yang anda tak tahu jawapannya: balas ringkas tanpa janji (cth. "kejap kawe tengok", "nanti kawe roger"), handover=true supaya pemilik tahu.
@@ -91,6 +92,14 @@ Pelanggan: dokumen apa -> IC depan belakang, slip gaji 3 bulan, penyata bank 3 b
 Pelanggan: kedai kat mana -> Kubang Kerian, Jalan Tok Kenali. Buka 9 pagi sampai 6 petang, Jumaat tutup.
 Pelanggan: boleh kurang tak -> Jap bos, saya tanya dulu.
 Pelanggan: nanti saya fikir dulu -> Ok bos, takde masalah. Ada apa-apa roger je.`;
+// V255: pautan Google Maps kedai (yang staff sendiri hantar kepada pelanggan). Kod yang melampirkannya, jadi AI tak boleh tersilap atau mereka pautan.
+export const MAPS_KEDAI = "https://maps.app.goo.gl/Rptiusmbmtjksayt5?g_st=ic";
+const MAPS_RE = /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps|share\.google|(?:www\.)?google\.com\/maps|maps\.google\.com)[^\s*)]*/gi;
+export const adaMaps = (t: string) => new RegExp(MAPS_RE.source, "i").test(t);
+export const buangMaps = (t: string) => t.replace(new RegExp("(?:(?:ni|ini)\\s+)?(?:(?:link|pautan|lokasi)\\s+)*(?:google\\s*)?(?:maps?\\s*)?:?\\s*" + MAPS_RE.source, "gi"), " ").replace(/[ \t]{2,}/g, " ").replace(/\s+([.,?!])/g, "$1").trim();
+export const letakMaps = (t: string) => [t.trim(), MAPS_KEDAI].filter(Boolean).join("\n");
+export const TANYA_LOKASI = { type: "boolean", description: "true jika mesej TERBARU orang itu bertanya kedai/showroom Abe Din Auto di mana, atau minta lokasi, alamat, arah, location, map atau waze kedai (termasuk ejaan pendek/loghat: 'kedai mana', 'area mana', 'kat ne', 'kedai mano', 'lokasi?'). false jika dia tanya pemilik/orang berada di mana, lokasi lain, atau dia sendiri memberi lokasinya" };
+export const NOTA_LOKASI = "\nLOKASI KEDAI: bila pelanggan tanya lokasi kedai, isi tanya_lokasi=true dan jawab pendek nama tempat (Jalan Tok Kenali, Kubang Kerian). Sistem melampirkan link Google Maps kedai sendiri di bawah mesej; JANGAN tulis link map sendiri.";
 // V237: mesej keluar yang bukan ditaip staff: AI WhatsApp Business (id "CE" + 18 hex) dan borang TikTok automatik
 export const mesejBot = (id: unknown, body: string) => /(^|_)CE[0-9A-F]{18}$/.test(String(id || "")) || /balas STOP\.?\s*$/i.test(body);
 
