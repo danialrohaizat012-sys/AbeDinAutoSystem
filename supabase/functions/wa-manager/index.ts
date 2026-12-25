@@ -1,3 +1,4 @@
+import { pilotEligible, pilotTurn } from "./hybrid.ts";
 // Abe Din Auto – Edge Function wa-manager (V191)
 // Laluan (verify_jwt = false; pengesahan sendiri):
 //  1) POST + Authorization: Bearer <JWT staff> -> tindakan dashboard (sesi, QR, inbox, sync, kempen)
@@ -427,14 +428,28 @@ ${await stockText()}`;
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
   }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "halangan", "dokumen"]), "reply", ...(personal ? [] : ["soalan", "kereta", "cadang_stok"]), "tanya_lokasi", "handover", "temperature", "stage"] } };
+  let pilot: Awaited<ReturnType<typeof pilotTurn>> = null, firstDraft=true;
+  let sonnetDraft:any=null, templateUsed=false;
   const tulis = async (tambah: string) => {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT + NOTA_LOKASI + NOTA_TIKTOK + TERUS_BAGI) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${personal ? kenal.replace(/^Kata ganti:.*$/m, "Kata ganti: diri sendiri = kawe, dia = demo") : kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
-  }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
-  if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
-  const o = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
+  const payload={ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT + NOTA_LOKASI + NOTA_TIKTOK + TERUS_BAGI) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+      messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${personal ? kenal.replace(/^Kata ganti:.*$/m, "Kata ganti: diri sendiri = kawe, dia = demo") : kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] };
+  if (firstDraft && pilotEligible(session,sa?.profile,uji,model,masuk[0])) {
+    pilot=await pilotTurn(admin,c.id,myAt,payload,aiHeaders(key),aiJson).catch(()=>null);
+    sonnetDraft=pilot?.draft;
+  }
+  const generated = firstDraft && sonnetDraft;
+  firstDraft=false;
+  let o=generated || null;
+  if (!o) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
+      body: aiJson(payload),
+    }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
+    if (!r?.ok) { if (pilot) await pilot.measure(null); const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
+    const response=await r.json();
+    if(pilot) await pilot.measure(response?.usage);
+    o=response?.content?.find((x: any) => x.type === "tool_use")?.input || null;
+  }
   if (o && adaMaps(`${o.reply || ""} ${o.soalan || ""}`)) { o.reply = buangMaps(String(o.reply || "")); if (o.soalan) o.soalan = buangMaps(String(o.soalan)); o.tanya_lokasi = true; } // V255: pautan betul dilampirkan oleh kod
   if (o && !personal) { o.reply = buangTiktok(String(o.reply || "")); if (o.soalan) o.soalan = buangTiktok(String(o.soalan)); } // V257
   return o;
@@ -449,6 +464,7 @@ ${await stockText()}`;
   const takLayak = (o: any) => !personal && (rekod(o) || adaHalangan(o.halangan, kataDia)); // V258
   const masihAjak = (o: any) => { const t = `${o.reply || ""}\n${o.soalan || ""}`; return takLayak(o) && (ajakLoan(t) || lembikLoan(t) || kaburLoan(t, kataKedai)); };
   let out: any = await tulis(nota);
+  const trial = pilot as Awaited<ReturnType<typeof pilotTurn>>;
   if (!out) return;
   let ulang: string[] = [];
   let paksa = false, selamat = (_o: any) => true; // V256
@@ -498,7 +514,7 @@ ${await stockText()}`;
     const pasang = (o: any) => janjiStok(String(o.reply || "")) ? null : letakPautan(buangKm(kemas(o.reply)), o.kereta, sudah, out.tapis, o.cadang_stok === true, katanya);
     let checked = paksa ? null : await pasang(out);
     if (checked === null && out.tanya_lokasi === true) { // V255: tanya lokasi, tawaran stok yang tak sah dibuang
-      checked = "Kedai kat Jalan Tok Kenali, Kubang Kerian. Buka 9 pagi sampai 6 petang, Jumaat tutup."; out.kereta = []; out.cadang_stok = false;
+      templateUsed=true; checked = "Kedai kat Jalan Tok Kenali, Kubang Kerian. Buka 9 pagi sampai 6 petang, Jumaat tutup."; out.kereta = []; out.cadang_stok = false;
     }
     if (checked === null) { // V256: tulis semula sekali; jika masih gagal, kod sendiri beri kereta sebenar + pautan
       console.warn("runAi: draf stok ditolak:", out.reply);
@@ -512,7 +528,7 @@ ${await stockText()}`;
       }
       if (checked === null) {
         const { data: kereta } = await admin.from("vehicles").select("vehicle_id,model,model_year,asking_price,promo_price,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").eq("status", "available").limit(400);
-        checked = cadangKereta(kereta || [], out.sudah_tahu, hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")), sudah, takLayak(out));
+        templateUsed=true; checked = cadangKereta(kereta || [], out.sudah_tahu, hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")), sudah, takLayak(out));
         if (!checked) { checked = "Semua kereta yang ada boleh tengok kat sini: www.abedinauto.my"; out.handover = true; out.handover_reason = out.handover_reason || "AI tiada kereta yang sepadan untuk dicadangkan"; }
         out.kereta = []; out.cadang_stok = false;
       }
@@ -555,7 +571,9 @@ ${await stockText()}`;
     if (!l?.[0] || new Date(l[0].created_at).getTime() !== new Date(myAt).getTime() || k?.opted_out || (k?.ai_paused_until && new Date(k.ai_paused_until) > new Date())) return false;
     if (!personal && !(await stokMasihAda(text, out.kereta))) { await handover(c, "Stok berubah semasa AI menaip; tawaran dibatalkan"); return false; }
     return true;
-  }, new Date(myAt).getTime() + saat * 1000); if (sent?.batal) return; }
+  }, new Date(myAt).getTime() + saat * 1000); if (sent?.batal) return;
+    if (sent?.ok && trial) await trial.save({sent_model:templateUsed?"template":out===sonnetDraft?"sonnet":"haiku",sent_at:new Date().toISOString()});
+  }
   if (out.handover) await handover(c, out.handover_reason || "AI serahkan kepada staff");
 }
 const isPeribadi = async (s: string) => (await admin.from("wa_session_ai").select("profile").eq("session", s).maybeSingle()).data?.profile === "peribadi";
