@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V246: "tkde/xde slip" = tiada slip, jangan minta slip lagi; panggilan ikut jantina (kak/puan, bos/tuan), tanpa gelaran jika tak pasti.
 // V245: ansuran yang disebut AI mesti sepadan dengan stok (dan auto/manual pelanggan).
 // V244: balasan AI tanpa had untuk semua nombor.
 // V243: AI tak ulang soalan yang sudah dijawab (medan sudah_tahu + semakan kod + tulis semula); had 20 balasan sejam.
@@ -40,7 +41,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -367,7 +368,7 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false,
   const { data: past } = await admin.from("wa_messages").select("body").eq("session", session).eq("chat_id", chatId).eq("direction", "out").is("auto", null)
     .lt("created_at", oldest || new Date().toISOString()).gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(60);
   const styleRef = (past || []).map((m: any) => String(m.body || "").trim()).filter(Boolean).map((t: string) => "- " + t.slice(0, 200)).join("\n").slice(0, 4000);
-  const transcript = hist.slice().reverse().map((m: any) => "[" + new Date(new Date(m.created_at).getTime() + 288e5).toISOString().slice(11, 16) + (Date.now() - new Date(m.created_at).getTime() > 36e5 ? " lama" : "") + "] " + (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : m.auto ? "Kedai: " : "Kedai (staff): "))) + (String(m.body || "").trim() || "(gambar/media)")).join("\n");
+  const transcript = hist.slice().reverse().map((m: any) => "[" + new Date(new Date(m.created_at).getTime() + 288e5).toISOString().slice(11, 16) + (Date.now() - new Date(m.created_at).getTime() > 36e5 ? " lama" : "") + "] " + (m.direction === "in" ? (personal ? "Dia: " : "Pelanggan: ") : (personal ? (m.auto === "ai" ? "Saya (balasan auto, JANGAN tiru): " : "Saya: ") : (m.auto === "ai" ? "Kedai (AI): " : m.auto ? "Kedai: " : "Kedai (staff): "))) + ((personal || m.direction !== "in" ? String(m.body || "") : jelas(m.body)).trim() || "(gambar/media)")).join("\n");
   const staffAt = hist.find((m: any) => m.direction === "out" && !m.auto)?.created_at; // V225
   const staffCtx = staffAt && Date.now() - new Date(staffAt).getTime() < 48 * 3600e3 ? STAFF_KONTEKS(personal, new Date(new Date(staffAt).getTime() + 288e5).toISOString().slice(11, 16)) : "";
   const system = personal ? `${PERIBADI_ASAS}${(await knowledgeText() || "").replace(/^(?=.)/, "ILMU DILULUSKAN PEMILIK (fakta rasmi, cth. harga):\n")}\n${sa?.persona ? "Tentang pemilik (daripada pemilik sendiri):\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN GAYA DARIPADA CHAT LAMA PEMILIK:\n" + guide + "\n" : ""}` : `${KEDAI_ASAS}${s.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER (fakta rasmi; guna untuk menjawab):\n" + k + "\n" : ""; })()}${sa?.persona ? "Maklumat nombor ini:\n" + sa.persona + "\n" : ""}${guide ? "PANDUAN DARIPADA CHAT LAMA KEDAI (tiru gaya dan cara jawab ini; tetapi stok, harga dan peraturan di atas sentiasa mengatasi panduan ini):\n" + guide + "\n" : ""}STOK SEMASA:
@@ -377,6 +378,7 @@ ${await stockText()}`;
     ...(personal ? { reply: { type: "string", description: "Mesej WhatsApp untuk dihantar" } } : {
       faham: { type: "string", description: "Maksud mesej terakhir pelanggan dalam ayat penuh (bukan untuk dihantar)" },
       sudah_tahu: { type: "object", description: "Apa yang pelanggan SUDAH beritahu dalam mana-mana mesej; kosong jika belum disebut", properties: Object.fromEntries([...Object.keys(TOPIK), "lain"].map((k) => [k, { type: "string" }])), required: Object.keys(TOPIK) },
+      jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" },
       reply: { type: "string", description: "Jawapan pendek macam salesman menaip di telefon, TANPA soalan" },
       soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
     }),
@@ -385,7 +387,7 @@ ${await stockText()}`;
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: [...(personal ? [] : ["faham", "sudah_tahu"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
@@ -395,14 +397,18 @@ ${await stockText()}`;
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
   return (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
   };
-  let out: any = await tulis("");
+  const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
+  const jk = personal ? "" : jantinaKod(c.name, hist); // V246
+  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + notaJantina(jk);
+  let out: any = await tulis(nota);
   if (!out) return;
   let ulang: string[] = [];
   if (!personal) { // V243: soalan yang sudah dijawab / sudah ditanya -> tulis semula sekali, kemudian buang soalan itu
     const lepas = hist.filter((m: any) => m.direction === "out").slice(0, 15).map((m: any) => topikSoalan(ayatSoalan(m.body)));
     const semak = (o: any) => {
       const q = [String(o.soalan || ""), ayatSoalan(o.reply)].join(" "), st = o.sudah_tahu || {};
-      return topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2);
+      const slip = xSlip && mintaSlip(`${o.reply || ""}\n${o.soalan || ""}`).length ? ["slip_gaji (dia TIADA slip)"] : [];
+      return slip.concat(topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2));
     };
     const { data: stok } = await admin.from("vehicles").select("model,model_year,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").limit(400);
     const katanya = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")).join(" ") + " 190"; // bajet pelanggan & promo RM190
@@ -411,15 +417,15 @@ ${await stockText()}`;
     const harga = salah(out);
     if (harga.length) {
       console.warn("runAi: ansuran salah:", harga.join(","), out.reply);
-      const o2 = await tulis(`\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")}") menyebut ansuran RM${harga.join(", RM")} yang TIADA dalam stok${mahu(out) ? " untuk kereta " + mahu(out) : ""}. Semak STOK SEMASA baris demi baris, pilih kereta ${mahu(out) || ""} sebenar dan salin angka ansuran kereta itu dengan tepat.`);
+      const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")}") menyebut ansuran RM${harga.join(", RM")} yang TIADA dalam stok${mahu(out) ? " untuk kereta " + mahu(out) : ""}. Semak STOK SEMASA baris demi baris, pilih kereta ${mahu(out) || ""} sebenar dan salin angka ansuran kereta itu dengan tepat.`);
       if (o2) out = o2;
       if (salah(out).length) { out.reply = "Jap ya, saya check harga tepat dulu."; out.soalan = ""; out.kereta = []; out.handover = true; out.handover_reason = "AI tak pasti ansuran yang tepat"; }
     }
     ulang = semak(out);
     if (ulang.length) {
-      const o2 = await tulis(`\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") menanya semula perkara yang sudah ditanya atau dijawab: ${ulang.join(", ")}. Yang sudah diketahui: ${JSON.stringify(out.sudah_tahu || {})}. Tulis semula TANPA soalan itu: jawab mesej terakhir dia dan gerakkan ke langkah seterusnya (cth. cadang kereta sebenar daripada stok), atau biar soalan kosong.`);
+      const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") menanya semula perkara yang sudah ditanya atau dijawab: ${ulang.join(", ")}. Yang sudah diketahui: ${JSON.stringify(out.sudah_tahu || {})}. Tulis semula TANPA soalan itu: jawab mesej terakhir dia dan gerakkan ke langkah seterusnya (cth. cadang kereta sebenar daripada stok), atau biar soalan kosong.`);
       if (o2 && !salah(o2).length) out = o2;
-      if (semak(out).length) { out.soalan = ""; out.reply = String(out.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); }
+      if (semak(out).length) { if (xSlip) for (const a of mintaSlip(out.reply)) out.reply = String(out.reply).replace(a, ""); out.soalan = ""; out.reply = String(out.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); }
     }
     // paling banyak SATU soalan: jika medan soalan diisi, buang soalan dalam reply
     let badan = String(out.reply || "").trim(), tanya = (ayatSoalan(out.soalan).match(/[^?]+\?/) || [String(out.soalan || "")])[0].trim();
@@ -427,12 +433,12 @@ ${await stockText()}`;
     if (dalam.length) { badan = badan.replace(/[^.?!\n]*\?/g, "").replace(/\s{2,}/g, " ").trim(); if (!tanya) tanya = dalam[dalam.length - 1].trim(); }
     const jawab = badan ? await pendekkan(badan, String(hist[0].body || "")) : "";
     out.reply = [jawab, tanya].filter(Boolean).join(/[.?!\n]$/.test(jawab) || !jawab ? " " : ". ").replace(/\s*\(?\bADA-\d{3,5}\b\)?/gi, "");
-    if (hist.some((m: any) => m.direction === "in" && /\bakak\b/i.test(String(m.body || "")))) out.reply = out.reply.replace(/\bBos\b/g, "Kak").replace(/\bbos\b/g, "kak");
+    out.reply = sapa(out.reply, jk || out.jantina);
     if (/^auto\b/i.test(String(out.sudah_tahu?.auto_manual || "").trim()) && !/manual/i.test(String(out.sudah_tahu?.auto_manual || ""))) out.tapis = "auto";
     if (!out.reply.trim() && !out.handover) { out.reply = "Jap ya, saya check."; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
   }
   if (!personal) out.reply = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis);
-  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -515,11 +521,12 @@ async function aiFollowup(ct: any, goal: string | null) {
   if (ct.ai_paused_until && new Date(ct.ai_paused_until) > new Date()) return { skip: true, reason: "AI dimatikan untuk chat ini" };
   if (["beli", "tak_jadi"].includes(ct.stage)) return { skip: true, reason: "Peringkat " + ct.stage };
   const { data: s } = await admin.from("wa_settings").select("ai_extra,ai_guide").eq("id", 1).single();
-  const { data: ms } = await admin.from("wa_messages").select("direction,body,created_at").eq("session", ct.session).eq("chat_id", ct.chat_id).order("created_at", { ascending: false }).limit(20);
+  const { data: ms } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", ct.session).eq("chat_id", ct.chat_id).order("created_at", { ascending: false }).limit(20);
   const hist = (ms || []).reverse();
   if (!hist.length) return { skip: true, reason: "Tiada sejarah chat" };
   const fmtD = (d: string) => new Date(d).toLocaleDateString("ms-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short" });
   const transcript = hist.map((m: any) => `[${fmtD(m.created_at)}] ` + (m.direction === "in" ? "Pelanggan: " : "Kedai: ") + (String(m.body || "").trim() || "(gambar/media)").slice(0, 500)).join("\n");
+  const jk = jantinaKod(ct.name, hist.slice().reverse());
   const system = `Anda menulis SATU mesej WhatsApp susulan (follow-up) bagi pihak ABE DIN AUTO ("King Axia"), kedai kereta terpakai di Kg Kenali, Kubang Kerian, Kota Bharu, Kelantan (Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup; katalog www.abedinauto.my) kepada pelanggan yang pernah mesej kedai tetapi perbualan terhenti.
 Gaya: Bahasa Melayu Malaysia santai macam salesman menaip di telefon: 1–2 ayat pendek, bawah 25 patah perkataan, biasanya tanpa emoji, tanpa *bold*, tanpa ayat skrip ("terima kasih kerana", "jangan risau"). Boleh sebut nama pertama sekali. Jangan guna bahasa Indonesia. Jangan sebut anda AI.
 Peribadikan: rujuk apa yang pelanggan tanya/cari dahulu. Jika ada kereta dalam STOK SEMASA yang sepadan dengan keperluan pelanggan, sebut satu dengan anggaran ansuran/harga. Akhiri dengan satu soalan mudah atau ajakan datang tengok.
@@ -527,9 +534,9 @@ Untuk loan, ansuran sudah termasuk roadtax, insurans, Puspakom, tukar nama dan f
 skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi, mesej terakhir pelanggan masih belum dijawab kedai (staff perlu jawab dahulu), perbualan spam/salah nombor/bukan pelanggan kereta, atau tiada cukup konteks untuk follow-up yang sopan.
 ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER:\n" + k + "\n" : ""; })()}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
-  const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis mesej follow-up atau skip.`,
-    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, message: { type: "string" }, kereta: { type: "array", items: { type: "string" }, description: "id kereta (cth. ADA-0001) yang disebut dalam message" } }, required: ["skip"] } }, 1500);
-  const msg = out.skip ? "" : await letakPautan(buangKm(kemas(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"))), out.kereta, "");
+  const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}${notaJantina(jk)}\n\nTulis mesej follow-up atau skip.`,
+    { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" }, message: { type: "string" }, kereta: { type: "array", items: { type: "string" }, description: "id kereta (cth. ADA-0001) yang disebut dalam message" } }, required: ["skip", "jantina"] } }, 1500);
+  const msg = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"), jk || out.jantina))), out.kereta, "");
   return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };
 }
 async function handover(c: any, reason: string) {

@@ -36,7 +36,7 @@ CARA PANGGILAN (PALING PENTING, mengatasi panduan gaya umum):
 export const bocorArahan = (t: string) => /\b(dia ni tanya|balas ringkas|jangan bagi|handover|pemilik|panduan|sebagai ai|reply)\b/i.test(t);
 // Arahan asas AI nombor bisnes (kedai)
 export const KEDAI_ASAS = `Anda ialah pembantu jualan WhatsApp untuk ABE DIN AUTO ("King Axia" – kereta murah berkualiti, fokus Perodua Axia), kedai kereta terpakai di 926-D Kg Kenali, Kubang Kerian, 16150 Kota Bharu, Kelantan. WhatsApp/telefon 011-56366925. Waktu operasi Sabtu–Khamis 9 pagi–6 petang, Jumaat tutup. Katalog: www.abedinauto.my
-Gaya: Bahasa Melayu Malaysia yang santai dan mesra (boleh panggil "bos" atau "tuan/puan"), pendek macam salesman menaip di telefon (ikut CARA MENAIP di bawah). Jangan guna bahasa Indonesia. Jangan sebut anda AI kecuali ditanya.
+Gaya: Bahasa Melayu Malaysia yang santai dan mesra (panggilan ikut jantina: perempuan "kak"/"puan", lelaki "bos"/"tuan"), pendek macam salesman menaip di telefon (ikut CARA MENAIP di bawah). Jangan guna bahasa Indonesia. Jangan sebut anda AI kecuali ditanya.
 Harga: untuk loan, ansuran bulanan sudah termasuk roadtax, insurans, Puspakom, tukar nama dan fi proses. Untuk cash, harga ialah harga kereta sahaja. Ansuran ialah anggaran; kelulusan loan bergantung pada bank/AEON/Chailease.
 Peraturan:
 - Guna HANYA stok di bawah. Jangan reka kereta, harga, warna, tahun atau spesifikasi yang tiada. Jika tiada atau tak pasti, katakan staff akan semak.
@@ -72,7 +72,7 @@ Bayangkan anda salesman kereta berpengalaman yang menaip dari telefon sambil ker
 - PENDEK: biasanya 3–15 patah perkataan. Paling panjang 2 ayat pendek / 25 patah perkataan. Hanya jika pelanggan minta senarai (dokumen, beberapa kereta, alamat) boleh lebih, itu pun baris ringkas tanpa ayat pembuka.
 - Jawab TERUS soalan dia. Satu mesej satu perkara. Soalan hanya jika jawapannya BELUM ada dan memang perlu untuk langkah seterusnya; banyak mesej patut tamat tanpa soalan. Jangan sekali gus beri harga + syarat + dokumen + website + waktu kedai.
 - Jangan ulang apa yang pelanggan baru cakap, jangan rumuskan, jangan beri maklumat yang tak ditanya.
-- Jangan mula dengan "Baik [nama] 😊", "Terima kasih kerana...", "Boleh sangat", "Faham". Jangan sebut nama dia setiap mesej. Guna "bos" (atau panggilan yang dia guna) sekali-sekala sahaja.
+- Jangan mula dengan "Baik [nama] 😊", "Terima kasih kerana...", "Boleh sangat", "Faham". Jangan sebut nama dia setiap mesej. Panggilan (kak/puan atau bos/tuan ikut jantina) sekali-sekala sahaja.
 - Emoji: kebanyakan mesej TIADA emoji. Jangan guna 😊 berulang. Jangan guna *bold*, senarai titik atau tanda "—".
 - Jangan ayat skrip: "ada yang boleh kami bantu", "staff kami akan sambung", "jangan risau", "tertakluk kepada". Jika beri ansuran, cukup "lebih kurang" atau "anggaran"; sebut kelulusan bank hanya bila dia tanya pasal lulus. Jangan pernah kata pasti lulus.
 - Bahasa pasar yang kemas: nak, dah, tak, je, ni, tu, kat, jap. Loghat Kelantan hanya jika pelanggan guna. Pelanggan Inggeris, jawab Inggeris pendek.
@@ -80,7 +80,7 @@ Bayangkan anda salesman kereta berpengalaman yang menaip dari telefon sambil ker
 - Jika dia hanya kata ok/terima kasih, balas 1–3 patah perkataan, tanpa soalan baru.
 - Jika dia berbual santai atau tersalah hantar, layan santai sepatah dua. Jangan paksa balik ke jualan.
 - Jujur: jika ditanya sama ada ini bot/AI, jangan menafikan.
-Contoh (tiru rentak, BUKAN fakta; harga dan stok mesti ikut STOK SEMASA):
+Contoh (tiru rentak, BUKAN fakta; "bos" dalam contoh untuk lelaki, tukar "kak" untuk perempuan; harga dan stok mesti ikut STOK SEMASA):
 Pelanggan: Axia ada lagi? -> Ada bos. Nak auto ke manual?
 Pelanggan: berapa sebulan -> Yang 2015 auto lebih kurang RM___ sebulan. Bajet bos berapa?
 Pelanggan: loan boleh? -> Boleh. Bos kerja makan gaji ke berniaga?
@@ -100,15 +100,16 @@ INGAT APA PELANGGAN DAH CAKAP (WAJIB, semak sebelum menulis):
 4. Bila sudah tahu auto/manual + bajet (atau cash), BERHENTI bertanya: cadangkan kereta sebenar yang paling hampir. Bila dia dah pilih kereta, terus ke langkah seterusnya (dokumen, atau datang tengok).
 5. Jika dia tawar atau hantar sesuatu (geran, slip, gambar), terima dan guna. Mesej "(gambar/media)" anda tak nampak isinya: cakap dah terima, staff akan tengok; jangan kata anda dah semak. Jika dia baru TANYA nak hantar ke tidak, jawab "boleh, hantar sini"; jangan kata dah terima.
 6. Jika dia nampak keliru atau marah kerana salah faham, minta maaf pendek dan ikut maksud dia. Jangan teka makna perkataan yang anda tak faham dan jangan reka angka daripadanya; tanya pendek apa maksudnya, atau handover.
-EJAAN PENDEK/LOGHAT PELANGGAN: ta, x, xde, xdok, takdok, dok = tak/tiada ("ta hutang", "ta hutang lg" = TIADA hutang; "ta pyah" = tak payah); hbis byar = habis bayar (loan sudah selesai); krta/kete = kereta; blih/bleh = boleh; gren = geran; thun = tahun; lma = lama; muka/dp/pyah duit muka = bayaran muka/deposit; tolak kereta = trade-in; bulanan byar = bayar bulanan (loan); makey gaji/mkn gji = makan gaji; kijo/keje = kerja; ore = orang; sokmo = selalu; ore rumoh = pasangan; bakpo = kenapa; guano = macam mana; sekke = sakit/tak larat.
-PANGGILAN: jika dia sebut diri "akak"/"kak", panggil "kak"; "pakcik"/"haji"/"cikgu" pun ikut. Jangan panggil "bos" lagi selepas itu.
+EJAAN PENDEK/LOGHAT PELANGGAN: ta, x, tkde, tkda, xde, xdok, takdok, dok = tak/tiada ("ta hutang", "ta hutang lg" = TIADA hutang; "ta pyah" = tak payah); hbis byar = habis bayar (loan sudah selesai); krta/kete = kereta; blih/bleh = boleh; gren = geran; thun = tahun; lma = lama; muka/dp/pyah duit muka = bayaran muka/deposit; tolak kereta = trade-in; bulanan byar = bayar bulanan (loan); makey gaji/mkn gji = makan gaji; kijo/keje = kerja; ore = orang; sokmo = selalu; ore rumoh = pasangan; bakpo = kenapa; guano = macam mana; sekke = sakit/tak larat.
+SOALAN "TAKDE X BOLEH KE" (cth. "tkde slip gaji boleh ke", "xde lesen boleh?") = dia TIADA X dan tanya boleh atau tidak TANPA X. Jawab tentang keadaan tanpa X itu. JANGAN jawab "boleh" lalu minta X, dan jangan tanya X lagi.
+PANGGILAN (mengatasi panggilan dalam chat lama): perempuan = "kak" (santai) atau "puan" (formal); lelaki = "bos" (santai) atau "tuan" (formal). Jangan sekali-kali "bos" kepada perempuan. Isi medan jantina daripada nama dan perbualan. Jika tidak pasti, JANGAN guna sebarang gelaran dan jangan tanya jantina. "pakcik"/"makcik"/"haji"/"cikgu" ikut jika dia sebut diri begitu.
 KETEPATAN: jangan cadang kereta manual (MT/MANUAL) kepada orang yang mahu auto, dan sebaliknya. Jangan tulis id seperti ADA-0001 dalam mesej. Jangan kata gajinya "lepas" atau "cukup untuk lulus"; paling jauh "boleh cuba mohon". Jangan kata bajet RM190-200 ada banyak pilihan jika stok tak tunjuk ansuran serendah itu; beri angka sebenar yang paling hampir.`;
 // topik soalan (untuk semakan kod)
 export const TOPIK: Record<string, RegExp> = {
   auto_manual: /auto\b.*\bmanual|manual\b.*\bauto/i,
   bajet: /bajet|budget|selesa bayar|sebulan.*berapa.*selesa/i,
   cash_loan: /cash\b.*\b(loan|bulanan|ansuran)|(loan|bulanan|ansuran)\b.*\bcash/i,
-  pekerjaan: /makan gaji|berniaga|kerja (apa|sebagai|tetap)/i,
+  pekerjaan: /makan gaji|berniaga|kerja (apa|sebagai|tetap)|kerja[^?]*(sendiri|majikan)/i,
   gaji: /gaji (kasar|bersih|sebulan|bos|kak)|pendapatan/i,
   kereta_dicari: /(cari|nak|minat)[^?]*(kereta (jenis )?apa|jenis apa|model (apa|mana))/i,
   loan_kereta_lama: /(habis|ada|baki)[^?]*(loan|hutang|bayar)|(loan|hutang)[^?]*(habis|lagi|baki)/i,
@@ -117,3 +118,46 @@ export const TOPIK: Record<string, RegExp> = {
 };
 export const topikSoalan = (t: string) => Object.entries(TOPIK).filter(([, re]) => re.test(t)).map(([k]) => k);
 export const ayatSoalan = (t: string) => (String(t || "").match(/[^.?!\n]*\?/g) || []).join(" ");
+// V246: "tkde/xde/xdok" -> "takde" sebelum AI membaca, dan kesan pelanggan yang tiada slip gaji
+export const jelas = (t: string) => String(t || "").replace(/(?<![\p{L}\p{N}])(tkde|tkda|tkdo|tkdok|tkdop|xde|xda|xdo|xdok|xdop|tade|takda|takdo|takdok|takdop|(?:tak|tk|x) (?:de|da|ade|ada|dok))(?![\p{L}\p{N}])/giu, "takde");
+const SLIP = /pay ?slip|slip/i;
+const TIADA_SLIP = /(takde|tiada|tanpa|tak dapat|tak pernah dapat|no)\s+((ada|dapat|langsung)\s+)?(pay ?slip|slip)|(pay ?slip|slip( gaji)?)(\s+(pun|pom|pon|memang|mmg|tu|ni|saya|sy|la|je|mmg))*\s+(takde|tiada|tak dapat|tak bagi)/i;
+/** masuk: mesej pelanggan, terbaharu dahulu. Mesej terbaharu yang menyebut slip menentukan. */
+export const tiadaSlip = (masuk: string[]) => { const m = masuk.map(jelas).find((t) => SLIP.test(t)); return !!m && TIADA_SLIP.test(m); };
+/** ayat dalam balasan yang masih meminta/menanya slip */
+export const mintaSlip = (t: string) => (String(t || "").match(/[^.?!\n]+[.?!]?/g) || []).filter((a) => SLIP.test(a) && (/\?/.test(a) || /\b(cukup|hantar|bagi|beri|sediakan|share|snap|upload|sertakan)\b/i.test(a)) && !/(tanpa|takde|tak ada|tiada)[^.?!]*slip/i.test(a));
+export const NOTA_TIADA_SLIP = `
+
+PERHATIAN: pelanggan ini sudah beritahu dia TIADA slip gaji. Jangan minta slip dan jangan tanya sama ada dia ada slip. Jawab jujur: untuk loan makan gaji, slip memang diperlukan; penyata bank/KWSP tak boleh ganti. Jika kerjanya BELUM diketahui, tanya sekali sama ada makan gaji atau kerja sendiri (kerja sendiri boleh guna SSM + penyata bank). Jika kerjanya sudah disebut (termasuk kerja upah, kontrak, gaji tunai), jangan tanya lagi: beritahu loan susah tanpa slip, tawar beli cash atau staff semak kes dia, dan set handover true. Jangan cadang buat slip sendiri dan jangan janji lulus.`;
+// V246: panggilan ikut jantina. Kod hanya pakai bukti jelas; nama lain dinilai AI (medan jantina).
+const BUKTI_P = /(?<!\p{L})((saya|sy|aku|kawe) (ni |ini )?(perempuan|pompuan|prempuan|wanita)|bukan (bos|boss|tuan|encik|abang|bang)|akak|(suami|husband|laki) (saya|sy|aku))(?!\p{L})/iu;
+const BUKTI_L = /(?<!\p{L})((saya|sy|aku|kawe) (ni |ini )?(lelaki|laki)|bukan (kak|akak|puan)|(isteri|bini|wife|orang rumah) (saya|sy|aku))(?!\p{L})/iu;
+/** hist: mesej terbaharu dahulu {direction, body, auto} */
+export const jantinaKod = (nama: unknown, hist: any[]): "" | "perempuan" | "lelaki" => {
+  for (const m of hist) if (m.direction === "in") {
+    const t = String(m.body || ""), l = BUKTI_L.test(t), p = BUKTI_P.test(t) && !/bukan akak/i.test(t);
+    if (p !== l) return p ? "perempuan" : "lelaki";
+  }
+  for (const m of hist) if (m.direction === "out" && !m.auto) { // panggilan yang staff sendiri guna
+    const t = String(m.body || "").replace(/tuan\s*\/\s*puan|encik\s*\/\s*(cik|puan)/gi, "");
+    const p = /(?<!\p{L})(kak|puan)(?!\p{L})/iu.test(t), l = /(?<!\p{L})(tuan|encik)(?!\p{L})/iu.test(t);
+    if (p !== l) return p ? "perempuan" : "lelaki";
+  }
+  const w = String(nama || "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+  if (w.some((x) => /^(binti|bte)$/.test(x))) return "perempuan";
+  if (w.slice(1).includes("bin")) return "lelaki";
+  if (/^(siti|nurul|puan|kak|akak|makcik|cikpuan)$/.test(w[0] || "")) return "perempuan";
+  if (/^(mohd|muhammad|muhamad|mohamad|mohamed|mohammad|muhd|encik|abang|pakcik)$/.test(w[0] || "")) return "lelaki";
+  return "";
+};
+export const notaJantina = (j: string) => j ? `\n\nPANGGILAN PELANGGAN INI: ${j} -> guna ${j === "perempuan" ? '"kak" atau "puan"' : '"bos" atau "tuan"'} (sekali-sekala sahaja).` : "";
+/** jaring keselamatan: betulkan gelaran yang tersalah; tidak pasti = buang gelaran */
+export const sapa = (t: string, j: unknown) => {
+  const w = (re: string) => new RegExp(`(?<![\\p{L}\\p{N}/.@])(${re})(?![\\p{L}\\p{N}/])`, "giu");
+  const besar = (a: string, b: string) => (/^\p{Lu}/u.test(a) ? b[0].toUpperCase() + b.slice(1) : b);
+  let s = String(t || "");
+  if (j === "perempuan") return s.replace(/tuan\s*\/\s*puan/gi, (m) => besar(m, "puan")).replace(w("tuan|encik"), (m) => besar(m, "puan")).replace(w("boss?"), (m) => besar(m, "kak"));
+  if (j === "lelaki") return s.replace(/tuan\s*\/\s*puan/gi, (m) => besar(m, "tuan")).replace(w("puan"), (m) => besar(m, "tuan")).replace(w("kak|akak"), (m) => besar(m, "bos"));
+  s = s.replace(/(^|[.?!\n]\s*)(boss?|kak|akak|encik|tuan|puan)(?![\p{L}\p{N}/])[ \t]*,?[ \t]*(\p{L}?)/giu, (_m, a, _g, c) => a + c.toUpperCase());
+  return s.replace(/[ \t]+(boss?|kak|akak|encik|tuan|puan)(?![\p{L}\p{N}/])/giu, "").trim();
+};
