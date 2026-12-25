@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V243: AI tak ulang soalan yang sudah dijawab (medan sudah_tahu + semakan kod + tulis semula); had 20 balasan sejam.
 // V242: AI tidak sebut mileage; setiap model yang disebut disertakan pautan katalog (medan kereta -> pautan oleh kod, disahkan dengan stok).
 // V241: masa menunggu AI ditetapkan owner (ai_tunggu_saat); lebih 60 saat guna giliran wa_ai_giliran + cron ?giliran=.
 // V240: AI balas paling awal 15 saat selepas mesej pelanggan (semua nombor) dan tanda "sedang menaip" jelas kelihatan.
@@ -37,7 +38,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -279,7 +280,7 @@ async function stockText() {
 }
 // V242: buang angka mileage dan letak pautan kereta yang disebut
 const buangKm = (t: string) => t.replace(/\s*[(\[]?\s*(?:mileage|milage|batu|perbatuan)?\s*:?\s*(?:\d{1,3}(?:[,. ]\d{3})+|\d{4,6}|\d{2,3}k)\s*(?:km|kilometer)\b(?:\s*[)\]])?/gi, "").replace(/\(\s*[,;]?\s*\)/g, "").replace(/\s+([,.?!])/g, "$1").replace(/,\s*,/g, ",").replace(/^[\s,;]+/, "").trim();
-async function letakPautan(t: string, ids: unknown, sudah: string) {
+async function letakPautan(t: string, ids: unknown, sudah: string, tapis = "") {
   const minta = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x).trim().toUpperCase()).filter((x) => /^[A-Z0-9-]{3,30}$/.test(x)))].slice(0, 2);
   t = t.replace(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/[A-Za-z0-9-]+\/?/gi, (u) => { const id = u.replace(/\/$/, "").split("/").pop()!.toUpperCase(); if (!minta.includes(id) && minta.length < 2) minta.push(id); return ""; }).replace(/[ \t]+([,.?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   if (!t || !minta.length) return t;
@@ -287,6 +288,7 @@ async function letakPautan(t: string, ids: unknown, sudah: string) {
   const tahun: string[] = t.match(/\b20[0-2]\d\b/g) || [];
   const ada = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
     .filter((c: any) => !tahun.length || tahun.includes(String(c.model_year))) // tahun mesti sama dengan yang disebut
+    .filter((c: any) => tapis !== "auto" || !/\b(MT|MANUAL)\b/i.test(String(c.model))) // pelanggan mahu auto
     .filter((c: any) => !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase())); // pautan yang sudah dihantar tidak diulang
   if (!ada.length) return t;
   return t + "\n" + ada.map((c: any) => (ada.length > 1 || !tahun.length ? `${c.model} ${c.model_year || ""}: `.replace(" :", ":") : "") + `https://abedinauto.my/k/${encodeURIComponent(c.vehicle_id)}/`).join("\n");
@@ -296,7 +298,7 @@ const PANJANG = 110;
 const kemas = (t: string) => t.replace(/([\p{L}\p{N}])\s*(?:😊|😄|😁|🙂|☺️?)+(?=\s+\p{Lu})/gu, "$1.").replace(/\s*[😊😄😁🙂☺️]+/gu, "").replace(/\*([^*\n]+)\*/g, "$1").trim();
 async function pendekkan(t: string, soalan: string) {
   if (t.length <= PANJANG || /dokumen|document|senarai|list|syarat|alamat|lokasi|address/i.test(soalan)) return t;
-  const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, model dan tahun kereta yang dicadangkan, angka yang dia perlukan sahaja, dan paling banyak SATU soalan pendek. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang ayat kelulusan bergantung bank/AEON kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
+  const o = await askTool(NO_MODAL + "\nPendekkan mesej WhatsApp salesman kereta ini. Kekalkan jawapan utama kepada soalan pelanggan, model dan tahun kereta yang dicadangkan, angka yang dia perlukan sahaja. Jangan tambah soalan. Paling panjang 2 ayat pendek (bawah 16 patah perkataan). Buang ayat kelulusan bergantung bank/AEON kecuali pelanggan tanya pasal lulus; jangan sekali-kali janji lulus. Jangan tambah fakta, janji, nama atau emoji. Bunyi macam orang menaip di telefon.", `Mesej terakhir pelanggan: ${soalan.slice(0, 400)}\n\nMesej untuk dipendekkan:\n${t}`,
     { name: "pendek", description: "Mesej pendek.", input_schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] } }, 400).catch(() => null);
   const n = String(o?.reply || "").trim(); return n && n.length < t.length ? n : t;
 }
@@ -338,7 +340,7 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false,
     admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").eq("session", session).eq("chat_id", chatId).gte("created_at", new Date(Date.now() - 3600e3).toISOString()),
   ]);
   if (!uji && (today || 0) >= s.ai_daily_limit) return;
-  if (!uji && (hour || 0) >= 8) { await handover(c, "AI capai had 8 balasan sejam untuk pelanggan ini"); return; }
+  if (!uji && (hour || 0) >= 20) { await handover(c, "AI capai had 20 balasan sejam untuk pelanggan ini"); return; }
   const { key, model } = await aiConfig();
   if (!key) return;
   const kenal = uji ? c.ai_kenal || "" : await kenalChat(admin, askTool, c, personal).catch((e) => { console.error("kenal:", String(e)); return c.ai_kenal || ""; });
@@ -354,23 +356,49 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false,
 ${await stockText()}`;
   const perChat = personal ? PERIBADI_PANGGILAN : `\nCARA PANGGILAN & GAYA KHAS UNTUK ORANG INI (paling utama): tiru tepat cara ${personal ? "Saya (pemilik)" : "Kedai"} memanggil dan berbual dengan orang ini dalam mesej lama dan perbualan di atas: panggilan (cth. bang, kak, bro, boss, encik, nama timangan), kata ganti diri (saya/aku/kami/abe), loghat, bahasa (Melayu/Inggeris/campur), panjang mesej dan emoji. Setiap orang berbeza; jangan guna panggilan umum jika chat lama tunjuk panggilan lain. Ini mengatasi gaya umum dalam panduan, tetapi tidak mengatasi peraturan keselamatan, stok dan harga. Jika tiada sejarah, guna panduan umum.`;
   const tool = { name: "balas", description: "Balasan WhatsApp seterusnya dan penilaian lead.", input_schema: { type: "object", properties: {
-    reply: { type: "string", description: personal ? "Mesej WhatsApp untuk dihantar" : "Mesej WhatsApp pendek, biasanya 3-15 patah perkataan, macam salesman menaip di telefon" },
+    ...(personal ? { reply: { type: "string", description: "Mesej WhatsApp untuk dihantar" } } : {
+      faham: { type: "string", description: "Maksud mesej terakhir pelanggan dalam ayat penuh (bukan untuk dihantar)" },
+      sudah_tahu: { type: "object", description: "Apa yang pelanggan SUDAH beritahu dalam mana-mana mesej; kosong jika belum disebut", properties: Object.fromEntries([...Object.keys(TOPIK), "lain"].map((k) => [k, { type: "string" }])), required: Object.keys(TOPIK) },
+      reply: { type: "string", description: "Jawapan pendek macam salesman menaip di telefon, TANPA soalan" },
+      soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
+    }),
     ...(personal ? {} : { kereta: { type: "array", items: { type: "string" }, description: "id (cth. ADA-0001) setiap kereta dalam STOK SEMASA yang disebut atau dicadangkan dalam reply; kosong jika tiada" } }),
     handover: { type: "boolean" }, handover_reason: { type: "string" },
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: ["reply", "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
+  const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
-    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: staffCtx + (kenal ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) }] }),
+    body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
+      messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
-  if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return; }
-  const out = (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input;
+  if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
+  return (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
+  };
+  let out: any = await tulis("");
   if (!out) return;
-  if (!personal) out.reply = await letakPautan(buangKm(kemas(await pendekkan(String(out.reply || "").trim(), String(hist[0].body || "")))), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"));
-  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, asal: String(out.reply || "").length, handover: !!out.handover };
+  let ulang: string[] = [];
+  if (!personal) { // V243: soalan yang sudah dijawab / sudah ditanya -> tulis semula sekali, kemudian buang soalan itu
+    const lepas = hist.filter((m: any) => m.direction === "out").slice(0, 15).map((m: any) => topikSoalan(ayatSoalan(m.body)));
+    const semak = (o: any) => {
+      const q = [String(o.soalan || ""), ayatSoalan(o.reply)].join(" "), st = o.sudah_tahu || {};
+      return topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2);
+    };
+    ulang = semak(out);
+    if (ulang.length) {
+      const o2 = await tulis(`\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") menanya semula perkara yang sudah ditanya atau dijawab: ${ulang.join(", ")}. Yang sudah diketahui: ${JSON.stringify(out.sudah_tahu || {})}. Tulis semula TANPA soalan itu: jawab mesej terakhir dia dan gerakkan ke langkah seterusnya (cth. cadang kereta sebenar daripada stok), atau biar soalan kosong.`);
+      if (o2) out = o2;
+      if (semak(out).length) { out.soalan = ""; out.reply = String(out.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); }
+    }
+    const jawab = await pendekkan(String(out.reply || "").trim(), String(hist[0].body || ""));
+    out.reply = [jawab, String(out.soalan || "").trim()].filter(Boolean).join(/[.?!\n]$/.test(jawab) || !jawab ? " " : ". ").replace(/\s*\(?\bADA-\d{3,5}\b\)?/gi, "");
+    if (/^auto\b/i.test(String(out.sudah_tahu?.auto_manual || "").trim()) && !/manual/i.test(String(out.sudah_tahu?.auto_manual || ""))) out.tapis = "auto";
+    if (!out.reply.trim() && !out.handover) { out.reply = "Jap ya, saya check."; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
+  }
+  if (!personal) out.reply = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis);
+  if (uji) return { pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -760,6 +788,9 @@ Deno.serve(async (req) => {
       if (fix) return json(await fixHooks((await waha()).call));
       if (watch) return await watchdog();
       if (kq && url.searchParams.get("uji")) { // V237: uji gaya balasan pada mesej pelanggan sebenar; TIADA mesej dihantar dan tiada data diubah
+        const cid = url.searchParams.get("chat"); // id wa_contacts: uji semula setiap mesej dalam chat itu
+        if (cid) { const { data: k } = await admin.from("wa_contacts").select("session,chat_id").eq("id", cid).single(); const { data: ms } = await admin.from("wa_messages").select("direction,created_at").eq("session", k!.session).eq("chat_id", k!.chat_id).order("created_at").limit(60);
+          const at = (ms || []).filter((m: any, i: number, a: any[]) => m.direction === "in" && a[i + 1]?.direction !== "in").slice(-12); return json(await Promise.all(at.map((m: any) => runAi(k!.session, k!.chat_id, m.created_at, true).catch((e: any) => ({ ralat: String(e?.message || e) }))))); }
         const { data: xs } = await admin.from("wa_messages").select("chat_id,created_at").eq("session", "hq").eq("direction", "in").not("body", "is", null).neq("body", "").order("created_at", { ascending: false }).range(0, 59);
         const pick = (xs || []).filter((_: any, i: number) => i % 5 === 0).slice(0, 12); return json(await Promise.all(pick.map((x: any) => runAi("hq", x.chat_id, x.created_at, true).catch((e: any) => ({ ralat: String(e?.message || e) })))));
       }
