@@ -97,7 +97,7 @@ export const MAPS_KEDAI = "https://maps.app.goo.gl/Rptiusmbmtjksayt5?g_st=ic";
 const MAPS_RE = /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps|share\.google|(?:www\.)?google\.com\/maps|maps\.google\.com)[^\s*)]*/gi;
 export const adaMaps = (t: string) => new RegExp(MAPS_RE.source, "i").test(t);
 export const buangMaps = (t: string) => t.replace(new RegExp("(?:(?:ni|ini)\\s+)?(?:(?:link|pautan|lokasi)\\s+)*(?:google\\s*)?(?:maps?\\s*)?:?\\s*" + MAPS_RE.source, "gi"), " ").replace(/[ \t]{2,}/g, " ").replace(/\s+([.,?!])/g, "$1").trim();
-export const letakMaps = (t: string) => [t.trim(), MAPS_KEDAI].filter(Boolean).join("\n");
+export const letakMaps = (t: string) => [t.trim(), "Google Maps: " + MAPS_KEDAI].filter(Boolean).join("\n");
 export const TANYA_LOKASI = { type: "boolean", description: "true jika mesej TERBARU orang itu bertanya kedai/showroom Abe Din Auto di mana, atau minta lokasi, alamat, arah, location, map atau waze kedai (termasuk ejaan pendek/loghat: 'kedai mana', 'area mana', 'kat ne', 'kedai mano', 'lokasi?'). false jika dia tanya pemilik/orang berada di mana, lokasi lain, atau dia sendiri memberi lokasinya" };
 export const NOTA_LOKASI = "\nLOKASI KEDAI: bila pelanggan tanya lokasi kedai, isi tanya_lokasi=true dan jawab pendek nama tempat (Jalan Tok Kenali, Kubang Kerian). Sistem melampirkan link Google Maps kedai sendiri di bawah mesej; JANGAN tulis link map sendiri.";
 // V237: mesej keluar yang bukan ditaip staff: AI WhatsApp Business (id "CE" + 18 hex) dan borang TikTok automatik

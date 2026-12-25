@@ -470,7 +470,9 @@ ${await stockText()}`;
   }
   if (!personal) {
     const checked = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis, out.cadang_stok === true);
-    if (checked === null) {
+    if (checked === null && out.tanya_lokasi === true) { // V255: tanya lokasi, tawaran stok yang tak sah dibuang
+      out.reply = "Kedai kat Jalan Tok Kenali, Kubang Kerian. Buka 9 pagi sampai 6 petang, Jumaat tutup."; out.kereta = []; out.cadang_stok = false;
+    } else if (checked === null) {
       out.reply = "Jap ya, saya semak stok yang masih ada dulu.";
       out.kereta = []; out.cadang_stok = false; out.handover = true; out.handover_reason = "Cadangan stok tidak dapat disahkan tersedia";
     } else out.reply = checked;
