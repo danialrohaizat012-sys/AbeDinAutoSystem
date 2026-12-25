@@ -295,6 +295,10 @@ export const adaHalangan = (h: unknown, masuk: string[]): boolean => {
   const t = masuk.map((x) => String(x || "").replace(/(\d)[., ](?=\d{3}(?!\d))/g, "$1")).join("\n");
   const no = [...t.matchAll(/(?<![\d.])(\d{1,5})(?:\.\d{1,2})?(?!\d)/g)].map((m) => Number(m[1]));
   if (h === "bankrap") return /bankrap|bankrup|bankcrup|muflis|insolven/i.test(t);
+  if (h === "umur_lebih_65") { // umur yang disebut terus ("umur dah 63") mengatasi nombor lain dalam chat
+    const u = [...t.matchAll(/umur[^\d\n]{0,20}(\d{2})(?!\d)|(?<!\d)(\d{2})\s*(?:tahun|thn)\b/gi)].map((m) => Number(m[1] || m[2])).filter((n) => n >= 18);
+    if (u.length) return u.some((n) => n > 65);
+  }
   if (h === "umur_lebih_65") return no.some((n) => n >= 66 && n <= 99) || /\b(19[2-5]\d)\b/.test(t);
   if (h === "pendapatan_rendah") return no.some((n) => n >= 100 && n < 1500) || /seribu|ratus|\b1\s?(k|ribu)\b|(takde|tiada|xde|x de) (gaji|pendapatan)/i.test(t);
   return false;
@@ -304,3 +308,6 @@ export const ayatHalangan = (h: unknown) => h === "bankrap" ? "Maaf, kalau bankr
   : h === "pendapatan_rendah" ? "Maaf, pendapatan bawah RM1,500 memang tak layak loan atas nama sendiri. Boleh beli cash, atau guna nama lain yang layak." : TAK_LAYAK;
 /** jawapan lembik ("rendah sikit", "agak ketat") yang mesti ditegaskan */
 export const lembikLoan = (t: string) => /rendah sikit|kurang sikit|agak (ketat|susah|sukar)|belum tentu|mungkin (tak|susah|belum)/i.test(t) && !/tak layak/i.test(t);
+/** pasal loan tetapi belum pernah cakap terus terang "tak layak/tak boleh" dalam chat ini */
+export const kaburLoan = (t: string, sudah: string) => /loan|mohon|had umur/i.test(t) && !/(tak|tidak|belum) (layak|boleh|lepas)/i.test(t) && !/(tak|tidak) layak/i.test(sudah);
+export const buangBiasanya = (t: string) => String(t || "").replace(/\s*\b(biasanya|mungkin|agak|rasanya)\b(?=[^.?!\n]{0,25}\b(tak|tidak) layak)/gi, " memang").replace(/memang memang/gi, "memang").trim();

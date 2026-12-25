@@ -47,7 +47,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -433,9 +433,10 @@ ${await stockText()}`;
   const kr = !personal && sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))); // V248
   const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + NOTA_HALANGAN + notaJantina(jk);
   const kataDia = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""));
+  const kataKedai = hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n");
   const rekod = (o: any) => kr && o.kredit === "pemohon_ada";
   const takLayak = (o: any) => !personal && (rekod(o) || adaHalangan(o.halangan, kataDia)); // V258
-  const masihAjak = (o: any) => { const t = `${o.reply || ""}\n${o.soalan || ""}`; return takLayak(o) && (ajakLoan(t) || lembikLoan(t)); };
+  const masihAjak = (o: any) => { const t = `${o.reply || ""}\n${o.soalan || ""}`; return takLayak(o) && (ajakLoan(t) || lembikLoan(t) || kaburLoan(t, kataKedai)); };
   let out: any = await tulis(nota);
   if (!out) return;
   let ulang: string[] = [];
@@ -477,7 +478,7 @@ ${await stockText()}`;
     const jawab = badan ? await pendekkan(badan, String(hist[0].body || "")) : "";
     out.reply = [jawab, tanya].filter(Boolean).join(/[.?!\n]$/.test(jawab) || !jawab ? " " : ". ").replace(/\s*\(?\bADA-\d{3,5}\b\)?/gi, "");
     out.reply = sapa(out.reply, jk || out.jantina);
-    if (takLayak(out)) out.reply = tegasTakLayak(out.reply);
+    if (takLayak(out)) out.reply = buangBiasanya(tegasTakLayak(out.reply));
     if (/^auto\b/i.test(String(out.sudah_tahu?.auto_manual || "").trim()) && !/manual/i.test(String(out.sudah_tahu?.auto_manual || ""))) out.tapis = "auto";
     if (!out.reply.trim() && !paksa && !out.handover && !staffCtx) { paksa = true; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
   }
@@ -493,7 +494,7 @@ ${await stockText()}`;
       const o2 = paksa ? null : await tulis(nota + NOTA_TULIS_STOK(String(out.reply || "")));
       if (o2 && selamat(o2)) {
         o2.reply = sapa([String(o2.reply || "").trim(), String(o2.soalan || "").trim()].filter(Boolean).join(" ").replace(/\s*\(?\bADA-\d{3,5}\b\)?/gi, ""), jk || o2.jantina);
-        if (takLayak(o2)) o2.reply = tegasTakLayak(o2.reply);
+        if (takLayak(o2)) o2.reply = buangBiasanya(tegasTakLayak(o2.reply));
         checked = o2.reply.trim() ? await pasang(o2) : null;
         if (checked !== null) out = { ...out, ...o2 };
       }
