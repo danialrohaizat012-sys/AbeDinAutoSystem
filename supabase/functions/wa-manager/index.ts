@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V248: pemohon yang ada AKPK/CCRIS/CTOS/SAA/blacklist dijawab tak layak loan (tawar cash / nama lain), tiada borang.
 // V247: pelanggan nak/baru hantar dokumen loan -> borang permohonan + pautan dilampirkan sekali (sekali setiap 30 hari).
 // V246: "tkde/xde slip" = tiada slip, jangan minta slip lagi; panggilan ikut jantina (kak/puan, bos/tuan), tanpa gelaran jika tak pasti.
 // V245: ansuran yang disebut AI mesti sepadan dengan stok (dan auto/manual pelanggan).
@@ -42,7 +43,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -380,6 +381,7 @@ ${await stockText()}`;
       faham: { type: "string", description: "Maksud mesej terakhir pelanggan dalam ayat penuh (bukan untuk dihantar)" },
       sudah_tahu: { type: "object", description: "Apa yang pelanggan SUDAH beritahu dalam mana-mana mesej; kosong jika belum disebut", properties: Object.fromEntries([...Object.keys(TOPIK), "lain"].map((k) => [k, { type: "string" }])), required: Object.keys(TOPIK) },
       jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" },
+      kredit: { type: "string", enum: ["tiada", "pemohon_ada", "orang_lain_ada", "tanya_sahaja", "bersih"], description: "Rekod AKPK/CCRIS/CTOS/SAA/blacklist orang yang akan memohon loan; tiada = tak pernah disebut" },
       dokumen: { type: "string", enum: ["tiada", "nak_hantar", "baru_hantar", "borang_diisi"], description: "Dokumen permohonan LOAN sahaja (IC, slip gaji, penyata bank, KWSP, SSM). nak_hantar = dia kata nak/boleh hantar atau tanya cara hantar dokumen; baru_hantar = dia baru hantar, atau (gambar/media) masuk selepas dokumen diminta; borang_diisi = dia hantar borang maklumat yang diisi. Gambar kereta/geran trade-in, resit, atau pembelian cash = tiada. Tidak pasti = tiada" },
       reply: { type: "string", description: "Jawapan pendek macam salesman menaip di telefon, TANPA soalan" },
       soalan: { type: "string", description: "SATU soalan pendek yang jawapannya belum ada dalam sudah_tahu; kosong jika tak perlu" },
@@ -389,7 +391,7 @@ ${await stockText()}`;
     temperature: { type: "string", enum: ["panas", "suam", "sejuk"] },
     stage: { type: "string", enum: ["baru", "berminat", "nego", "booking", "tak_jadi"] },
     note: { type: "string", description: "Ringkasan keperluan pelanggan untuk staff (kereta, bajet, cash/loan, bila datang)" },
-  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "dokumen"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
+  }, required: [...(personal ? [] : ["faham", "sudah_tahu", "jantina", "kredit", "dokumen"]), "reply", ...(personal ? [] : ["soalan"]), "handover", "temperature", "stage"] } };
   const tulis = async (tambah: string) => {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
@@ -401,7 +403,8 @@ ${await stockText()}`;
   };
   const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
   const jk = personal ? "" : jantinaKod(c.name, hist); // V246
-  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + notaJantina(jk);
+  const kr = !personal && sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))); // V248
+  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + notaJantina(jk);
   let out: any = await tulis(nota);
   if (!out) return;
   let ulang: string[] = [];
@@ -429,6 +432,11 @@ ${await stockText()}`;
       if (o2 && !salah(o2).length) out = o2;
       if (semak(out).length) { if (xSlip) for (const a of mintaSlip(out.reply)) out.reply = String(out.reply).replace(a, ""); out.soalan = ""; out.reply = String(out.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); }
     }
+    if (kr && out.kredit === "pemohon_ada" && ajakLoan(`${out.reply || ""}\n${out.soalan || ""}`)) { // V248
+      const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") masih mengajak pelanggan yang TIDAK LAYAK memohon loan. Tulis semula ikut PERATURAN OWNER.`);
+      if (o2 && !salah(o2).length) out = o2;
+      if (out.kredit === "pemohon_ada" && ajakLoan(`${out.reply || ""}\n${out.soalan || ""}`)) { out.reply = TAK_LAYAK; out.soalan = ""; out.kereta = []; }
+    }
     // paling banyak SATU soalan: jika medan soalan diisi, buang soalan dalam reply
     let badan = String(out.reply || "").trim(), tanya = (ayatSoalan(out.soalan).match(/[^?]+\?/) || [String(out.soalan || "")])[0].trim();
     const dalam = badan.match(/[^.?!\n]*\?/g) || [];
@@ -441,12 +449,12 @@ ${await stockText()}`;
   }
   if (!personal) out.reply = await letakPautan(buangKm(kemas(out.reply)), out.kereta, hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n"), out.tapis);
   let borang = false; // V247
-  if (!personal && perluBorang(out.dokumen, false)) {
+  if (!personal && !(kr && out.kredit === "pemohon_ada") && perluBorang(out.dokumen, false)) {
     const { count, error } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).ilike("body", "%MAKLUMAT PEMOHON%")
       .gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).lte("created_at", uji ? myAt : "9999-12-31");
     borang = !error && perluBorang(out.dokumen, !!count);
   }
-  if (uji) return { dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  if (uji) return { kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
@@ -543,7 +551,7 @@ Untuk loan, ansuran sudah termasuk roadtax, insurans, Puspakom, tukar nama dan f
 skip=true jika: pelanggan sudah beli, kata tidak berminat / minta jangan hubungi, mesej terakhir pelanggan masih belum dijawab kedai (staff perlu jawab dahulu), perbualan spam/salah nombor/bukan pelanggan kereta, atau tiada cukup konteks untuk follow-up yang sopan.
 ${s?.ai_extra ? "Maklumat tambahan dari owner:\n" + s.ai_extra + "\n" : ""}${await (async () => { const k = await knowledgeText(); return k ? "ILMU KEDAI YANG DILULUSKAN OWNER:\n" + k + "\n" : ""; })()}${s?.ai_guide ? "PANDUAN GAYA DARIPADA CHAT LAMA (stok & peraturan di atas mengatasi panduan):\n" + s.ai_guide + "\n" : ""}${goal ? "TUJUAN FOLLOW-UP KALI INI (daripada owner): " + goal + "\n" : ""}STOK SEMASA:
 ${await stockText()}`;
-  const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}${notaJantina(jk)}\n\nTulis mesej follow-up atau skip.`,
+  const out = await askTool(system + "\n" + NO_MODAL, `Pelanggan: ${ct.name || "(tiada nama)"}, peringkat: ${ct.stage}. Hari ini: ${fmtD(new Date().toISOString())}.\nPerbualan (lama ke baru):\n${transcript}${notaJantina(jk)}${sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))) ? NOTA_KREDIT.replace(" Isi medan kredit.", "") : ""}\n\nTulis mesej follow-up atau skip.`,
     { name: "followup", description: "Mesej follow-up atau keputusan langkau.", input_schema: { type: "object", properties: { skip: { type: "boolean" }, reason: { type: "string" }, jantina: { type: "string", enum: ["perempuan", "lelaki", "tidak_pasti"], description: "Jantina pelanggan daripada nama atau perbualan; tidak_pasti jika nama samar/nama kedai/nama samaran" }, message: { type: "string" }, kereta: { type: "array", items: { type: "string" }, description: "id kereta (cth. ADA-0001) yang disebut dalam message" } }, required: ["skip", "jantina"] } }, 1500);
   const msg = out.skip ? "" : await letakPautan(buangKm(kemas(sapa(await pendekkan(String(out.message || "").trim(), "(mesej susulan)"), jk || out.jantina))), out.kereta, "");
   return { skip: !!out.skip || !msg, reason: String(out.reason || "").slice(0, 200), message: msg.slice(0, 1200) };

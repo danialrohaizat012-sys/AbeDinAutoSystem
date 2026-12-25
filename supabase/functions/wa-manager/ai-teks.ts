@@ -200,3 +200,16 @@ export const BORANG = `Sila lengkapkan maklumat di bawah:
 Atau isi terus di link ni:
 https://abedinauto.my/permohonan.html`;
 export const perluBorang = (dokumen: unknown, sudahDiberi: boolean) => !sudahDiberi && /^(nak_hantar|baru_hantar)$/.test(String(dokumen || ""));
+// V248: AKPK / CCRIS / CTOS / SAA / blacklist = tak layak loan (peraturan owner)
+const KREDIT = /(?<!\p{L})(akpk|ccris|cris|ctos|c tos|saa|black ?list(ed)?|senarai hitam)(?!\p{L})/iu;
+export const sebutKredit = (masuk: string[]) => masuk.some((t) => KREDIT.test(String(t || "")));
+export const NOTA_KREDIT = `
+
+PERATURAN OWNER (mengatasi semua panduan lain): pemohon yang ada AKPK, CCRIS, CTOS, SAA atau blacklist TIDAK LAYAK loan, bank atau AEON. Isi medan kredit.
+- pemohon_ada (termasuk "ada akpk boleh ke", "kalau ctos lepas tak"): terus terang memang tak layak loan, dengan nada baik. Tawar beli cash, atau guna nama pemohon lain yang rekodnya bersih. JANGAN suruh cuba mohon, JANGAN minta slip/dokumen, JANGAN kata staff akan semak kelayakan atau bank yang tentukan. Jika sudah diterangkan dalam chat ini, jangan ulang; jawab soalan terakhir dia sahaja.
+- orang_lain_ada: yang ada rekod BUKAN orang yang akan memohon (cth. suami ada SAA, dia mohon nama sendiri). Pemohon yang bersih masih boleh mohon ikut syarat biasa; nama orang yang ada rekod itu tak boleh.
+- tanya_sahaja: dia hanya tanya apa itu CCRIS/CTOS; terangkan pendek.
+- bersih: dia kata TIADA rekod; teruskan macam biasa, jangan kata tak layak.`;
+export const TAK_LAYAK = "Maaf, kalau ada AKPK, CCRIS, CTOS atau SAA memang tak layak loan. Boleh beli cash, atau guna nama lain yang rekod bersih.";
+/** balasan yang masih mengajak mohon/hantar dokumen atas nama pemohon yang tak layak */
+export const ajakLoan = (t: string) => (String(t || "").match(/[^.?!\n]+[.?!]?/g) || []).some((a) => /(boleh (cuba|try|je|lagi)? ?(mohon|apply|semak|hantar)|cuba (mohon|apply|dulu)|semak(kan)? (dulu )?(kelayakan|kes)|(hantar|bagi|share|snap|sediakan)[^.?!]*(slip|dokumen|penyata|\bic\b)|bergantung|masih (boleh|layak)|gaji (kasar|bersih|sebulan))/i.test(a) && !/(tak|tidak) (boleh|layak|lepas|lulus)|nama (lain|orang lain|pasangan|isteri|suami|anak|mak|ayah|ahli keluarga)|pemohon lain|penjamin/i.test(a));
