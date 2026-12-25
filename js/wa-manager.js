@@ -315,12 +315,15 @@ window.addEventListener('popstate', async (e) => {
 const PHONE = matchMedia('(max-width:900px)');
 (() => {
   const vv = window.visualViewport, root = document.documentElement; if (!vv) return;
-  let raf = 0;
+  // V251: iPhone abaikan user-scalable=no untuk cubitan, jadi halang di sini juga.
+  for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+  let raf = 0, fullW = 0, fullH = 0;
   const apply = () => { raf = 0;
     if (vv.scale > 1.05) return; // pengguna sedang zoom sendiri
+    if (Math.abs(vv.width - fullW) > 1) { fullW = vv.width; fullH = 0; } fullH = Math.max(fullH, vv.height);
     const th = $('ix-th'), bottom = th && th.scrollHeight - th.scrollTop - th.clientHeight < 80;
     root.style.setProperty('--vvh', Math.round(vv.height) + 'px'); root.style.setProperty('--vvt', Math.max(0, Math.round(vv.offsetTop)) + 'px');
-    const el = document.activeElement; root.classList.toggle('kb', el?.id === 'ix-ta' && vv.height < 520);
+    const el = document.activeElement; root.classList.toggle('kb', el?.id === 'ix-ta' && (vv.height < 520 || vv.height < fullH * 0.78));
     if (bottom) th.scrollTop = th.scrollHeight;
   };
   const q = () => { if (!raf) raf = requestAnimationFrame(apply); };
