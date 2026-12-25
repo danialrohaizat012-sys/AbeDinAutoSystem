@@ -301,9 +301,11 @@ async function letakPautan(t: string, ids: unknown, sudah: string, tapis = "") {
   const minta = [...new Set((Array.isArray(ids) ? ids : []).map((x) => String(x).trim().toUpperCase()).filter((x) => /^[A-Z0-9-]{3,30}$/.test(x)))].slice(0, 2);
   t = t.replace(/(?:https?:\/\/)?(?:www\.)?abedinauto\.my\/k\/[A-Za-z0-9-]+\/?/gi, (u) => { const id = u.replace(/\/$/, "").split("/").pop()!.toUpperCase(); if (!minta.includes(id) && minta.length < 2) minta.push(id); return ""; }).replace(/[ \t]+([,.?!])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   if (!t || !minta.length) return t;
-  const { data } = await admin.from("vehicles").select("vehicle_id,model,model_year").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available");
+  const { data } = await admin.from("vehicles").select("vehicle_id,model,model_year,asking_price,promo_price,loan_price,monthly_installment").in("vehicle_id", minta).eq("is_published", true).eq("catalogue_status", "available");
   const tahun: string[] = t.match(/\b20[0-2]\d\b/g) || [];
+  const harga = [...t.matchAll(/RM\s?(\d{1,3}(?:,\d{3})+|\d+)/g)].map((m) => Number(m[1].replace(/,/g, ""))).filter((x) => x !== 1500 && x !== 190);
   const ada = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
+    .filter((c: any) => !harga.length || [c.asking_price, c.promo_price, c.loan_price, c.monthly_installment].some((v: any) => harga.includes(Math.round(Number(v || 0))))) // harga dalam mesej mesti harga kereta itu
     .filter((c: any) => !tahun.length || tahun.includes(String(c.model_year))) // tahun mesti sama dengan yang disebut
     .filter((c: any) => tapis !== "auto" || !/\b(MT|MANUAL)\b/i.test(String(c.model))) // pelanggan mahu auto
     .filter((c: any) => !sudah.toLowerCase().includes("/k/" + String(c.vehicle_id).toLowerCase())); // pautan yang sudah dihantar tidak diulang
