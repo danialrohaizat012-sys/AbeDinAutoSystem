@@ -43,7 +43,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -444,6 +444,7 @@ ${await stockText()}`;
     const jawab = badan ? await pendekkan(badan, String(hist[0].body || "")) : "";
     out.reply = [jawab, tanya].filter(Boolean).join(/[.?!\n]$/.test(jawab) || !jawab ? " " : ". ").replace(/\s*\(?\bADA-\d{3,5}\b\)?/gi, "");
     out.reply = sapa(out.reply, jk || out.jantina);
+    if (kr && out.kredit === "pemohon_ada") out.reply = tegasTakLayak(out.reply);
     if (/^auto\b/i.test(String(out.sudah_tahu?.auto_manual || "").trim()) && !/manual/i.test(String(out.sudah_tahu?.auto_manual || ""))) out.tapis = "auto";
     if (!out.reply.trim() && !out.handover) { out.reply = "Jap ya, saya check."; out.handover = true; out.handover_reason = "AI tiada jawapan baharu tanpa ulang soalan"; }
   }
