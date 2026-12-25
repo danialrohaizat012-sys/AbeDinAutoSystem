@@ -228,7 +228,14 @@ https://abedinauto.my/permohonan.html`;
 export const perluBorang = (dokumen: unknown, sudahDiberi: boolean) => !sudahDiberi && /^(nak_hantar|baru_hantar)$/.test(String(dokumen || ""));
 // V248: AKPK / CCRIS / CTOS / SAA / blacklist = tak layak loan (peraturan owner)
 const KREDIT = /(?<!\p{L})(akpk|ccris|cris|ctos|c tos|saa|black ?list(ed)?|senarai hitam)(?!\p{L})/iu;
-export const sebutKredit = (masuk: string[]) => masuk.some((t) => KREDIT.test(String(t || "")));
+const KREDIT_BANK = /(?<!\p{L})(akpk|ccris|cris|ctos|c tos|saa)(?!\p{L})/iu;
+// V261: blacklist sebab saman polis/JPJ bukan rekod kredit (peraturan owner): masih boleh mohon loan
+const SAMAN = /(?<!\p{L})(saman|summons?|jpj|pdrm|polis|trafik|traffic)(?!\p{L})/iu;
+export const sebutSaman = (masuk: string[]) => masuk.some((t) => SAMAN.test(String(t || "")));
+export const sebutKredit = (masuk: string[]) => masuk.some((t) => (sebutSaman(masuk) ? KREDIT_BANK : KREDIT).test(String(t || "")));
+export const NOTA_SAMAN = `
+
+SAMAN POLIS/JPJ (peraturan owner, mengatasi panduan, ilmu dan mesej lama): saman yang belum bayar, atau blacklist SEBAB SAMAN, BUKAN rekod kredit. Dia MASIH BOLEH mohon loan atas nama sendiri ikut syarat biasa. JANGAN kata tak layak dan jangan suruh beli cash sebab saman. Isi kredit="tiada" melainkan dia juga sebut AKPK, CCRIS, CTOS atau SAA. Jika mesej Kedai sebelum ini tersilap kata tak layak sebab saman, minta maaf pendek dan betulkan. Jangan janji pasti lulus.`;
 export const NOTA_KREDIT = `
 
 PERATURAN OWNER (mengatasi semua panduan lain): pemohon yang ada AKPK, CCRIS, CTOS, SAA atau blacklist TIDAK LAYAK loan, bank atau AEON. Isi medan kredit.
@@ -333,6 +340,7 @@ export function keretaReka(t: string, stok: any[], disebut: string): string[] {
 // V260: jangan sebut harga cash sebagai harga loan
 export const loanSalah = (t: string, cars: any[]): boolean => [...String(t || "").matchAll(/\bloan\b((?:(?!cash|tunai)[^.?!\n]){0,60}?)RM\s?(\d{1,3}(?:,\d{3})+|\d{4,6})/gi)].some((m) => {
   const x = Number(m[2].replace(/,/g, ""));
-  return cars.some((c) => Number(c.loan_price || 0) > 0 && Math.round(Number(c.loan_price)) !== x && [c.asking_price, c.promo_price].some((v: any) => Math.round(Number(v || 0)) === x));
+// V261: jumlah loan mesti sama dengan harga loan kereta itu (harga cash jika tiada harga loan khas)
+  return cars.length > 0 && x >= 5000 && !/deposit|gaji|pencen|muka/i.test(m[1]) && !cars.some((c) => { const a = Number(c.asking_price || 0), p = Number(c.promo_price || 0); return Math.round(Number(c.loan_price || 0) || (p > 0 && p < a ? p : a)) === x; });
 });
 export const adaModel = (t: string) => new RegExp(`(?<![\\p{L}\\d])(${MODEL_RE})(?![\\p{L}\\d])`, "iu").test(t);

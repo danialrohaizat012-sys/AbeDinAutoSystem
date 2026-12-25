@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V261: blacklist sebab saman polis/JPJ masih boleh mohon loan; jumlah loan yang disebut mesti sama dengan harga loan kereta.
 // V260: harga cash tak lagi tersebut sebagai harga loan; jawapan harga tanpa nama model diterima jika semua angka milik kereta itu.
 // V259: AI tak boleh sebut model + tahun yang tiada dalam stok walaupun id tak diisi; draf ditulis semula, soalan tak diulang dua kali.
 // V258: bankrap, pendapatan kasar bawah RM1,500 atau umur lebih 65 dijawab tak layak loan atas nama sendiri (tawar cash / nama lain), tiada borang.
@@ -49,7 +50,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -441,7 +442,7 @@ ${await stockText()}`;
   const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
   const jk = personal ? "" : jantinaKod(c.name, hist); // V246
   const kr = !personal && sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))); // V248
-  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + NOTA_HALANGAN + notaJantina(jk);
+  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + (sebutSaman(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))) ? NOTA_SAMAN : "") + NOTA_HALANGAN + notaJantina(jk);
   const kataDia = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""));
   const kataKedai = hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n");
   const rekod = (o: any) => kr && o.kredit === "pemohon_ada";
