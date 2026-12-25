@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V244: balasan AI tanpa had untuk semua nombor.
 // V243: AI tak ulang soalan yang sudah dijawab (medan sudah_tahu + semakan kod + tulis semula); had 20 balasan sejam.
 // V242: AI tidak sebut mileage; setiap model yang disebut disertakan pautan katalog (medan kereta -> pautan oleh kod, disahkan dengan stok).
 // V241: masa menunggu AI ditetapkan owner (ai_tunggu_saat); lebih 60 saat guna giliran wa_ai_giliran + cron ?giliran=.
@@ -321,7 +322,7 @@ async function jalanGiliran() {
   return json({ ok: true, giliran: (data || []).length });
 }
 async function runAi(session: string, chatId: string, myAt: string, uji = false, saat = 15): Promise<any> {
-  const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_daily_limit,ai_guide").eq("id", 1).single();
+  const { data: s } = await admin.from("wa_settings").select("ai_enabled,ai_extra,ai_guide").eq("id", 1).single();
   if (!s?.ai_enabled) return;
   const { data: sa } = await admin.from("wa_session_ai").select("*").eq("session", session).maybeSingle();
   if (sa && !sa.enabled) return;
@@ -334,13 +335,12 @@ async function runAi(session: string, chatId: string, myAt: string, uji = false,
   const { data: hist } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", session).eq("chat_id", chatId).lte("created_at", uji ? myAt : "9999-12-31").order("created_at", { ascending: false }).limit(40);
   // hanya pengendali mesej masuk terakhir yang membalas, dan hanya jika belum ada balasan selepasnya
   if (!hist?.length || hist[0].direction !== "in" || new Date(hist[0].created_at).getTime() !== new Date(myAt).getTime()) return;
-  const dayStart = new Date(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) + "T00:00:00+08:00").toISOString();
-  const [{ count: today }, { count: hour }] = await Promise.all([
-    admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").gte("created_at", dayStart),
-    admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("auto", "ai").eq("session", session).eq("chat_id", chatId).gte("created_at", new Date(Date.now() - 3600e3).toISOString()),
-  ]);
-  if (!uji && (today || 0) >= s.ai_daily_limit) return;
-  if (!uji && (hour || 0) >= 20) { await handover(c, "AI capai had 20 balasan sejam untuk pelanggan ini"); return; }
+  // V244: tiada had balasan (sejam/sehari). Hanya brek "bot lawan bot": 5 balasan berturut dalam <5 saat selepas mesej AI, atau 4 mesej masuk yang sama tepat.
+  const masuk = hist.filter((m: any) => m.direction === "in").slice(0, 4).map((m: any) => String(m.body || "").trim());
+  const cepat = hist.slice(0, 16).map((m: any, k: number) => ({ m, lepas: hist[k + 1] })).filter((x: any) => x.m.direction === "in" && x.lepas?.auto === "ai").slice(0, 5);
+  const baru = Date.now() - new Date(hist[Math.min(hist.length - 1, 9)].created_at).getTime() < 3600e3;
+  const bot = baru && ((masuk.length === 4 && masuk[0].length > 12 && masuk.every((t: string) => t === masuk[0])) || (cepat.length === 5 && cepat.every((x: any) => new Date(x.m.created_at).getTime() - new Date(x.lepas.created_at).getTime() < 5000)));
+  if (!uji && bot) { await handover(c, "Nampak seperti bot yang membalas (gelung dihentikan)"); return; }
   const { key, model } = await aiConfig();
   if (!key) return;
   const kenal = uji ? c.ai_kenal || "" : await kenalChat(admin, askTool, c, personal).catch((e) => { console.error("kenal:", String(e)); return c.ai_kenal || ""; });
