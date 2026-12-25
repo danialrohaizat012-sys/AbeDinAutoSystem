@@ -131,7 +131,7 @@ h2{margin:0;font-size:22px;font-weight:800}h3{margin:0;font-size:16px;font-weigh
 .notice.err{background:var(--ng-bg);border-color:#6b2420}
 .notice.ok{background:var(--ok-bg);border-color:#1f5a37}
 .ed{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
-.ed .in{max-width:860px;margin:0 auto;padding:14px 14px 120px;display:flex;flex-direction:column;gap:10px}
+.ed .in{max-width:860px;margin:0 auto;padding:14px 14px calc(170px + var(--nav,0px));display:flex;flex-direction:column;gap:10px}
 .top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .q{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
 .q:first-of-type{border-top:0}
@@ -150,10 +150,12 @@ label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--
 .slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .slot span{position:relative;background:rgba(0,0,0,.55);color:#fff;padding:3px 8px;border-radius:8px}
 .sig{width:100%;height:190px;border-radius:12px;background:#fff;touch-action:none;display:block}
-.foot{position:fixed;left:0;right:0;bottom:0;z-index:51;background:rgba(10,10,9,.96);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
-.foot .in2{max-width:860px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.foot{position:fixed;left:10px;right:10px;bottom:calc(10px + var(--nav,env(safe-area-inset-bottom)));z-index:51;max-width:860px;margin:0 auto;background:rgba(21,20,18,.97);border:1px solid #4a4330;border-radius:18px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+.foot .in2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.foot .btn{flex:1 1 0;min-height:48px;white-space:nowrap}
+.foot .miss{flex:1 1 100%;text-align:center}
 .miss{font-size:12.5px;color:#f3cf5a}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:60;background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:calc(125px + var(--nav,0px));transform:translateX(-50%);z-index:60;background:#222;border:1px solid var(--line);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90vw}
 `;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtDate = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" }); };
@@ -207,6 +209,11 @@ export function mountSerahan(host, { client, profile } = {}) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${CSS}</style><div class="wrap" id="app"></div><div id="edh"></div>`;
   const $ = s => root.querySelector(s);
+  // V252: bar Simpan draf / Tanda Diserahkan terapung di atas menu bawah (menu bawah menutup bar sebelum ini)
+  const nav = document.querySelector("#ada-cloud-gate .cloud-bottom");
+  const fitNav = () => { const h = nav ? nav.offsetHeight : 0; if (h) host.style.setProperty("--nav", h + "px"); else host.style.removeProperty("--nav"); };
+  fitNav(); host._navObs?.disconnect();
+  if (nav && window.ResizeObserver) { host._navObs = new ResizeObserver(() => host.isConnected ? fitNav() : host._navObs.disconnect()); host._navObs.observe(nav); }
   const myName = String(profile?.full_name || profile?.name || "Anda").trim() || "Anda";
   let rows = [], tab = "belum", qtext = "", days = 14, cur = null, st = null, urls = {}, busy = false, dirty = false;
   const toast = t => { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; root.appendChild(d); setTimeout(() => d.remove(), 2800); };
