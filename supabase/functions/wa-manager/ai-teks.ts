@@ -248,6 +248,7 @@ export const janjiStok = (t: string) => /\b(jap|kejap|sekejap|nanti|saya|staff|k
 export const TERUS_BAGI = `
 JANGAN JANJI SEMAK STOK: STOK SEMASA sudah lengkap di depan anda. JANGAN tulis "jap saya semak stok", "saya check dulu kereta yang ada" atau "staff akan semak stok". Terus beri 1-2 kereta yang paling hampir dengan permintaan dia (id dalam medan kereta, pautan dilampirkan sendiri). Jika tiada yang tepat, cakap jujur dan beri yang paling hampir.
 Jika mesej Kedai sebelum ini berjanji nak semak stok dan belum beri kereta, beri kereta itu SEKARANG walaupun dia hanya jawab "ok".
+HARGA LOAN: jumlah loan penuh ialah angka selepas "LOAN" dalam baris stok, bukan angka CASH. Jika dia tanya "full loan berapa", beri angka LOAN itu.
 WARNA: stok tiada maklumat warna. Jangan reka warna dan jangan berhenti sebab warna; beri kereta yang sesuai dan cakap warna boleh tengok pada gambar dalam link.
 Jika mesej terakhir bukan pasal kereta tertentu (cth. dokumen, lokasi, jenis loan), jawab soalan itu sahaja: kereta kosong, cadang_stok=false.`;
 export const NOTA_TULIS_STOK = (draf: string) => `\n\nPERHATIAN: draf anda tadi ("${draf.slice(0, 300)}") ditolak kerana kereta, tahun, gear atau harga di dalamnya tidak sepadan dengan id dalam STOK SEMASA, atau kerana ia hanya berjanji nak semak stok. Tulis semula: jawab mesej terakhir pelanggan. Jika menyebut kereta, salin model, tahun dan harga TEPAT daripada satu baris STOK SEMASA dan isi id baris itu. Jika mesej terakhir bukan pasal kereta tertentu, jawab tanpa menyebut unit, kereta kosong, cadang_stok=false. JANGAN kata nak semak atau check stok.`;
@@ -328,3 +329,10 @@ export function keretaReka(t: string, stok: any[], disebut: string): string[] {
   }
   return out;
 }
+
+// V260: jangan sebut harga cash sebagai harga loan
+export const loanSalah = (t: string, cars: any[]): boolean => [...String(t || "").matchAll(/\bloan\b((?:(?!cash|tunai)[^.?!\n]){0,60}?)RM\s?(\d{1,3}(?:,\d{3})+|\d{4,6})/gi)].some((m) => {
+  const x = Number(m[2].replace(/,/g, ""));
+  return cars.some((c) => Number(c.loan_price || 0) > 0 && Math.round(Number(c.loan_price)) !== x && [c.asking_price, c.promo_price].some((v: any) => Math.round(Number(v || 0)) === x));
+});
+export const adaModel = (t: string) => new RegExp(`(?<![\\p{L}\\d])(${MODEL_RE})(?![\\p{L}\\d])`, "iu").test(t);

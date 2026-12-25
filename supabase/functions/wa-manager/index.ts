@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V260: harga cash tak lagi tersebut sebagai harga loan; jawapan harga tanpa nama model diterima jika semua angka milik kereta itu.
 // V259: AI tak boleh sebut model + tahun yang tiada dalam stok walaupun id tak diisi; draf ditulis semula, soalan tak diulang dua kali.
 // V258: bankrap, pendapatan kasar bawah RM1,500 atau umur lebih 65 dijawab tak layak loan atas nama sendiri (tawar cash / nama lain), tiada borang.
 // V256: AI tak lagi berhenti pada "jap saya semak stok": draf yang gagal semakan ditulis semula, kemudian sandaran cadangKereta (stok sebenar + pautan).
@@ -48,7 +49,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -332,7 +333,10 @@ async function letakPautan(t: string, ids: unknown, sudah: string, tapis = "", c
   const tahun: string[] = t.match(/\b20[0-2]\d\b/g) || [];
   const harga = [...t.matchAll(/RM\s?(\d{1,3}(?:,\d{3})+|\d+)/g)].map((m) => Number(m[1].replace(/,/g, ""))).filter((x) => x !== 1500 && x !== 190)
     .filter((x) => !new RegExp("(^|\\D)" + x + "(\\D|$)").test(disebut.replace(/(\d),(?=\d{3})/g, "$1")) || (data || []).some((c: any) => [c.asking_price, c.promo_price, c.loan_price, c.monthly_installment].some((v: any) => Math.round(Number(v || 0)) === x))); // V256: bajet yang pelanggan sebut bukan harga kereta
-  const sepadan = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase())) // hanya kereta yang modelnya disebut dalam mesej
+  const hargaKereta = (c: any) => [c.asking_price, c.promo_price, c.loan_price, c.monthly_installment].map((v: any) => Math.round(Number(v || 0)));
+  if (loanSalah(t, data || [])) { console.warn("letakPautan: harga cash disebut sebagai loan:", t); return null; }
+  const tanpaNama = (c: any) => minta.length === 1 && !adaModel(t) && harga.length > 0 && harga.every((h) => hargaKereta(c).includes(h)); // V260
+  const sepadan = minta.map((id) => (data || []).find((c: any) => String(c.vehicle_id).toUpperCase() === id)).filter((c: any) => c && (tanpaNama(c) || new RegExp("(^|[^a-z])" + (String(c.model).match(/[a-z]+(-[a-z]+)?/i)?.[0] || "~").toLowerCase() + "([^a-z]|$)").test(t.toLowerCase()))) // hanya kereta yang modelnya disebut dalam mesej
     .filter((c: any) => !harga.length || [c.asking_price, c.promo_price, c.loan_price, c.monthly_installment].some((v: any) => harga.includes(Math.round(Number(v || 0))))) // harga dalam mesej mesti harga kereta itu
     .filter((c: any) => !tahun.length || tahun.includes(String(c.model_year))) // tahun mesti sama dengan yang disebut
     .filter((c: any) => tapis !== "auto" || !/\b(MT|MANUAL)\b/i.test(String(c.model))); // pelanggan mahu auto
