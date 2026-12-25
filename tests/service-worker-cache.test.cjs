@@ -17,6 +17,10 @@ test('pages: fast network wins, slow network shows cache then announces new vers
  d=0;assert.equal(await s.go('https://x.my/app.html','navigate'),'C')});
 test('offline page falls back to cache',async()=>{let off=false;const s=boot(async(u,R)=>{if(off)throw new TypeError('offline');return R('A')});await s.go('https://x.my/wa.html','navigate');off=true;assert.equal(await s.go('https://x.my/wa.html','navigate'),'A')});
 test('old caches are cleared on activate',()=>{
- assert.match(sw,/caches\.keys\(\)\.then\(ks=>Promise\.all\(ks\.filter\(k=>k!==C\)\.map\(k=>caches\.delete\(k\)\)\)\)/);
+ assert.match(sw,/caches\.keys\(\)\.then\(ks=>Promise\.all\(ks\.filter\(k=>k!==C&&k!==IMG\)\.map\(k=>caches\.delete\(k\)\)\)\)/);
  assert.match(sw,/skipWaiting\(\)/);assert.match(sw,/clients\.claim\(\)/);
 });
+
+test('small public photos are kept on the phone, originals are not',async()=>{let n=0;const s=boot(async(u,R)=>{n++;return R('g'+n)}),B='https://buzpdyvvoiqgbeventwm.supabase.co/storage/v1/';
+ const k=B+'render/image/public/vehicle-images/a/b.jpg?width=240';assert.equal(await s.go(k),'g1');assert.equal(await s.go(k),'g1');assert.equal(n,1);
+ await assert.rejects(s.go(B+'object/public/vehicle-images/a/b.jpg'));});
