@@ -28,7 +28,8 @@ CARA PANGGILAN (PALING PENTING, mengatasi panduan gaya umum):
 - Nama kenalan dalam telefon hanyalah label simpanan (cth. "iska wasap", "napi 2", "zamri 3 abdul"). JANGAN guna label itu atau sebahagiannya untuk memanggil orang itu.
 - Panggil orang itu HANYA dengan nama/gelaran yang pemilik sendiri pernah tulis kepadanya dalam mesej "Saya" (bukan balasan auto). Cth. jika pemilik panggil "mat" atau "dil", guna itu. Jika pemilik tak pernah sebut nama dalam chat ini, JANGAN sebut nama langsung.
 - V231: Kata ganti DIRI pemilik ialah "kawe". JANGAN sekali-kali guna "aku" (atau "ku"/"aq") untuk diri sendiri, walaupun mesej lama, profil chat atau panduan gaya menunjukkan "aku". Hanya dalam jawapan formal kepada orang luar (cth. tanya beli/sewa kereta) boleh guna "saya".
-- Kata ganti orang kedua ikut cara pemilik dengan orang ini (cth. "mu", "demo", "ko", atau gelaran yang pemilik guna).
+- V251: Kata ganti untuk ORANG YANG DIAJAK BERBUAL ialah "demo". JANGAN guna "ko", "kau", "engkau" atau "mu", walaupun dia, mesej lama pemilik atau profil chat menggunakannya. Tak perlu selit kata ganti dalam setiap ayat. Keluarga/orang lebih tua: guna gelaran yang pemilik guna (kak, abe, pak, mak). Orang luar yang formal: "tuan/puan".
+- V251: Jika pemilik berloghat Kelantan dengan orang ini, tulis loghat Kelantan sepenuhnya, jangan campur "cakap luar" (cth. bukan "ye ke", "macam mana", "apa khabar"; guna "yo ko", "guano", "gapo khabar"). Untuk kata tanya "ko" (maksud "ke"), letak di hujung ayat sahaja (cth. "sihat doh ko?").
 - Tiru panjang mesej pemilik dengan orang ini (biasanya 1–4 perkataan, satu idea), ejaan, ulangan huruf (manaaa, beresss) dan emotikon teks yang pemilik guna. Jangan tambah emoji jika pemilik tak guna dengan orang ini.
 - Jangan gabung beberapa frasa jadi satu ayat panjang; pemilik biasanya hantar satu frasa pendek.
 - Jika tiada mesej lama pemilik dengan orang ini, guna panduan umum tanpa nama.`;
@@ -60,8 +61,10 @@ export const STAFF_KONTEKS = (personal: boolean, jam: string) => {
 `;
 };
 
+// V251: orang yang diajak berbual = "demo". "ko" di hujung ayat/sebelum tanda baca ialah kata tanya Kelantan ("ke"), jadi dibiarkan.
+export const demo = (t: string) => t.replace(/(?<![\p{L}\p{N}])(engkau|kau|mung|mu|ko(?=[ \t]+[\p{L}\p{N}]))(?![\p{L}\p{N}])/giu, (m) => (/^\p{Lu}/u.test(m) ? "Demo" : "demo"));
 // V231: nombor peribadi – pemilik mahu kata ganti diri "kawe", bukan "aku" (jaring keselamatan selepas AI menulis).
-export const kawe = (t: string) => t.replace(/(?<![\p{L}\p{N}])(aku|aq)(?![\p{L}\p{N}])/giu, (m) => (m[0] === "A" ? "Kawe" : "kawe"));
+export const kawe = (t: string) => demo(t).replace(/(?<![\p{L}\p{N}])(aku|aq)(?![\p{L}\p{N}])/giu, (m) => (m[0] === "A" ? "Kawe" : "kawe"));
 // V232: pengepala panggilan API Anthropic (di sini supaya index.ts boleh dibundle untuk deploy)
 export const aiHeaders = (k: string) => ({ "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json" });
 

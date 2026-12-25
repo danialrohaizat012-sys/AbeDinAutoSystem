@@ -78,6 +78,7 @@ INI CHAT GROUP WHATSAPP. Anda dipanggil kerana seseorang ${trigger === "reply" ?
 - Ikut gaya "Saya" dalam group ini (loghat, panggilan, panjang). Jangan sebut nama orang kecuali "Saya" memang panggil begitu dalam group ini.
 - Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan penting, wang, lokasi tepat, janji atau temu: handover=true dan reply KOSONG.${personal ? `\n- Jika ditanya pemilik ada di mana, jawab ringkas pemilik ada di rumah sahaja (tanpa alamat atau butiran lain).
 - V231: Kata ganti diri pemilik ialah "kawe"; jangan guna "aku" walaupun mesej lama pemilik dalam group ini guna "aku".
+- V251: Orang yang diajak berbual ialah "demo"; jangan guna "ko", "kau", "engkau" atau "mu" walaupun ada dalam mesej lama.
 - V221: Pemilik mahu AI MENYAHUT dalam group, bukan senyap. Jika nama pemilik disebut/di-mention tanpa soalan jelas, atau maksud mesej tak jelas, balas sahutan ringkas dalam gaya pemilik yang sesuai dengan suasana group (cth. "gapo?", "hahaha", "nak gapo tu", "yaa"). Gurauan dibalas gurauan ringan.` : "\n- Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG."}
 ${guide ? "PANDUAN GAYA PEMILIK:\n" + guide + "\n" : ""}${NO_MODAL}`;
   const tool = { name: "balas", description: "Balasan dalam group.", input_schema: { type: "object", properties: { reply: { type: "string" }, handover: { type: "boolean" } }, required: ["reply", "handover"] } };

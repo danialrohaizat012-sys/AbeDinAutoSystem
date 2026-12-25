@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V251: nombor peribadi – panggil orang "demo" (bukan ko/kau/mu); profil chat & mesej lama tak lagi mengatasi arahan ini.
 // V249: stok AI wajib disahkan oleh status inventori DAN katalog; sekat draf kereta tidak tersedia sebelum hantar.
 // V248: pemohon yang ada AKPK/CCRIS/CTOS/SAA/blacklist dijawab tak layak loan (tawar cash / nama lain), tiada borang.
 // V247: pelanggan nak/baru hantar dokumen loan -> borang permohonan + pautan dilampirkan sekali (sekali setiap 30 hari).
@@ -412,7 +413,7 @@ ${await stockText()}`;
   const r = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: aiHeaders(key), signal: AbortSignal.timeout(45000),
     body: aiJson({ model, max_tokens: 1500, system: system + perChat + (personal ? "" : "\n" + GAYA_SALES + INGAT) + "\n" + NO_MODAL, tools: [tool], tool_choice: { type: "tool", name: "balas" },
-      messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
+      messages: [{ role: "user", content: staffCtx + (kenal && (personal || hist.length >= 40) ? `PROFIL CHAT INI (dipelajari daripada sejarah penuh chat ini; ikut panggilan, kata ganti, gaya dan konteks isu ini; tetapi mesej terkini dalam perbualan mengatasi profil):\n${personal ? kenal.replace(/^Kata ganti:.*$/m, "Kata ganti: diri sendiri = kawe, dia = demo") : kenal}\n\n` : "") + (styleRef ? `Mesej lama yang ${personal ? "Saya" : "Kedai"} tulis sendiri kepada orang ini (rujukan panggilan & gaya, terbaru dahulu):\n${styleRef}\n\n` : "") + (personal ? `Nama kenalan dalam telefon pemilik: ${c.name || "(tiada)"} (label simpanan sahaja, BUKAN nama panggilan).\nPerbualan (lama ke baru):\n${transcript}\n\nTulis balasan "Saya" yang seterusnya, atau handover.` : `Pelanggan: ${c.name || "(tiada nama)"}, peringkat sekarang: ${c.stage}.\nPerbualan (lama ke baru):\n${transcript}\n\nHari ini ${new Date(Date.now() + 288e5).toISOString().slice(0, 10)} (tahun-bulan-hari).\nTulis balasan Kedai yang seterusnya.`) + tambah }] }),
   }).catch((e) => { console.error("runAi fetch:", String(e)); return null; });
   if (!r?.ok) { const et = r ? (await r.text()).slice(0, 300) : ""; console.error("runAi AI status:", r?.status, et); await aiFailAlert(r?.status || 0, et); return null; }
   return (await r.json())?.content?.find((x: any) => x.type === "tool_use")?.input || null;
@@ -477,7 +478,7 @@ ${await stockText()}`;
       .gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).lte("created_at", uji ? myAt : "9999-12-31");
     borang = !error && perluBorang(out.dokumen, !!count);
   }
-  if (uji) return { kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
+  if (uji) return { kredit: out.kredit, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: personal ? kawe(String(out.reply || "")) : out.reply, jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover };
   // jangan balas jika staff/pelanggan menghantar sesuatu semasa AI berfikir
   const { data: latest } = await admin.from("wa_messages").select("created_at").eq("session", session).eq("chat_id", chatId).order("created_at", { ascending: false }).limit(1);
   if (latest?.[0] && new Date(latest[0].created_at).getTime() !== new Date(myAt).getTime()) return;
