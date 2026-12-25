@@ -21,7 +21,7 @@ jobs:
         working-directory: android-app
     env:
       VERSION_CODE: ${{ github.run_number }}
-      VERSION_NAME: 1.0.${{ github.run_number }}
+      VERSION_NAME: 1.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -46,8 +46,23 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Bina APK debug
+      - name: Sediakan keystore (jika ada)
+        id: ks
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "path=$RUNNER_TEMP/upload.jks" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bina APK untuk staff
         working-directory: android-app/android
+        env: # jika ada, APK staff ditandatangani kunci tetap: versi baharu boleh dipasang atas versi lama
+          ANDROID_KEYSTORE_PATH: ${{ steps.ks.outputs.path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug || (sleep 60 && ./gradlew --no-daemon assembleDebug)
@@ -68,16 +83,6 @@ jobs:
           gh release delete android-terkini -y --cleanup-tag || true
           gh release create android-terkini ADA-Sistem.apk --title "ADA Sistem Android (terkini)" \
             --notes "Versi ${VERSION_NAME}. Pasang pada telefon Android staff: muat turun ADA-Sistem.apk, buka, benarkan pemasangan." --latest
-
-      - name: Sediakan keystore (jika ada)
-        id: ks
-        env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "path=$RUNNER_TEMP/upload.jks" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Bina AAB release bertandatangan
         if: steps.ks.outputs.path != ''

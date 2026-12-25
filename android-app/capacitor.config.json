@@ -5,7 +5,8 @@
   "server": {
     "url": "https://abedinauto.my/app.html?admin=1",
     "allowNavigation": ["abedinauto.my", "*.abedinauto.my"],
-    "androidScheme": "https"
+    "androidScheme": "https",
+    "errorPath": "index.html"
   },
   "android": { "useLegacyBridge": true, "allowMixedContent": false },
   "plugins": { "CapacitorHttp": { "enabled": false } }

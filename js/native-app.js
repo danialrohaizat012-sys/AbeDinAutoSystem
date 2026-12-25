@@ -132,6 +132,36 @@
   }
   installBack();
 
+  /* ---------- 1d) pilih Kamera atau Galeri ---------- */
+  // WebView Android hanya buka kamera bila input ada atribut capture; tanpa itu staff cuma nampak galeri/fail.
+  function installPicker() {
+    if (!native() || C().getPlatform?.() !== "android" || window.__adaPicker) return;
+    window.__adaPicker = true;
+    const kind = i => { const a = (i.accept || "").split(",").map(x => x.trim()); return a.includes("image/*") ? "image" : a.includes("video/*") ? "video" : null; };
+    const needs = i => i instanceof HTMLInputElement && i.type === "file" && !i.disabled && !i.hasAttribute("capture") && !i.__adaGo && !!kind(i);
+    const origClick = HTMLInputElement.prototype.click;
+    function ask(input) {
+      const video = kind(input) === "video", d = document.createElement("dialog");
+      d.style.cssText = "border:0;border-radius:18px;padding:18px;width:min(320px,88vw);background:#151b1d;color:#fff;font:600 16px system-ui,sans-serif";
+      const go = cam => {
+        d.close(); input.__adaGo = true; if (cam) input.setAttribute("capture", "environment");
+        try { origClick.call(input); } finally { setTimeout(() => { input.__adaGo = false; if (cam) input.removeAttribute("capture"); }, 1500); }
+      };
+      const add = (t, y, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = fn;
+        b.style.cssText = "display:block;width:100%;margin:8px 0 0;padding:14px;border-radius:12px;font:inherit;border:1px solid #2a3133;" + (y ? "background:#f1c64c;color:#111" : "background:transparent;color:#fff"); d.append(b); };
+      const h = document.createElement("div"); h.textContent = video ? "Tambah video" : "Tambah gambar"; d.append(h);
+      add(video ? "🎥 Rakam video" : "📷 Ambil gambar", true, () => go(true));
+      add(/pdf|,/.test(input.accept) && !video ? "🖼 Pilih dari galeri / fail" : "🖼 Pilih dari galeri", false, () => go(false));
+      add("Batal", false, () => d.close());
+      d.addEventListener("click", e => { e.stopPropagation(); if (e.target === d) d.close(); });
+      d.addEventListener("close", () => d.remove());
+      document.body.append(d); d.showModal();
+    }
+    document.addEventListener("click", e => { if (needs(e.target)) { e.preventDefault(); ask(e.target); } }, true);
+    HTMLInputElement.prototype.click = function () { if (needs(this) && !this.isConnected) { ask(this); return; } return origClick.call(this); };
+  }
+  installPicker();
+
   /* ---------- 2) notifikasi push (FCM) ---------- */
   const N = { client:null, state:"nosupport", token:null, bound:false };
   const pushAvail = () => native() && !!P("PushNotifications");
