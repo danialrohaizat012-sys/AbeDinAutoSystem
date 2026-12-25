@@ -311,3 +311,20 @@ export const lembikLoan = (t: string) => /rendah sikit|kurang sikit|agak (ketat|
 /** pasal loan tetapi belum pernah cakap terus terang "tak layak/tak boleh" dalam chat ini */
 export const kaburLoan = (t: string, sudah: string) => /loan|mohon|had umur/i.test(t) && !/(tak|tidak|belum) (layak|boleh|lepas)/i.test(t) && !/(tak|tidak) layak/i.test(sudah);
 export const buangBiasanya = (t: string) => String(t || "").replace(/\s*\b(biasanya|mungkin|agak|rasanya)\b(?=[^.?!\n]{0,25}\b(tak|tidak) layak)/gi, " memang").replace(/memang memang/gi, "memang").trim();
+
+// V259: kereta rekaan – model + tahun yang disebut AI mesti wujud dalam stok available (kecuali pelanggan sendiri yang sebut tahun itu, atau ayat "tak ada/dah jual")
+const MODEL_RE = "axia|myvi|bezza|alza|saga|viva|kelisa|kancil|exora|persona|iriz|almera|city|vios|ativa|aruz|x50|x70|waja|wira|civic|jazz|hilux|vellfire|alphard";
+export function keretaReka(t: string, stok: any[], disebut: string): string[] {
+  const out: string[] = [];
+  for (const a of String(t || "").replace(/https?:\/\/\S+/g, " ").split(/(?:[?!\n]|\.(?!\d))+/)) {
+    if (/\b(tak ada|takde|tiada|dah (jual|habis|terjual)|sudah (dijual|habis)|tak available)\b/i.test(a)) continue;
+    const model = [...a.matchAll(new RegExp(`(?<![\\p{L}\\d])(${MODEL_RE})(?![\\p{L}\\d])`, "giu"))];
+    if (!model.length) continue;
+    for (const y of a.matchAll(/(?<!\d)(?:19|20)\d{2}(?!\d)/g)) {
+      if (/RM\s?$/i.test(a.slice(0, y.index)) || Number(y[0]) < 1995 || Number(y[0]) > 2035 || new RegExp("(^|\\D)" + y[0] + "(\\D|$)").test(disebut)) continue;
+      const m = (model.filter((x) => x.index! < y.index!).pop() || model[0])[1].toLowerCase();
+      if (!stok.some((c) => String(c.model_year) === y[0] && new RegExp(`(^|[^a-z0-9])${m}([^a-z0-9]|$)`, "i").test(String(c.model)))) out.push(`${m} ${y[0]}`);
+    }
+  }
+  return out;
+}
