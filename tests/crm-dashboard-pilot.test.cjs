@@ -22,9 +22,17 @@ test('native CRM loader guards owner and destroys CRM when navigating or logging
  assert.match(app,/if\(current==='smartcrm'\)\{renderSmartCrmPilot\(\);return\}clearSmartCrmPilot\(\)/);
  assert.match(f,/old&&old\.dataset\.owner===profile\.id/);
 });
-test('embedded module uses existing independent CRM config',()=>{
- const crm=fs.readFileSync('crm/index.html','utf8');
- assert.match(crm,/projectRef:'abqrgiebeoyzowvxeggj'/);
- assert.match(crm,/readOnly:true/);
- assert.doesNotMatch(crm,/buzpdyvvoiqgbeventwm/);
+test('CRM uses the main Supabase project, read-only views and owner endpoints',()=>{
+ const main='https://buzpdyvvoiqgbeventwm.supabase.co';
+ const read=path=>fs.readFileSync('crm/'+path,'utf8');
+ const crm=read('index.html');
+ assert.ok(crm.includes("url:'"+main+"',projectRef:'buzpdyvvoiqgbeventwm'"));
+ assert.ok(crm.includes('readOnly:true'));
+ assert.ok(crm.includes("path.replace('/rest/v1/crm_', '/rest/v1/ada_crm_')"));
+ const workspace=read('dashboard-owner-v4.mjs'),sync=read('sync-center-v4.mjs');
+ assert.ok(workspace.includes(main+'/functions/v1/crm-owner-workspace-v3'));
+ assert.ok(sync.includes(main+'/functions/v1/crm-owner-sync-v4'));
+ for(const file of [crm,workspace,sync,read('sync-browse-v4.mjs')]){
+  assert.equal(file.includes('abqrgiebeoyzowvxeggj'),false,'CRM must not depend on the retired project');
+ }
 });
