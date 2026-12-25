@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V245: ansuran yang disebut AI mesti sepadan dengan stok (dan auto/manual pelanggan).
 // V244: balasan AI tanpa had untuk semua nombor.
 // V243: AI tak ulang soalan yang sudah dijawab (medan sudah_tahu + semakan kod + tulis semula); had 20 balasan sejam.
 // V242: AI tidak sebut mileage; setiap model yang disebut disertakan pautan katalog (medan kereta -> pautan oleh kod, disahkan dengan stok).
@@ -266,6 +267,13 @@ async function aiConfig() {
 // Stok ikut katalog awam (HANYA kereta available): cash = harga promo (jika lebih rendah) atau harga asal;
 // loan = loan_price (atau cash); anggaran bulanan = angka "Dari RM X / bulan" pada kad katalog (monthly_installment).
 // Kereta tanpa angka ansuran pada kad = jualan CASH SAHAJA.
+const gear = (m: string) => (/\b(MT|MANUAL)\b/i.test(m) ? "MANUAL" : /\b(AT|AUTO|CVT)\b/i.test(m) ? "AUTO" : "");
+// V245: pulangkan angka "RMx sebulan" yang tiada dalam stok untuk jenis gear yang pelanggan mahu
+function ansuranSalah(t: string, mahu: string, cars: any[], disebut: string) {
+  const ada = new Set(cars.filter((c) => !mahu || !gear(c.model) || gear(c.model) === mahu).map((c) => Math.round(Number(c.monthly_installment || 0))));
+  const n = [...t.matchAll(/RM\s?(\d{3,4})(?![\d,])\s*(?:-|–|hingga|sampai)?\s*(?:RM\s?\d{3,4}\s*)?(?:\/|se|sebulan|bulan)/gi)].map((m) => Number(m[1]));
+  return n.filter((x) => x < 1500 && !ada.has(x) && !new RegExp("(^|\\D)" + x + "(\\D|$)").test(disebut));
+}
 async function stockText() {
   const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,asking_price,promo_price,loan_price,monthly_installment")
     .eq("is_published", true).eq("catalogue_status", "available").order("make").order("model").order("model_year", { ascending: false }).limit(400);
@@ -275,7 +283,7 @@ async function stockText() {
     const cash = promo > 0 && base > 0 && promo < base ? promo : base;
     const loanP = Number(c.loan_price || 0) || cash;
     const card = Number(c.monthly_installment || 0);
-    return `- ${c.make} ${c.model} ${c.model_year || ""} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | id ${c.vehicle_id || "-"}`;
+    return `- ${c.make} ${c.model} ${c.model_year || ""} | ${gear(c.model) || "gear -"} | CASH ${cash ? rm(cash) : "-"}${promo > 0 && promo < base ? " (asal " + rm(base) + ")" : ""} | ${card ? "LOAN " + (loanP ? rm(loanP) : "-") + " | ansuran: dari " + rm(card) + "/bulan" : "CASH SAHAJA (tiada loan)"} | id ${c.vehicle_id || "-"}`;
   });
   return lines.length ? `(${lines.length} kereta available)\n` + lines.join("\n") + `\nCara guna harga: sebut harga CASH untuk pembeli cash. Untuk loan, sebut anggaran bulanan "dari RMx sebulan" ikut angka ansuran di atas sahaja; jangan kira ansuran sendiri. Kereta bertanda "CASH SAHAJA" hanya dijual secara cash: jangan tawarkan loan atau ansuran untuknya; jika pelanggan perlukan loan, cadangkan kereta lain yang ada ansuran. Kereta yang tiada dalam senarai ini tidak tersedia (sudah dijual/ditempah) — jangan tawarkan; cadangkan kereta lain dalam senarai yang hampir sama. Setiap kali anda sebut atau cadangkan kereta tertentu daripada senarai ini, isi id kereta itu dalam medan "kereta" (paling banyak 2); sistem akan letak pautan gambar/detail secara automatik di bawah mesej, jadi JANGAN tulis id atau pautan /k/ sendiri. JANGAN SEBUT MILEAGE / km / batu perjalanan langsung, walaupun ada dalam chat lama. Jika pelanggan sendiri tanya mileage, jangan beri angka: cakap staff akan check dan maklumkan, handover=true.` : "(tiada stok available)";
 }
@@ -386,10 +394,21 @@ ${await stockText()}`;
       const q = [String(o.soalan || ""), ayatSoalan(o.reply)].join(" "), st = o.sudah_tahu || {};
       return topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2);
     };
+    const { data: stok } = await admin.from("vehicles").select("model,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").limit(400);
+    const katanya = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")).join(" ") + " 190"; // bajet pelanggan & promo RM190
+    const mahu = (o: any) => { const g = String(o.sudah_tahu?.auto_manual || "").toLowerCase(); return /auto/.test(g) === /manual/.test(g) ? "" : /auto/.test(g) ? "AUTO" : "MANUAL"; };
+    const salah = (o: any) => (stok?.length ? ansuranSalah(String(o.reply || "") + " " + String(o.soalan || ""), mahu(o), stok, katanya) : []);
+    const harga = salah(out);
+    if (harga.length) {
+      console.warn("runAi: ansuran salah:", harga.join(","), out.reply);
+      const o2 = await tulis(`\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")}") menyebut ansuran RM${harga.join(", RM")} yang TIADA dalam stok${mahu(out) ? " untuk kereta " + mahu(out) : ""}. Semak STOK SEMASA baris demi baris, pilih kereta ${mahu(out) || ""} sebenar dan salin angka ansuran kereta itu dengan tepat.`);
+      if (o2) out = o2;
+      if (salah(out).length) { out.reply = "Jap ya, saya check harga tepat dulu."; out.soalan = ""; out.kereta = []; out.handover = true; out.handover_reason = "AI tak pasti ansuran yang tepat"; }
+    }
     ulang = semak(out);
     if (ulang.length) {
       const o2 = await tulis(`\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") menanya semula perkara yang sudah ditanya atau dijawab: ${ulang.join(", ")}. Yang sudah diketahui: ${JSON.stringify(out.sudah_tahu || {})}. Tulis semula TANPA soalan itu: jawab mesej terakhir dia dan gerakkan ke langkah seterusnya (cth. cadang kereta sebenar daripada stok), atau biar soalan kosong.`);
-      if (o2) out = o2;
+      if (o2 && !salah(o2).length) out = o2;
       if (semak(out).length) { out.soalan = ""; out.reply = String(out.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); }
     }
     // paling banyak SATU soalan: jika medan soalan diisi, buang soalan dalam reply
