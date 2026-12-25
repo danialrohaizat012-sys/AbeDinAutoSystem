@@ -270,9 +270,17 @@ async function aiConfig() {
 const gear = (m: string) => (/\b(MT|MANUAL)\b/i.test(m) ? "MANUAL" : /\b(AT|AUTO|CVT)\b/i.test(m) ? "AUTO" : "");
 // V245: pulangkan angka "RMx sebulan" yang tiada dalam stok untuk jenis gear yang pelanggan mahu
 function ansuranSalah(t: string, mahu: string, cars: any[], disebut: string) {
-  const ada = new Set(cars.filter((c) => !mahu || !gear(c.model) || gear(c.model) === mahu).map((c) => Math.round(Number(c.monthly_installment || 0))));
-  const n = [...t.matchAll(/RM\s?(\d{3,4})(?![\d,])\s*(?:-|–|hingga|sampai)?\s*(?:RM\s?\d{3,4}\s*)?(?:\/|se|sebulan|bulan)/gi)].map((m) => Number(m[1]));
-  return n.filter((x) => x < 1500 && !ada.has(x) && !new RegExp("(^|\\D)" + x + "(\\D|$)").test(disebut));
+  const out: number[] = [];
+  for (const ayat of t.replace(/(\d)\.(\d)/g, "$1_$2").split(/[.?!\n]+/)) for (const m of ayat.matchAll(/RM\s?(\d{3,4})(?![\d,])\s*(?:-|–|hingga|sampai)?\s*(?:RM\s?\d{3,4}\s*)?(?:\/|se|sebulan|bulan)/gi)) {
+    const x = Number(m[1]), depan = ayat.slice(0, m.index); if (x >= 1500) continue;
+    const g = (depan.match(/\b(auto|manual|MT|AT)\b/gi) || []).pop()?.toUpperCase(), th = (depan.match(/\b20[0-2]\d\b/g) || []).pop(); // gear & tahun terdekat sebelum harga
+    const gr = g ? (g === "MANUAL" || g === "MT" ? "MANUAL" : "AUTO") : mahu;
+    if (cars.some((c) => Math.round(Number(c.monthly_installment || 0)) === x && (!gr || !gear(c.model) || gear(c.model) === gr) && (!th || String(c.model_year) === th))) continue;
+    if (!g && !th && new RegExp("(^|\\D)" + x + "(\\D|$)").test(disebut)) continue; // ulang bajet pelanggan / promo RM190
+    if (/bajet|promo|iklan|bawah|range|lingkungan/i.test(depan.slice(-25)) && new RegExp("(^|\\D)" + x + "(\\D|$)").test(disebut)) continue;
+    out.push(x);
+  }
+  return out;
 }
 async function stockText() {
   const { data: cars } = await admin.from("vehicles").select("vehicle_id,make,model,model_year,asking_price,promo_price,loan_price,monthly_installment")
@@ -394,7 +402,7 @@ ${await stockText()}`;
       const q = [String(o.soalan || ""), ayatSoalan(o.reply)].join(" "), st = o.sudah_tahu || {};
       return topikSoalan(q).filter((k) => (String(st[k] || "").trim() && !/^(-|tiada|belum|tak tahu|tidak diketahui|unknown|n\/a)/i.test(String(st[k]).trim())) || (lepas[0] || []).includes(k) || lepas.filter((x: string[]) => x.includes(k)).length >= 2);
     };
-    const { data: stok } = await admin.from("vehicles").select("model,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").limit(400);
+    const { data: stok } = await admin.from("vehicles").select("model,model_year,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").limit(400);
     const katanya = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")).join(" ") + " 190"; // bajet pelanggan & promo RM190
     const mahu = (o: any) => { const g = String(o.sudah_tahu?.auto_manual || "").toLowerCase(); return /auto/.test(g) === /manual/.test(g) ? "" : /auto/.test(g) ? "AUTO" : "MANUAL"; };
     const salah = (o: any) => (stok?.length ? ansuranSalah(String(o.reply || "") + " " + String(o.soalan || ""), mahu(o), stok, katanya) : []);
