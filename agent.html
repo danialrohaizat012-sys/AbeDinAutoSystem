@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="ms">
-<head><script src="/js/native-app.js?v=4"></script>
+<head><script src="/js/native-app.js?v=5"></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>AbeDin Auto | Agent Network</title>
+<title>AbeDin Auto | Agent Network</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <meta name="theme-color" content="#13243f">
 <style>
 :root{font:15px system-ui,-apple-system,Segoe UI,sans-serif;color:#15243a;background:#eff3f9}
@@ -414,7 +414,7 @@ nav#tabs button{flex:0 0 auto!important;scroll-snap-align:start;white-space:nowr
 </div></section>
 </main>
 <script type="module">
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {createClient} from '/js/vendor/supabase-2.121.0.js';
 const project='https://buzpdyvvoiqgbeventwm.supabase.co';
 // Capture the recovery callback before the SDK consumes the URL fragment.
 const recoveryHash=new URLSearchParams(location.hash.slice(1));

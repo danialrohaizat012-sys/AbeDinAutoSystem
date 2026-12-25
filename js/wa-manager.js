@@ -38,7 +38,8 @@ async function api(action, body = {}, fn = 'wa-manager') {
   return j;
 }
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { alert(e.message || e); } };
-async function loadSessions() { const [{ data }, { data: ai }] = await Promise.all([client.from('wa_sessions').select('*').order('created_at'), client.from('wa_session_ai').select('*')]); sessions = data || []; sessAi = {}; for (const x of ai || []) sessAi[x.session] = x; }
+const fetchSess = () => Promise.all([client.from('wa_sessions').select('*').order('created_at'), client.from('wa_session_ai').select('*')]);
+async function loadSessions() { const [{ data }, { data: ai }] = await takeWarm('sess', fetchSess); sessions = data || []; sessAi = {}; for (const x of ai || []) sessAi[x.session] = x; }
 const isPersonal = (s) => sessAi[s]?.profile === 'peribadi';
 async function loadStages() { const { data } = await client.from('wa_stages').select('key,name,sort').order('sort'); if (data?.length) STAGES = data.map((x) => [x.key, x.name]); }
 async function loadLabels() { const { data } = await client.from('wa_labels').select('*').order('n_chats', { ascending: false }); labelMap = {}; for (const l of data || []) labelMap[l.session + '|' + l.label_id] = l; return data || []; }
@@ -79,13 +80,14 @@ async function go(v, fromPop) {
   ST.set('view', v);
   view = v; clearInterval(timer); clearInterval(qrTimer); timer = qrTimer = null;
   renderNav(); const m = $('main'); m.replaceChildren();
+  const st = client.from('wa_sessions').select('session,label,phone,status').then((x) => x, () => ({}));
   try { await VIEWS[v](m); } catch (e) { m.append(mk('p', 'mut', 'Ralat: ' + (e.message || e))); }
-  downBanner(m);
+  downBanner(m, st);
 }
 // Banner merah bila mana-mana nombor terputus (dikemas kini oleh watchdog setiap 3 minit)
-async function downBanner(m) {
+async function downBanner(m, st) {
   const v0 = view;
-  const { data } = await client.from('wa_sessions').select('session,label,phone,status');
+  const { data } = await st;
   const down = (data || []).filter((x) => x.status !== 'WORKING');
   if (!down.length || view !== v0 || m.querySelector('.downb')) return;
   const b = mk('div', 'card downb'); b.style.cssText = 'background:color-mix(in srgb,var(--bad) 14%,var(--card));border:1px solid var(--badln);color:var(--bad)';
@@ -674,7 +676,7 @@ async function vFollowup(m) {
   await loadSessions();
   m.append(head('Follow-up AI', 'AI baca chat lama setiap pelanggan dan tulis mesej susulan khas untuk dia. Pratonton dahulu, kemudian hantar berperingkat. Pelanggan yang ada label WhatsApp sentiasa dilangkau.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
-  await autoFollowupCard(m);
+  const autoP = autoFollowupCard(m);
   m.append(mk('h3', '', 'Follow-up manual (sekali jalan)'));
   const c = mk('div', 'card'), ses = sessSelect(false, true), days = mk('input'), goal = mk('textarea'), cnt = mk('b', 'pill y'), out = mk('div');
   days.type = 'number'; days.value = 3; days.style.width = '70px';
@@ -718,7 +720,7 @@ async function vFollowup(m) {
   });
   const r4 = mk('div', 'row'); r4.style.marginTop = '12px'; r4.append(prevB, startB);
   c.append(r1, r2, goal, r3, r4); m.append(c, out);
-  await count();
+  await Promise.all([autoP, count()]);
 }
 
 // V226: Follow-up automatik harian – sistem cipta kempen Follow-up AI sendiri setiap hari untuk pelanggan yang senyap
@@ -733,14 +735,14 @@ async function autoFollowupCard(m) {
   const boxes = {}, st = mk('div', 'row');
   for (const [k, t] of STAGES.slice(0, 4)) { const l = mk('label', 'mut'), b = mk('input'); b.type = 'checkbox'; boxes[k] = b; l.append(b, ' ' + t); st.append(l); }
   const load = async () => {
-    const { data: a } = await client.from('wa_auto_followup').select('*').eq('session', ses.value).maybeSingle();
+    const [{ data: a }, { data: n }] = await Promise.all([client.from('wa_auto_followup').select('*').eq('session', ses.value).maybeSingle(), client.rpc('wa_auto_followup_count', { p_session: ses.value })]);
     const x = a || { enabled: false, stages: ['berminat', 'nego', 'booking'], silent_days: 3, daily_max: 30, run_hour: 10, gap_days: 7, max_tries: 2, goal: '' };
     on.checked = !!x.enabled; days.value = x.silent_days; max.value = x.daily_max; hour.value = x.run_hour; gap.value = x.gap_days; tries.value = x.max_tries; goal.value = x.goal || '';
     for (const k in boxes) boxes[k].checked = (x.stages || []).includes(k);
     info.textContent = x.last_run ? `Jalan terakhir: ${new Date(x.last_run).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' })} · ${x.last_count ?? 0} pelanggan dijadualkan` : 'Belum pernah dijalankan.';
-    const { data: n } = await client.rpc('wa_auto_followup_count', { p_session: ses.value });
     cnt.textContent = a ? (n ?? 0) + ' pelanggan layak sekarang' : 'Simpan tetapan dahulu';
   };
+  m.append(c);
   { // V227: pilih nombor yang sudah ada tetapan (yang hidup dahulu), bukan nombor pertama dalam senarai
     const { data: all } = await client.from('wa_auto_followup').select('session,enabled');
     const pick = (all || []).find((x) => x.enabled) || (all || [])[0];
@@ -762,7 +764,6 @@ async function autoFollowupCard(m) {
     r(mk('span', 'mut', 'Senyap sekurang-kurangnya'), days, mk('span', 'mut', 'hari · maksimum'), max, mk('span', 'mut', 'pelanggan sehari')),
     r(mk('span', 'mut', 'Setiap pelanggan paling kerap sekali setiap'), gap, mk('span', 'mut', 'hari · berhenti selepas'), tries, mk('span', 'mut', 'follow-up tanpa balasan')),
     goal, r(save, mk('span', 'sp'), info));
-  m.append(c);
   await load();
 }
 
@@ -1102,7 +1103,7 @@ async function vMasa(m) {
 async function vTetapan(m) {
   m.append(head('Tetapan', 'Waktu operasi dan templat mesej.'));
   if (!isOwner) { m.append(mk('p', 'mut', 'Hanya owner.')); return; }
-  const { data: s } = await client.rpc('wa_settings_get');
+  const [{ data: s }] = await Promise.all([client.rpc('wa_settings_get'), loadSessions(), loadTemplates()]);
   const ai = mk('div', 'card'), aiOn = mk('input'), aiEx = mk('textarea'), aiLim = mk('input');
   aiOn.type = 'checkbox'; aiOn.checked = !!s.ai_enabled; aiEx.rows = 5; aiEx.value = s.ai_extra || ''; aiLim.type = 'number'; aiLim.value = s.ai_daily_limit || 300; aiLim.style.width = '90px';
   aiEx.placeholder = 'Maklumat tambahan untuk AI (pilihan). Cth: promosi bulan ini, syarat deposit, cara AI patut sapa pelanggan, loghat yang dibenarkan.';
@@ -1113,7 +1114,6 @@ async function vTetapan(m) {
   ai.append(aiH, mk('p', 'mut', 'AI membalas setiap mesej pelanggan guna stok yang diterbitkan dalam katalog, tanya keperluan, label panas/suam/sejuk dan gerakkan Pipeline. Ia serah kepada staff (tag perlu-staff) bila pelanggan minta diskaun, nak tempah, minta gambar atau soalan di luar pengetahuan. Bila staff balas sendiri (dari sini atau telefon), AI senyap sehingga pelanggan mesej semula, kemudian AI sambung. Untuk matikan AI pada satu chat, buka chat itu dan tekan Matikan AI; ia kekal mati sehingga dihidupkan semula.'), aiL, aiEx, aiR);
   m.append(ai);
   // --- AI ikut nombor ---
-  await loadSessions();
   const pc = mk('div', 'card'); pc.append(mk('b', '', '📱 AI ikut nombor'), mk('p', 'mut', 'Pilih jenis setiap nombor. Perniagaan: AI jual kereta guna katalog. Peribadi: AI hanya balas sembang ringan dengan gaya anda sendiri (belajar dari chat nombor itu sahaja), tiada stok/harga, dan diam serta serah kepada anda untuk perkara penting. Nombor peribadi tidak boleh guna Blaster atau Follow-up AI.'));
   for (const x of sessions) {
     const cur = sessAi[x.session] || {}, prof = mk('select'), en = mk('input'), per = mk('textarea');
@@ -1138,7 +1138,6 @@ async function vTetapan(m) {
   m.append(ac);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');
-  await loadSessions();
   const lSes = sessSelect(true); lSes.options[0].textContent = 'Semua nombor';
   if (sessions.length > 1) lSes.value = sessions[0].session;
   const gInfo = mk('span', 'mut');
@@ -1178,7 +1177,6 @@ async function vTetapan(m) {
   lc.append(mk('b', '', '📚 Belajar dari chat lama'), mk('p', 'mut', 'AI baca perbualan mengikut tempoh yang anda pilih (1 minggu hingga 1 tahun; nombor telefon dibuang), pelajari gaya, frasa dan cara anda jawab soalan lazim, kemudian tulis panduan. Anda semak dan edit dahulu; AI hanya guna panduan selepas anda tekan Simpan. Harga dan stok sentiasa ikut katalog semasa, bukan chat lama.'), lRow, prog, gTa, gr);
   m.append(lc);
   { const k = mk('div', 'card'), kr = mk('div', 'row'); kr.append(mk('span', 'mut', 'Masa promosi dan AI chat kini di halaman sendiri.'), mk('span', 'sp'), btn('Buka Kawalan Masa', 'pri', async () => go('masa'))); k.append(mk('b', '', '⏰ Waktu operasi'), kr); m.append(k); }
-  await loadTemplates();
   const t = mk('div', 'card'), tn = mk('input'), tb = mk('textarea'); tn.placeholder = 'Nama templat (cth. Harga Axia)'; tb.rows = 4; tb.placeholder = 'Isi mesej. Guna {nama} dan {Hai|Salam}.'; tb.style.marginTop = '8px';
   t.append(mk('b', '', 'Templat mesej'), mk('p', 'mut', 'Digunakan dalam Inbox (balasan pantas) dan Message Blaster.'), tn, tb,
     btn('Simpan templat', 'pri', async () => { if (!tn.value.trim() || !tb.value.trim()) throw new Error('Isi nama dan mesej.'); const { error } = await client.from('wa_templates').insert({ name: tn.value.trim(), body: tb.value.trim() }); if (error) throw error; go('tetapan'); }));
@@ -1206,6 +1204,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && rt
   // Hantar permintaan data serentak dengan semakan akses. Tanpa akses, RLS pulangkan kosong dan tiada apa dipapar.
   if (start === 'inbox') { setWarm('base', loadBase()); setWarm('list', fetchList('', PAGE)); if (chat) setWarm('chat:' + chat, fetchChat(chat)); }
   if (start === 'dashboard') setWarm('dash', fetchDash());
+  if (['pipeline', 'followup', 'leads', 'tetapan', 'peranti', 'blaster'].includes(start)) setWarm('sess', fetchSess());
   const stagesP = start === 'inbox' ? null : loadStages().catch(() => {});
   const { data: p } = await client.from('profiles').select('id,full_name,role,enabled,permissions').eq('id', session.user.id).maybeSingle();
   me = p; isOwner = p?.enabled === true && p.role === 'owner';

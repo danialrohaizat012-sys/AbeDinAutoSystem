@@ -2,7 +2,7 @@
 // Data & kebenaran: V91_PERBELANJAAN.sql. AI: Edge Function "scan-receipt".
 // Semua staff aktif boleh snap (draf, nampak resit sendiri sahaja). Owner nampak semua, sahkan/tolak, laporan & eksport.
 // Gambar disimpan dalam bucket peribadi staff-docs: <uid>/resit/<YYYY-MM>/<masa>.jpg
-import { CSS } from "./staff.js?v=17";
+import { CSS } from "./staff.js?v=41";
 
 // [label, jenis]. Jenis: inventori = kos melekat pada kereta stok; pembelian = belanja operasi harian; overhead = bil tetap setiap bulan.
 export const CATS = {
@@ -97,28 +97,31 @@ export function mountBelanja(host, ctx) {
       if (S.f.month !== "recent") c.push(range(S.f.month));
       q = q.or(c.join(","));
     }
-    const r = await q;
+    // V251: senarai, status AI dan bil tetap dimuat serentak
+    const m0 = S.f.rmonth === "all" ? ymNow() : S.f.rmonth;
+    const [r, ai, pv] = await Promise.all([q, owner && !S.ai ? client.rpc("ai_config_status") : null,
+      // Overhead 3 bulan sebelum -> senarai bil tetap yang dijangka setiap bulan
+      owner ? client.from("expenses").select("id,category,vendor,amount,receipt_date").eq("jenis", "overhead").eq("status", "disahkan")
+        .gte("receipt_date", `${addM(m0, -3)}-01`).lt("receipt_date", `${m0}-01`).order("receipt_date", { ascending: false }) : null]);
     if (r.error) { S.err = /does not exist|schema cache/i.test(r.error.message) ? "Pangkalan data Perbelanjaan belum dipasang (V91)." : r.error.message; S.rows = []; }
     else { S.err = ""; S.rows = r.data || []; localDups(); }
+    const signP = sign(S.rows.map(x => x.image_path));
     if (owner) {
       const ids = [...new Set(S.rows.map(x => x.created_by).filter(id => id && !S.names[id]))];
       if (ids.length) { const p = await client.from("profiles").select("id,full_name").in("id", ids); (p.data || []).forEach(x => S.names[x.id] = x.full_name); }
-      if (!S.ai) { const a = await client.rpc("ai_config_status"); S.ai = a.data || { has_key: false }; }
-      // Overhead 3 bulan sebelum -> senarai bil tetap yang dijangka setiap bulan
-      const m0 = S.f.rmonth === "all" ? ymNow() : S.f.rmonth;
-      const pv = await client.from("expenses").select("id,category,vendor,amount,receipt_date").eq("jenis", "overhead").eq("status", "disahkan")
-        .gte("receipt_date", `${addM(m0, -3)}-01`).lt("receipt_date", `${m0}-01`).order("receipt_date", { ascending: false });
+      if (ai) S.ai = ai.data || { has_key: false };
       S.prev = pv.data || [];
     }
-    await sign(S.rows.map(x => x.image_path));
+    await signP;
     render();
   }
   async function sign(paths) {
     paths = [...new Set(paths.filter(p => p && !S.urls[p]))];
-    for (let i = 0; i < paths.length; i += 100) {
-      const { data } = await client.storage.from("staff-docs").createSignedUrls(paths.slice(i, i + 100), 3600);
+    const grp = []; for (let i = 0; i < paths.length; i += 100) grp.push(paths.slice(i, i + 100));
+    await Promise.all(grp.map(async g => {
+      const { data } = await client.storage.from("staff-docs").createSignedUrls(g, 3600);
       (data || []).forEach(d => { if (d.signedUrl) S.urls[d.path] = d.signedUrl; });
-    }
+    }));
   }
 
   // ---------- Snap & AI ----------

@@ -1,5 +1,5 @@
 // TikTok Lead – halaman utama (V2: susun atur iPad/PC, menu ikut status, susunan)
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '/js/vendor/supabase-2.121.0.js';
 import * as WA from './tiktok-wa.js?v=16';
 import * as Senders from './tiktok-senders.js?v=2';
 
@@ -381,8 +381,10 @@ function initLiveMonitor() {
 // ---------- Mula ----------
 async function start() {
   try {
-    const { data: auth, error: ae } = await client.auth.getUser();
+    // V251: sesi dibaca dari telefon; hak akses tetap disahkan server (RLS) melalui profil
+    const { data: { session }, error: ae } = await client.auth.getSession(), auth = session;
     if (ae || !auth?.user) throw Error('Sila log masuk melalui dashboard.');
+    const teamP = client.rpc('tiktok_staff_names').then((x) => x, () => ({}));
     const { data: prof, error: pe } = await client.from('profiles').select('id,full_name,role,enabled,permissions').eq('id', auth.user.id).single();
     const tk = prof?.permissions && typeof prof.permissions === 'object' ? prof.permissions.tiktok : undefined;
     const okTk = prof?.role === 'owner' || (typeof tk === 'boolean' ? tk : prof?.role === 'sales_advisor');
@@ -390,12 +392,12 @@ async function start() {
     // V129: staff lain yang diberi akses TikTok Lead berfungsi sama seperti Sales Advisor dalam halaman ini.
     if (prof.role !== 'owner') prof.role = 'sales_advisor';
     me = prof; staff = [me];
-    const { data: team } = await client.rpc('tiktok_staff_names');
-    if (Array.isArray(team) && team.length) staff = team;
     if (me.role === 'owner') {
       for (const id of ['open-wa', 'open-staff', 'm-open-wa', 'm-open-staff', 'm-import', 'side-import', 'tools-wrap', 'side-cloud', 'm-cloud']) $(id).hidden = false;
     }
-    await WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), openAuto: () => { showView('wa'); const card = $('wa-auto-settings'); card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: 'start' }); }, senderName });
+    const waP = WA.init(client, me, { onSent: () => { loadCounts(); Senders.refresh(); }, onConfig: () => load(), openAuto: () => { showView('wa'); const card = $('wa-auto-settings'); card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: 'start' }); }, senderName });
+    const { data: team } = await teamP; if (Array.isArray(team) && team.length) staff = team;
+    await waP;
     setTitle(); setOn('tabs', 'data-tab', tab);
     await Promise.all([loadCounts(), load(), Senders.init(client)]);
     initLiveMonitor();

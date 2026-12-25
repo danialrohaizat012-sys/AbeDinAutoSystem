@@ -293,18 +293,12 @@ function nearest(lat,lng){let best=null;for(const l of allowedLocations()){const
 const optional = async q => { const r = await q; return r.error ? [] : (r.data || []); };   // jadual V73+ mungkin belum dipasang
 async function loadBase() {
   const c = S.client;
-  const [st, lc, py] = await Promise.all([
+  const own = q => S.owner ? q : q.eq("staff_id", S.me);
+  // V251: semua serentak (dulu 3 pusingan berturut)
+  const [st, lc, py, adv, lv, cl, sh, as, hol, cm, pf] = await Promise.all([
     c.from("attendance_settings").select("*").eq("id", 1).maybeSingle(),
     c.from("attendance_locations").select("*").order("created_at"),
     S.owner ? c.from("staff_pay").select("*") : c.from("staff_pay").select("*").eq("staff_id", S.me),
-  ]);
-  for (const r of [st, lc, py]) if (r.error) throw r.error;
-  S.settings = { work_start:"09:00", work_end:"18:00", work_days:[0,1,2,3,4,6], grace_min:10, ot_min_minutes:30, ot_offday_all:true, enforce_geofence:true, require_selfie:true,
-    ot_require_approval:false, ot_restday_mult:1.33, ot_ph_mult:2, break_min:0, allow_rest_punch:true, ...(st.data || {}) };
-  S.locs = lc.data || [];
-  S.pay = {}; (py.data || []).forEach(p => S.pay[p.staff_id] = p);
-  const own = q => S.owner ? q : q.eq("staff_id", S.me);
-  const [adv, lv, cl, sh, as, hol, cm] = await Promise.all([
     optional(own(c.from("staff_advances").select("*").neq("status", "cancelled"))),
     optional(own(c.from("staff_leaves").select("*").eq("status", "approved"))),
     optional(own(c.from("staff_claims").select("*").in("status", ["approved","paid"]))),
@@ -312,14 +306,19 @@ async function loadBase() {
     optional(own(c.from("attendance_staff").select("*"))),
     optional(c.from("attendance_holidays").select("*").order("day")),
     optional(own(c.from("staff_commissions").select("*").gte("pay_date", addDays(nowKey(), -400)).order("pay_date"))),
+    S.owner ? c.from("profiles").select("id,full_name,role,enabled").order("full_name") : null,
   ]);
+  for (const r of [st, lc, py, pf]) if (r?.error) throw r.error;
+  S.settings = { work_start:"09:00", work_end:"18:00", work_days:[0,1,2,3,4,6], grace_min:10, ot_min_minutes:30, ot_offday_all:true, enforce_geofence:true, require_selfie:true,
+    ot_require_approval:false, ot_restday_mult:1.33, ot_ph_mult:2, break_min:0, allow_rest_punch:true, ...(st.data || {}) };
+  S.locs = lc.data || [];
+  S.pay = {}; (py.data || []).forEach(p => S.pay[p.staff_id] = p);
   S.comm = cm;
   S.adv = adv; S.leaves = lv; S.claims = cl; S.shifts = sh;
   S.astaff = {}; as.forEach(a => S.astaff[a.staff_id] = a);
   S.holidays = {}; hol.forEach(h => S.holidays[h.day] = h);
   if (S.owner) {
-    const { data, error } = await c.from("profiles").select("id,full_name,role,enabled").order("full_name");
-    if (error) throw error; S.staff = data || [];
+    S.staff = pf.data || [];
   } else S.staff = [{ id:S.me, full_name:S.profile?.full_name || "Saya", role:S.profile?.role, enabled:true }];
 }
 async function loadPunches(fromKey, toKeyExcl) {
@@ -1558,21 +1557,21 @@ function csv() {
 /* ---------- muat & peristiwa ---------- */
 async function loadTab(silent) {
   try {
-    if (!S.settings) await loadBase();
     let a, b; const t = nowKey();
     if (S.tab === "today") [a, b] = [S.day, nextDay(S.day)];
     else if (["gaji","rekod","lulus","kalendar","grafik"].includes(S.tab)) [a, b] = monthRange(S.month);
     else if (S.tab === "tetapan") [a, b] = [S.week, addDays(S.week, 7)];
     else [a, b] = [t, nextDay(t)];
-    S.punches = S.tab === "tetapan" ? [] : await loadPunches(a, b);
-    let lo = a < t ? a : t, hi = b > addDays(t, 8) ? b : addDays(t, 8);
+    let wk = null, lo = a < t ? a : t, hi = b > addDays(t, 8) ? b : addDays(t, 8);
     if (S.tab === "gaji" && S.owner) {
       if (!S.wkDate) S.wkDate = nextPayday(4);
-      const [ws, we] = wkRange(S.wkDate); S.wkPunches = await loadPunches(ws, we);
+      const [ws, we] = wk = wkRange(S.wkDate);
       if (ws < lo) lo = ws; if (we > hi) hi = we;
     }
-    await loadAux(lo, hi);
-    if (S.owner || S.tab === "rekod") await loadRequests();
+    // V251: tetapan, punch, jadual dan permintaan dimuat serentak
+    const [, pu, wp] = await Promise.all([S.settings ? null : loadBase(), S.tab === "tetapan" ? [] : loadPunches(a, b), wk ? loadPunches(...wk) : null,
+      loadAux(lo, hi), S.owner || S.tab === "rekod" ? loadRequests() : null]);
+    S.punches = pu; if (wp) S.wkPunches = wp;
     S.err = "";
   } catch (e) { S.err = errMsg(e); }
   S.loaded = true;

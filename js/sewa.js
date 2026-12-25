@@ -420,15 +420,17 @@ export function mountSewa(host, ctx) {
 
   async function load() {
     S.error = '';
-    const { data, error } = await client.from('sewa_agreements')
-      .select('*').order('created_at', { ascending: false }).limit(500);
+    const [{ data, error }, k, l, check] = await Promise.all([
+      client.from('sewa_agreements').select('*').order('created_at', { ascending: false }).limit(500),
+      client.from('sewa_kereta').select('*').order('model'),
+      client.rpc('get_sewa_lokasi').then(x => x, () => ({})),
+      client.from('sewa_customer_verifications').select('agreement_id,identity_status,licence_status,rental_risk_status,notes,reviewed_at,reviewed_by'),
+    ]);
     if (error) S.error = /relation|does not exist|schema cache/i.test(error.message)
       ? 'Jadual Sewa belum wujud. Jalankan V60_SEWA_MIGRATION.sql dalam Supabase SQL Editor.' : error.message;
-    const k = await client.from('sewa_kereta').select('*').order('model');
     S.kereta = k.data || []; S.keretaErr = k.error ? k.error.message : '';
-    try { const l = await client.rpc('get_sewa_lokasi'); S.lokasi = Array.isArray(l.data) ? l.data : []; } catch { S.lokasi = []; }
+    S.lokasi = Array.isArray(l.data) ? l.data : [];
     S.rows = data || []; S.loaded = true;
-    const check = await client.from('sewa_customer_verifications').select('agreement_id,identity_status,licence_status,rental_risk_status,notes,reviewed_at,reviewed_by');
     S.verification = Object.fromEntries((check.data || []).map(v => [v.agreement_id, v]));
     if (check.error) S.vLoading = 'Pengesahan belum tersedia: ' + check.error.message;
     render();

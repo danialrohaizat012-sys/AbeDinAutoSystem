@@ -5,6 +5,13 @@
 //    Token disimpan melalui push_subscribe_fcm() (V185_PUSH_FCM.sql); Edge Function send-push hantar ke FCM.
 (function () {
   "use strict";
+  // V251: page dibuka terus dari simpanan telefon; bila server ada versi lebih baharu, service worker beritahu di sini.
+  navigator.serviceWorker?.addEventListener?.("message", e => {
+    if (e.data?.type !== "ada-versi-baharu" || document.getElementById("ada-versi")) return;
+    const b = document.createElement("button"); b.id = "ada-versi"; b.type = "button"; b.textContent = "🔄 Versi baharu sedia · Tekan untuk kemas kini";
+    b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));z-index:2147483000;border:0;border-radius:99px;padding:11px 18px;background:#f1c64c;color:#111;font:700 14px system-ui,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.45);max-width:92vw";
+    b.onclick = () => location.reload(); document.body?.append(b); setTimeout(() => b.remove(), 20000);
+  });
   const C = () => window.Capacitor;
   const native = () => !!C()?.isNativePlatform?.();
   const P = name => (C()?.isPluginAvailable?.(name) ? C().Plugins[name] : null);

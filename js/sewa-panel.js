@@ -1,7 +1,7 @@
 // Abe Din Auto – panel "Sewa" dalam dashboard.
 // V230: modul Sewa kini dalam projek Supabase utama yang sama dengan dashboard,
 // jadi panel ini terus guna sesi login dashboard (tiada sewa-bridge / projek berasingan).
-import { mountSewa } from './sewa.js?v=gabung1';
+import { mountSewa } from './sewa.js?v=laju1';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -19,9 +19,8 @@ export async function mountSewaPanel(host, opts = {}) {
     if (!client) throw new Error('Sambungan dashboard tiada.');
     const { data: { session } } = await client.auth.getSession();
     if (!session) throw new Error('Sila log masuk dashboard dahulu.');
-    const { data: role } = await client.rpc('sewa_role');
+    const [{ data: role }, { data: row }] = await Promise.all([client.rpc('sewa_role'), client.from('sewa_profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle()]);
     if (!role) throw new Error('Akaun anda dinyahaktifkan dalam Sewa. Minta Owner aktifkan di Sewa → 👤 Staff.');
-    const { data: row } = await client.from('sewa_profiles').select('id,full_name,role,enabled').eq('id', session.user.id).maybeSingle();
     const profile = row || { id: session.user.id, full_name: session.user.email, role, enabled: true };
     profile.role = role;
     host.innerHTML = '<div data-sewa-mod></div>';

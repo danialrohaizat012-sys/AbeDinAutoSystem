@@ -3,7 +3,7 @@ import { mountPayrollQueue } from "./payroll-handoff.mjs?v=2";
 // Cipta akaun log masuk baharu melalui Supabase Auth (klien sementara, sesi Owner tidak terjejas),
 // kemudian aktifkan profil melalui RPC staff_save. Senarai melalui RPC staff_list (lihat V66_STAFF_MIGRATION.sql).
 // UI dalam Shadow DOM supaya tidak bercampur dengan CSS sistem sedia ada.
-import { mountProfile, PROFILE_CSS, CATEGORY, EMP_TYPE, CONTRACT, completeness, LEAVE, CLAIM } from "./staff-profile.js?v=26";
+import { mountProfile, PROFILE_CSS, CATEGORY, EMP_TYPE, CONTRACT, completeness, LEAVE, CLAIM } from "./staff-profile.js?v=27";
 export const HUB_CSS = `.hub{display:grid;gap:12px;margin:4px 0 8px}.hub-h{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}.hub-h h3{margin:2px 0 0}
 .hub-q{display:flex;gap:8px;flex-wrap:wrap}.hq{font:inherit;font-weight:800;font-size:13px;min-height:40px;padding:0 14px;border-radius:12px;border:0;cursor:pointer;color:#fff;background:var(--c,#64748b);box-shadow:0 4px 14px color-mix(in srgb,var(--c,#64748b) 35%,transparent)}.hq.c-go{color:#1b1406}
 .hub-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:12px;align-items:start}
@@ -87,7 +87,7 @@ const fmt = s => { if (!s) return "belum pernah"; const d = new Date(s); return 
 const MENUS = [["inventory","Inventori"],["suppliers","Pembekal"],["pemeriksaan","Pemeriksaan"],["kehadiran","Kehadiran"],["puspakom","Puspakom"],["runner","Runner"],["belanja","Perbelanjaan"],["serahan","Semakan Serahan"],["sales","Jualan"],["customers","Pelanggan"],["kalkulator","Kalkulator Loan"],["applications","Permohonan"],["sewa","Sewa"],["reports","Laporan"],["tiktok","TikTok Lead"]];
 function defPerm(role, page) { if (role === "owner") return true; if (role === "operations" && ["sales", "customers", "reports"].includes(page)) return false; if (page === "runner" && !["operations", "sales_advisor"].includes(role)) return false; if (page === "tiktok" && role !== "sales_advisor") return false; return true; }
 function canPage(u, page) { if (u.role === "owner") return true; const v = u.permissions && typeof u.permissions === "object" ? u.permissions[page] : undefined; return typeof v === "boolean" ? v : defPerm(u.role, page); }
-const SUPA_ESM = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+const SUPA_ESM = "/js/vendor/supabase-2.121.0.js";
 
 import { mountHRDashboard } from "./hr-dashboard.mjs?v=hr6-staging";
 import { mountHRAssistant } from "./hr-assistant.mjs?v=hr6-staging";
@@ -105,17 +105,18 @@ export function mountStaff(host, ctx) {
   const $ = s => root.querySelector(s);
 
   async function load() {
-    const { data, error } = await client.rpc("staff_list");
+    // V251: serentak (dulu 3 pusingan)
+    const [{ data, error }, hr, il, ic, ia] = await Promise.all([client.rpc("staff_list"),
+      client.from("staff_hr").select("staff_id,staff_code,ic_no,phone,address,dob,gender,emergency_name,emergency_phone,join_date,position,department,category,employment_type,contract_status,bank_name,bank_account,epf_no,socso_no,photo_path,ic_photo_path"),
+      client.from("staff_leaves").select("*").eq("status", "pending").order("date_from"),
+      client.from("staff_claims").select("*").eq("status", "pending").order("claim_date"), client.from("staff_advances").select("*").eq("status", "requested").order("created_at")]);
     if (error) {
       S.rows = [];
       S.err = /staff_list|function/i.test(error.message) && /not find|does not exist|schema cache/i.test(error.message)
         ? "Fungsi staff belum dipasang. Jalankan V66_STAFF_MIGRATION.sql dalam Supabase SQL Editor."
         : "Gagal memuatkan staff: " + error.message;
     } else { S.rows = data || []; S.err = ""; }
-    const hr = await client.from("staff_hr").select("staff_id,staff_code,ic_no,phone,address,dob,gender,emergency_name,emergency_phone,join_date,position,department,category,employment_type,contract_status,bank_name,bank_account,epf_no,socso_no,photo_path,ic_photo_path");
     S.hr = {}; (hr.data || []).forEach(h => S.hr[h.staff_id] = h);
-    const [il, ic, ia] = await Promise.all([client.from("staff_leaves").select("*").eq("status", "pending").order("date_from"),
-      client.from("staff_claims").select("*").eq("status", "pending").order("claim_date"), client.from("staff_advances").select("*").eq("status", "requested").order("created_at")]);
     S.inbox = { leaves: il.data || [], claims: ic.data || [], adv: ia.data || [] };
     const paths = [...Object.values(S.hr).map(h => h.photo_path), ...S.inbox.claims.map(c => c.receipt_path), ...S.inbox.leaves.map(l => l.attachment_path)].filter(Boolean);
     if (paths.length) { const { data: u } = await client.storage.from("staff-docs").createSignedUrls(paths, 3600); (u || []).forEach(x => { if (x.signedUrl) S.urls[x.path] = x.signedUrl; }); }

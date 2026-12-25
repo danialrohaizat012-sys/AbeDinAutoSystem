@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ms">
-<head><script src="/js/native-app.js?v=4"></script>
+<head><script src="/js/native-app.js?v=5"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Resit Bayaran – Abe Din Auto</title>
+<title>Resit Bayaran – Abe Din Auto</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta property="og:title" content="Resit Bayaran – Abe Din Auto">
@@ -53,7 +53,7 @@ h1{margin:0 0 4px;font-size:20px;letter-spacing:.06em;color:#f5c400}
   <div class="foot">Abe Din Auto · 011-5636 6925 · <a href="https://abedinauto.my">abedinauto.my</a></div>
 </div>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '/js/vendor/supabase-2.121.0.js';
 import { buildSaleReceiptPdf } from './js/resit-pdf.js?v=5';
 import { buildSaleInvoicePdf } from './js/invois-pdf.js?v=7';
 import { mountSignaturePad } from './js/do-esign.mjs?v=9';

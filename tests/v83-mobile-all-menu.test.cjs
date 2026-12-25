@@ -37,5 +37,5 @@ test('fresh assets and service worker prioritize latest JS',()=>{
  assert.match(html,/admin-menu\.css\?v=\d+(?:\.\d+)*/);
  const sw=fs.readFileSync(path.resolve(__dirname,'../service-worker.js'),'utf8');
  assert.match(sw,/const C='abe-din-v\d+-\d+'/);
- assert.match(sw,/u\.pathname\.endsWith\('\.js'\)\|\|u\.pathname\.endsWith\('\.css'\)/);
+ assert.match(sw,/const code=\/\\\.\(m\?js\|css\)\$\/\.test\(u\.pathname\)/);
 });

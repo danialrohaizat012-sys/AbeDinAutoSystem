@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ms"><head><meta charset="utf-8"><script src="/js/native-app.js?v=4"></script><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<html lang="ms"><head><meta charset="utf-8"><script src="/js/native-app.js?v=5"></script><meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0e0e0e"><title>WhatsApp – Abe Din Auto</title>
 <script>/* Ikut tema sistem (localStorage ada_theme / ada_theme2, sama seperti dashboard) */
 (function(){function ap(){try{var h=document.documentElement,t2=localStorage.getItem('ada_theme2')||'',TT={asal:0,terang:1,arang:0,malam:0,kabus:1,korporat:1,minimal:1,ungu:1,wabi:1};
 h.classList.toggle('ada-light',t2 in TT?!!TT[t2]:localStorage.getItem('ada_theme')==='light');
 if(t2 in TT&&t2!=='asal'&&t2!=='terang')h.dataset.adaTheme=t2;else delete h.dataset.adaTheme;}catch(e){}}
 ap();addEventListener('storage',function(e){if(e.key==='ada_theme'||e.key==='ada_theme2')ap()});addEventListener('pageshow',ap);})();</script>
-<link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="js/vendor/supabase-2.121.0.js"><link rel="modulepreload" href="js/wa-manager.js?v=39">
+<link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="js/vendor/supabase-2.121.0.js"><link rel="modulepreload" href="js/wa-manager.js?v=40">
 <script src="js/shadow-theme.js?v=4"></script><link rel="icon" href="icon-admin-32.png">
 <style>
 :root{--bg:#0e0e0e;--side:#141414;--card:#1b1b1b;--card2:#222;--ln:#2e2e2e;--tx:#f2f2f2;--mut:#9a9a9a;--y:#fbd748;--ok:#3ecf6e;--bad:#ff6b6b;--warn:#ffb547;--ink:#111;--hov:#1f1f1f;--inp:#111;--av:#2b2b2b;--min:#2a2a2a;--okln:#1f5a35;--badln:#5a2a2a;--warnln:#5a4520;color-scheme:dark}
@@ -107,5 +107,5 @@ img.qr{width:260px;max-width:100%;background:#fff;border-radius:10px;padding:8px
  <div id="nav"></div><div class="me" id="who"></div></aside>
  <main id="main"><p class="mut">Memuatkan…</p></main>
 </div>
-<script type="module" src="js/wa-manager.js?v=39"></script>
+<script type="module" src="js/wa-manager.js?v=40"></script>
 </body></html>

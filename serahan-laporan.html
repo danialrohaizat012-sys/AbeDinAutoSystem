@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="ms">
-<head><script src="/js/native-app.js?v=4"></script>
+<head><script src="/js/native-app.js?v=5"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Laporan Semakan Serahan · Abe Din Auto</title>
+<title>Laporan Semakan Serahan · Abe Din Auto</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <link rel="icon" href="/icon-32.png">
 <style>
 *{box-sizing:border-box}
@@ -39,8 +39,8 @@ li small{display:block;color:#b3261e;font-size:12.5px}
 <div class="top"><img src="/assets/embedded-300045c966fa.png" alt="Abe Din Auto"><b>Laporan Semakan Serahan<small>ABE DIN AUTO · Kubang Kerian, Kota Bharu</small></b><button class="btn" id="pr" hidden>Cetak / Simpan PDF</button></div>
 <main id="main"><div class="box">Memuatkan laporan…</div></main>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SECTIONS } from './js/serahan.js?v=8';
+import { createClient } from '/js/vendor/supabase-2.121.0.js';
+import { SECTIONS } from './js/serahan.js?v=11';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = d => { if (!d) return "-"; const x = new Date(d); return isNaN(x) ? "-" : x.toLocaleDateString("ms-MY", { day: "numeric", month: "long", year: "numeric" }); };

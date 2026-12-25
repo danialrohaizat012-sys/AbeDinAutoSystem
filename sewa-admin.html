@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ms">
-<head><script src="/js/native-app.js?v=4"></script>
+<head><script src="/js/native-app.js?v=5"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Admin Sewa – Abedin Car Rental</title>
+<title>Admin Sewa – Abedin Car Rental</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#080b0c">
 <link rel="icon" href="icon-32.png">
@@ -70,8 +70,8 @@ button{max-width:100%;overflow-wrap:anywhere}
   <div id="host"></div>
 </div>
 <script type="module">
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { mountSewa } from './js/sewa.js?v=gabung1';
+import { createClient } from '/js/vendor/supabase-2.121.0.js';
+import { mountSewa } from './js/sewa.js?v=laju1';
 const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
   { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'acr-sewa-admin' } });
 const $ = id => document.getElementById(id);

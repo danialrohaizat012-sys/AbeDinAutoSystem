@@ -1,4 +1,4 @@
-<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AbeDin Auto | Portal Ejen V20</title><style>
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AbeDin Auto | Portal Ejen V20</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js"><style>
 :root{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color-scheme:dark;--bg:#0c1119;--surface:#151e2a;--line:#2d3c4b;--text:#f5f8fc;--muted:#a5b6c7;--accent:#48b7bb}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse 80% 45% at 50% -15%,#1b4c58 0%,transparent 75%),var(--bg);color:var(--text);line-height:1.5}
 main{width:min(100% - 32px,960px);margin:0 auto;padding:clamp(22px,5vw,52px) 0 64px}
@@ -24,7 +24,7 @@ section[hidden],[hidden]{display:none!important}
 <button id="refresh" hidden>Muat Semula</button><p id="status" role="status" aria-live="polite"></p>
 <section id="leads"></section><section id="commissions" hidden></section><section id="payouts" hidden></section>
 </main><script type="module">
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {createClient} from '/js/vendor/supabase-2.121.0.js';
 import {createV20AgentData} from './js/agent-v20-data.mjs';
 const client=createClient('https://buzpdyvvoiqgbeventwm.supabase.co','sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
 const api=createV20AgentData(client);

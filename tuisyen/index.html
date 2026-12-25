@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tuition Centre Command Center</title>
+<title>Tuition Centre Command Center</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <meta name="description" content="Sistem pengurusan pusat tuisyen: yuran, kehadiran, prestasi, laporan hujung bulan dan portal ibu bapa dalam satu skrin.">
 <meta name="theme-color" content="#1d2f9e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -447,7 +447,7 @@ tr.off td{opacity:.55}
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});
 </script>
 <script type="module">
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {createClient} from '/js/vendor/supabase-2.121.0.js';
 const sb=window.__TU_SB__||createClient('https://buzpdyvvoiqgbeventwm.supabase.co','sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',{auth:{storageKey:'tu-auth',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 
 const BLN=['Januari','Februari','Mac','April','Mei','Jun','Julai','Ogos','September','Oktober','November','Disember'];

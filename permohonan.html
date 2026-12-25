@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ms">
-<head><script src="/js/native-app.js?v=4"></script>
+<head><script src="/js/native-app.js?v=5"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Borang Permohonan Pembeli Kereta</title>
+<title>Borang Permohonan Pembeli Kereta</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -1039,7 +1039,7 @@ showStep((() => { try { return +sessionStorage.getItem(KEY + '-step') || 0; } ca
 </script>
 <script type="module">
 // Baca Tetapan dan sediakan fungsi simpan permohonan dalam Supabase.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from '/js/vendor/supabase-2.121.0.js';
 const client = createClient('https://buzpdyvvoiqgbeventwm.supabase.co', 'sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0',
   { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'ada-public-form' } });
 window.submitBuyerApplication = async (details, pin) => {

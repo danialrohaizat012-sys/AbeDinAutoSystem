@@ -1,4 +1,25 @@
-const C='abe-din-v212-1';const AS=['/abe-din-otw.webp','/catalogue-hero-showroom.webp','/abe-din-logo.png','/icon-192.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(AS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;if((u.pathname.endsWith('.js')||u.pathname.endsWith('.css'))&&u.searchParams.has('v')){/* V157: rangkaian dahulu (cache HTTP pelayar masih laju); cache SW hanya bila offline. Elak fail lama melekat jika ?v= lupa dinaikkan */e.respondWith(fetch(e.request).then(x=>{if(x.ok){const y=x.clone();caches.open(C).then(c=>c.put(e.request,y))}return x}).catch(()=>caches.match(e.request)));return}if(u.pathname.endsWith('.js')||u.pathname.endsWith('.css')){e.respondWith(fetch(e.request,{cache:'no-store'}).then(x=>{if(x.ok){const y=x.clone();caches.open(C).then(c=>c.put(e.request,y))}return x}).catch(()=>caches.match(e.request)));return}if(e.request.mode==='navigate'){e.respondWith(fetch(e.request.url,{cache:'no-store',credentials:'same-origin'}).then(x=>x.ok||x.type==='opaqueredirect'?x:fetch(e.request)).catch(()=>fetch(e.request).catch(()=>caches.match('/'))));return}e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(x=>{if(x.ok){const y=x.clone();caches.open(C).then(c=>c.put(e.request,y))}return x})))})
+const C='abe-din-v251-1';const AS=['/abe-din-otw.webp','/catalogue-hero-showroom.webp','/abe-din-logo.png','/icon-192.png'];self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(AS)).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+/* V251: LAJU. Fail js/css ber-?v= dan library: terus dari simpanan telefon, dikemas kini di belakang (jika ?v= lupa dinaikkan, bukaan seterusnya dapat fail baharu).
+   Halaman: tunggu rangkaian sekejap (400 ms); jika lambat, papar simpanan dahulu dan beritahu halaman bila ada versi baharu. */
+const put=(k,x)=>{if(x.ok&&!x.redirected&&x.type==='basic'){const y=x.clone();return caches.open(C).then(c=>c.put(k,y)).catch(()=>{})}};
+async function asset(e){const r=e.request,u=new URL(r.url),hit=await caches.match(r);
+ if(hit&&u.pathname.startsWith('/js/vendor/'))return hit;
+ const net=fetch(r).then(async x=>{await put(r,x);if(x.ok&&u.search){const c=await caches.open(C);for(const k of await c.keys(r,{ignoreSearch:true}))if(k.url!==r.url&&k.url.split('?')[0]===r.url.split('?')[0])await c.delete(k)}return x});
+ if(hit){e.waitUntil(net.catch(()=>{}));return hit}
+ return net}
+async function page(e){const u=new URL(e.request.url),key=u.origin+u.pathname,c=await caches.open(C),hit=await c.match(key),old=hit&&hit.clone();let served=false;
+ const net=fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'}).then(async x=>{if(x.redirected)return Response.redirect(x.url,302);const y=x.clone();if(x.ok){const t=await y.text();if(served&&old&&await old.text()!==t){const cl=await self.clients.get(e.resultingClientId);cl?.postMessage({type:'ada-versi-baharu'})}
+  await c.put(key,new Response(t,{headers:{'content-type':x.headers.get('content-type')||'text/html; charset=utf-8'}}))}return x});
+ e.waitUntil(net.catch(()=>{}));
+ if(!hit)return net.catch(()=>fetch(e.request)).catch(async()=>(await caches.match('/'))||Response.error());
+ const slow=new Promise(r=>setTimeout(()=>r(null),400));
+ const first=await Promise.race([net.catch(()=>null),slow]);if(first&&(first.ok||first.status===302||first.status===404))return first;served=true;return hit}
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname==='/service-worker.js')return;
+ const code=/\.(m?js|css)$/.test(u.pathname);
+ if(code&&(u.searchParams.has('v')||u.pathname.startsWith('/js/vendor/'))){e.respondWith(asset(e));return}
+ if(code){e.respondWith(fetch(e.request,{cache:'no-cache'}).then(x=>{put(e.request,x);return x}).catch(()=>caches.match(e.request)));return}
+ if(e.request.mode==='navigate'){e.respondWith(page(e));return}
+ e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(x=>{put(e.request,x);return x})))});
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={title:'Abe Din Auto',body:e.data?e.data.text():''}}
 const page=d.page==='staff'?'settings':(d.page||'dashboard');
 e.waitUntil(self.registration.showNotification(d.title||'Abe Din Auto',{body:d.body||'',icon:'/icon-192.png',badge:'/icon-192.png',tag:'ada-'+(d.id||Date.now()),renotify:true,vibrate:[80,40,80],data:{url:page==='ejen'?'/agent.html':page==='tiktok'?'/tiktok-leads.html':'/app.html?admin=1&page='+encodeURIComponent(page)}}))});

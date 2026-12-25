@@ -4,8 +4,8 @@ import { mountSignaturePad, slipSignaturesHtml, bindSlipSignatures, loadRecordSi
 // Abe Din Auto – "Profil Saya": layan diri untuk setiap staff yang log masuk.
 // Ringkasan, mohon cuti, slip gaji, tuntutan (claim) dengan resit, mohon advance, kemas kini maklumat sendiri.
 // Data & kebenaran: V73_STAFF_HR.sql + V74_STAFF_SELF_SERVICE.sql. Slip gaji dikira oleh computeSlip() (kehadiran.js).
-import { CSS, HUB_CSS } from "./staff.js?v=40";
-import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=26";
+import { CSS, HUB_CSS } from "./staff.js?v=41";
+import { PROFILE_CSS, CATEGORY, EMP_TYPE, LEAVE, CLAIM, leaveEntitle, loadAttendanceAssignment } from "./staff-profile.js?v=27";
 import { slipHtml, printSlip, rm, monthName } from "./slip.js?v=2";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -46,7 +46,7 @@ async function shrink(file) {
 
 import { mountKpi } from "./hr-kpi.mjs?v=1";
 
-import { mountLetters } from "./hr-letters.mjs?v=5";
+import { mountLetters } from "./hr-letters.mjs?v=6";
 
 import { mountDiscipline } from "./hr-discipline.mjs?v=1";
 import { mountAssets } from "./hr-assets.mjs?v=1";
@@ -61,12 +61,13 @@ export function mountStaffMe(host, ctx) {
   const say = (t, c) => { S.msg = t; S.cls = c || ""; const m = app.querySelector("#mmsg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } };
 
   async function load() {
+    const attP = loadAttendanceAssignment(client,uid,me);
     const r = await Promise.all([client.from("staff_hr").select("*").eq("staff_id", uid).maybeSingle(), client.from("staff_pay").select("*").eq("staff_id", uid).maybeSingle(),
       client.from("attendance_settings").select("work_days").eq("id", 1).maybeSingle(),
       client.from("staff_leaves").select("*").eq("staff_id", uid).order("date_from", { ascending: false }),
       client.from("staff_claims").select("*").eq("staff_id", uid).order("claim_date", { ascending: false }),
       client.from("staff_advances").select("*").eq("staff_id", uid).order("created_at", { ascending: false })]);
-    S.attendance = await loadAttendanceAssignment(client,uid,me);
+    S.attendance = await attP;
     const e = r.find(x => x.error)?.error;
     S.err = e ? (/does not exist|schema cache/i.test(e.message) ? "Pangkalan data Profil belum lengkap (V73/V74)." : e.message) : "";
     S.hr = r[0].data || {}; S.pay = r[1].data; S.settings = r[2].data || { work_days: [0, 1, 2, 3, 4, 6] };
@@ -81,7 +82,7 @@ export function mountStaffMe(host, ctx) {
     const month = S.month;
     S.slipBusy = true; S.slipErr = ""; S.slip = null; S.payroll = null; render();
     try {
-      const m = await import("./kehadiran.js?v=35");
+      const m = await import("./kehadiran.js?v=36");
       const result = await loadPayrollSlip({client,profile:me,staffId:uid,month,computeSlip:m.computeSlip});
       if (S.slipToken !== token) return;
       S.payroll = result; S.slip = result.kind === "estimate" ? result.slip : null; S.sigs = {};

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ms"><head><meta charset="utf-8"><script src="/js/native-app.js?v=4"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Auto Post Group · AbeDin Auto</title><meta name="theme-color" content="#101419"><link rel="icon" href="icon-admin-32.png">
+<html lang="ms"><head><meta charset="utf-8"><script src="/js/native-app.js?v=5"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Auto Post Group · AbeDin Auto</title><link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="/js/vendor/supabase-2.121.0.js"><meta name="theme-color" content="#101419"><link rel="icon" href="icon-admin-32.png">
 <script>(function(){try{let t=localStorage.getItem('ada_theme2')||'',light=['terang','kabus','korporat','minimal','wabi'].includes(t)||(!t&&localStorage.getItem('ada_theme')==='light');document.documentElement.classList.toggle('light',light)}catch(e){}})()</script>
 <link rel="stylesheet" href="css/group-posting.css?v=1">
 </head><body>
@@ -42,7 +42,7 @@
 <label class="check"><input id="status-confirm" type="checkbox" required> Saya mengesahkan status ini benar. Jika posting telah dihantar, saya telah menyemaknya di Facebook.</label>
 <div class="dialog-actions"><button type="button" data-close="status-dialog">Batal</button><button class="primary" type="submit">Simpan rekod</button></div><p class="form-error" id="status-error" role="alert"></p></form></dialog>
 <script type="module">
-import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import {createClient} from '/js/vendor/supabase-2.121.0.js';
 import {mountGroupPosting} from './js/group-posting.mjs?v=1';
 const client=createClient('https://buzpdyvvoiqgbeventwm.supabase.co','sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0');
 mountGroupPosting(client);
