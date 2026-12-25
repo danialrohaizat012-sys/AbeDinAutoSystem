@@ -30,9 +30,9 @@ const tagOf = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').r
 let me = null, isOwner = false, view = 'dashboard', sessions = [], sessAi = {}, templates = [], staff = [], timer = null, qrTimer = null;
 const autoSynced = new Set(); let hooksChecked = false;
 
-async function api(action, body = {}) {
+async function api(action, body = {}, fn = 'wa-manager') {
   const { data: { session } } = await client.auth.getSession();
-  const r = await fetch(SB + '/functions/v1/wa-manager', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (session?.access_token || ''), apikey: KEY }, body: JSON.stringify({ action, ...body }) });
+  const r = await fetch(SB + '/functions/v1/' + fn, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (session?.access_token || ''), apikey: KEY }, body: JSON.stringify({ action, ...body }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Ralat ' + r.status);
   return j;
@@ -225,7 +225,7 @@ async function fetchChat(id, row) {
   const { data: c } = await cp; if (!c) return { c: null };
   const m = await fetchMsgs(c); return { c, msgs: m.data, error: m.error };
 }
-// V248: balasan staff terus muncul dalam chat; penghantaran (server papar "sedang menaip" beberapa saat) berjalan di belakang, satu demi satu ikut turutan.
+// V248: balasan staff terus muncul dalam chat; penghantaran (di wa-reply) berjalan di belakang, satu demi satu ikut turutan.
 const outbox = new Map(); // id kontak -> [{ text, at, state: 'hantar'|'gagal', err, seen }]
 const sending = new Set();
 function pendingFor(id, msgs) { // sembunyikan yang barisnya sudah ada dalam pangkalan data (elak nampak dua kali)
@@ -239,12 +239,14 @@ function queueSend(c, text) {
   repaint(c.id); const th = $('ix-th'); if (th) th.scrollTop = th.scrollHeight;
   drain(c);
 }
+let warmAt = 0;
+function warmReply() { if (Date.now() - warmAt < 60000) return; warmAt = Date.now(); api('ping', { ping: true }, 'wa-reply').catch(() => {}); } // server siap sedia sebelum Hantar ditekan
 async function drain(c) {
   if (sending.has(c.id)) return; sending.add(c.id);
   try {
     for (let o; (o = (outbox.get(c.id) || []).find((x) => x.state === 'hantar'));) {
       try {
-        await api('reply', { session: c.session, chat_id: c.chat_id, text: o.text });
+        await api('reply', { contact: c.id, text: o.text }, 'wa-reply'); // V249: terus hantar, tanpa "sedang menaip"
         if (ixSel?.id === c.id) await openChat(c.id, true).catch(() => {});
         const q = outbox.get(c.id); q.splice(q.indexOf(o), 1);
       } catch (e) { o.state = 'gagal'; o.err = e.message || String(e); }
@@ -351,6 +353,7 @@ function buildChat(c, headOnly) {
   if (headOnly) { ir.querySelector('.hd')?.replaceWith(hd); return; } // kekalkan kotak taip & papan kekunci
   const th = mk('div', 'thread'); th.id = 'ix-th'; th.dataset.id = c.id;
   const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 2; ta.placeholder = 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
+  ta.addEventListener('focus', warmReply); warmReply();
   const tp = mk('select'); const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
   for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tp.append(o); }
   tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; };
