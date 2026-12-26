@@ -1,0 +1,28 @@
+-- FOR LOCAL SYNTHETIC PROJECT ONLY; never use linked db push.
+create schema abedin_crm;
+create table public.profiles(id uuid primary key,role text not null,enabled boolean not null);
+alter table public.profiles enable row level security;
+create policy profile_self_read on public.profiles for select to authenticated using(id=auth.uid());
+revoke all on public.profiles from public,anon,authenticated;
+grant select(id,role,enabled) on public.profiles to authenticated;
+grant select,insert on public.profiles to service_role;
+create table public.vehicles(id uuid primary key,vehicle_id text,model text,model_year integer,status text,catalogue_status text,is_published boolean,withdrawn_at timestamptz,created_at timestamptz,acquisition_type text,purchase_cost numeric,asking_price numeric,cost_transfer numeric,cost_puspakom numeric,cost_transport numeric,cost_agent_commission numeric);
+create table public.sales(id uuid primary key,vehicle_id uuid,status text,sold_at timestamptz);
+create table public.vehicle_cost_items(id uuid primary key,vehicle_id uuid,category text,label text,amount numeric,cost_date date);
+create table public.checklist_inspections(id text primary key,vehicle_id text,kos numeric,status text,updated_at timestamptz);
+create table public.wa_sessions(session text primary key);
+create table public.wa_contacts(id uuid primary key,session text,chat_id text,phone text,opted_out boolean,sold_at timestamptz,last_in_at timestamptz,last_msg_at timestamptz,stage text,ai_temp text);
+create table public.wa_messages(id uuid primary key,session text,chat_id text,direction text,body text,created_at timestamptz);
+create table abedin_crm.crm_leads(id uuid primary key,version integer,car text,budget numeric,assigned_to uuid,stage text,phone text,updated_at timestamptz);
+alter table public.vehicles enable row level security;
+alter table public.sales enable row level security;
+alter table public.vehicle_cost_items enable row level security;
+alter table public.checklist_inspections enable row level security;
+alter table public.wa_sessions enable row level security;
+alter table public.wa_contacts enable row level security;
+alter table public.wa_messages enable row level security;
+alter table abedin_crm.crm_leads enable row level security;
+revoke all on all tables in schema abedin_crm from public,anon,authenticated;
+grant usage on schema abedin_crm to service_role;
+revoke all on public.vehicles,public.sales,public.vehicle_cost_items,public.checklist_inspections,public.wa_sessions,public.wa_contacts,public.wa_messages from public,anon,authenticated;
+grant select,insert on public.vehicles,public.sales,public.vehicle_cost_items,public.checklist_inspections,public.wa_sessions,public.wa_contacts,public.wa_messages,abedin_crm.crm_leads to service_role;

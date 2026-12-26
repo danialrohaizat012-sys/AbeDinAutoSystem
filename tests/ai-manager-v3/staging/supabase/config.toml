@@ -1,0 +1,22 @@
+project_id = "abedin-ai-v3-local-synthetic"
+[api]
+enabled = true
+port = 55431
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+[db]
+port = 55432
+shadow_port = 55430
+major_version = 17
+[studio]
+enabled = true
+port = 55433
+[auth]
+enabled = true
+site_url = "http://localhost:8803"
+enable_signup = false
+[auth.email]
+enable_signup = false
+[functions.ai-manager-v3]
+verify_jwt = false

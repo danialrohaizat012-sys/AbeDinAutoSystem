@@ -1,0 +1,34 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Command Center V3 • Staging</title><style>
+:root{color-scheme:dark;background:#15161d;color:#f7f7fa;font:16px system-ui}body{max-width:900px;margin:auto;padding:16px}h1{font-size:1.5rem}h2{color:#facc15}section,form{background:#242630;border:1px solid #444752;border-radius:16px;margin:12px 0;padding:16px}label{display:block;margin:8px 0}input,button{font:inherit;padding:10px;border-radius:8px;box-sizing:border-box;max-width:100%}input{width:100%;background:#101116;color:#fff;border:1px solid #666}button{background:#facc15;color:#15161d;font-weight:700;border:0;margin:6px 0}article{padding:12px 0;border-bottom:1px solid #444752}small{display:block;color:#c2c7d5}p{overflow-wrap:anywhere}.tag{color:#facc15}</style></head><body>
+<h1>AI Command Center V3</h1><p class="tag">STAGING LOKAL • DATA REKAAN • tiada hantar WhatsApp / ubah stok</p>
+<form id="login"><h2>Log masuk akaun ujian sahaja</h2><label>Local publishable key<input id="key" autocomplete="off" required></label><label>E-mel ujian<input id="email" type="email" autocomplete="off" required></label><label>Kata laluan ujian<input id="password" type="password" autocomplete="off" required></label><button type="submit">Buka laporan</button></form><p id="status" role="status">Tiada sesi.</p>
+<section><h2>AI Pengurus Stok</h2><div id="stock"></div><h3>Semak preparation / kos</h3><div id="prep"></div><h3>Permintaan 30 hari</h3><div id="demand"></div></section>
+<section><h2>AI Sales Manager</h2><p>Maksimum 10 calon. Semua kelulusan ialah semakan draf sahaja.</p><div id="sales"></div></section>
+<script type="module">
+const api='http://127.0.0.1:55431',origin=location.origin;let auth=null,pub=null;
+const el=id=>document.getElementById(id);const add=(to,tag,s)=>{const e=document.createElement(tag);e.textContent=s;to.append(e);return e};
+const money=n=>n==null?'Belum lengkap':'RM'+Number(n).toLocaleString('ms-MY',{minimumFractionDigits:2});
+const clear=()=>['stock','prep','demand','sales'].forEach(id=>el(id).replaceChildren());
+async function request(payload){
+ const r=await fetch(api+'/functions/v1/ai-manager-v3',{method:'POST',headers:{Authorization:'Bearer '+auth,apikey:pub,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const j=await r.json();if(!r.ok)throw Error(j.code||'FAILED');return j;
+}
+function show(report){
+ clear();
+ for(const v of report.stock){const a=add(el('stock'),'article','');add(a,'strong',v.ref+' · '+v.model+' '+(v.year??''));add(a,'p',(v.recordAgeDays??'Tidak diketahui')+' hari sejak rekod; kos '+money(v.recordedCost)+' · harga '+money(v.price));add(a,'p','Untung langsung anggaran '+money(v.profit)+' · harga sasaran '+report.margin+'% atas modal '+money(v.minPrice));add(a,'small','Ready belum disahkan. '+v.action)}
+ for(const v of report.preparationReview)add(el('prep'),'p',v.ref+' · '+v.model+' · semak kesiapan dan kos.');
+ for(const d of report.replenishment)add(el('demand'),'p',d.model+' · '+d.sold30+' rekod sold · '+d.available+' tersedia dalam sistem.');
+ for(const l of report.sales){
+  const a=add(el('sales'),'article','');add(a,'strong','Lead '+l.id.slice(-6)+' · '+l.stage+' · '+l.temperature);add(a,'p','Model '+l.model+' · '+l.age+' hari sejak mesej masuk; stok untuk semakan: '+(l.matches.map(v=>v.ref).join(', ')||'tiada'));
+  add(a,'p','Draf: Salam, masih mencari kereta? Staf boleh semak model dan pilihan masa melihat kereta.');
+  const button=add(a,'button','Semak kelulusan draf');button.onclick=async()=>{button.disabled=true;try{const r=await request({action:'check_approval',token:l.approvalToken});add(a,'small',r.checked&&r.execution===false?'Draf disemak: '+r.leadId.slice(-6)+' v'+r.version+' — tiada tindakan dihantar.':'Kelulusan tidak disahkan.')}catch(e){add(a,'small','Semakan gagal / data berubah; muat semula laporan.');button.disabled=false}}
+ }
+}
+el('login').onsubmit=async ev=>{
+ ev.preventDefault();clear();auth=null;pub=null;el('status').textContent='Mengesahkan akaun ujian…';
+ if(origin!=='http://localhost:8803'){el('status').textContent='Buka preview melalui localhost:8803 sahaja.';return;}
+ const key=el('key').value,email=el('email').value,password=el('password').value;el('password').value='';
+ if(!email.endsWith('@example.invalid')){el('status').textContent='Akaun sintetik @example.invalid sahaja.';return;}
+ try{const r=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email,password})});const j=await r.json();if(!r.ok||!j.access_token)throw Error('LOGIN_FAILED');pub=key;auth=j.access_token;const out=await request({action:'report'});show(out.report);el('status').textContent=out.report.warning}catch(e){auth=null;pub=null;clear();el('status').textContent='Akses / laporan ditolak: '+e.message;}
+};
+</script></body></html>
