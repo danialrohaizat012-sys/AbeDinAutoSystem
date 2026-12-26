@@ -54,7 +54,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN, mulaNamaLain, ayatTolak, sudahTerang, buangTolak, tanyaLayak, NOTA_SUDAH_TERANG, ayatTerus } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN, mulaNamaLain, ayatTolak, sudahTerang, buangTolak, tanyaLayak, NOTA_SUDAH_TERANG, ayatTerus, soalanNama } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -567,7 +567,7 @@ ${await stockText()}`;
         out.kereta = []; out.cadang_stok = false;
       }
     }
-    out.reply = checked;
+    out.reply = terang && !namaLain && takLayak(out) ? soalanNama(checked) : checked; // V266
   }
   let borang = false; // V247
   if (!personal && !takLayak(out) && perluBorang(out.dokumen, false)) {
