@@ -12,7 +12,7 @@ begin
     E'\nPulang: ' || to_char(new.pulang_tarikh, 'DD/MM/YYYY') || ' ' || to_char(new.pulang_masa, 'HH24:MI') || ', ' || new.pulang_lokasi ||
     coalesce(E'\nTujuan: ' || nullif(trim(new.tujuan_sewa), ''), '') ||
     coalesce(E'\nPilihan bayaran: ' || case new.pilihan_bayaran when 'penuh' then 'Bayar Penuh' when 'deposit' then 'Deposit Dahulu' end, '') ||
-    coalesce(E'\nHarga agen kepada pelanggan: ' || public.notif_rm(new.harga_jual_agen), '') ||
+    case when new.harga_jual_agen is not null then E'\nHarga agen kepada pelanggan: ' || public.notif_rm(new.harga_jual_agen) else '' end ||
     coalesce(E'\nCatatan: ' || left(nullif(trim(new.remark), ''), 300), '') ||
     case when new.tandatangan is null then E'\nTandatangan: belum (pelanggan tandatangan melalui pautan)' else '' end ||
     coalesce(E'\n\nWhatsApp pelanggan:\nhttps://wa.me/' || v_tel, '') ||
