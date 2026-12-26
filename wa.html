@@ -5,8 +5,9 @@
 (function(){function ap(){try{var h=document.documentElement,t2=localStorage.getItem('ada_theme2')||'',TT={asal:0,terang:1,arang:0,malam:0,kabus:1,korporat:1,minimal:1,ungu:1,wabi:1};
 h.classList.toggle('ada-light',t2 in TT?!!TT[t2]:localStorage.getItem('ada_theme')==='light');
 if(t2 in TT&&t2!=='asal'&&t2!=='terang')h.dataset.adaTheme=t2;else delete h.dataset.adaTheme;}catch(e){}}
+try{if(localStorage.getItem('wa_mini')==='1')document.documentElement.classList.add('mini')}catch(e){}
 ap();addEventListener('storage',function(e){if(e.key==='ada_theme'||e.key==='ada_theme2')ap()});addEventListener('pageshow',ap);})();</script>
-<link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="js/vendor/supabase-2.121.0.js"><link rel="modulepreload" href="js/wa-manager.js?v=40">
+<link rel="preconnect" href="https://buzpdyvvoiqgbeventwm.supabase.co" crossorigin><link rel="modulepreload" href="js/vendor/supabase-2.121.0.js"><link rel="modulepreload" href="js/wa-manager.js?v=41">
 <script src="js/shadow-theme.js?v=4"></script><link rel="icon" href="icon-admin-32.png">
 <style>
 :root{--bg:#0e0e0e;--side:#141414;--card:#1b1b1b;--card2:#222;--ln:#2e2e2e;--tx:#f2f2f2;--mut:#9a9a9a;--y:#fbd748;--ok:#3ecf6e;--bad:#ff6b6b;--warn:#ffb547;--ink:#111;--hov:#1f1f1f;--inp:#111;--av:#2b2b2b;--min:#2a2a2a;--okln:#1f5a35;--badln:#5a2a2a;--warnln:#5a4520;color-scheme:dark}
@@ -101,11 +102,26 @@ img.qr{width:260px;max-width:100%;background:#fff;border-radius:10px;padding:8px
  .nota:not(.penuh){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
  .kb .inbox.open .hd>:not(:first-child){display:none}
 }
+/* V254: menu kiri boleh dikecilkan jadi ikon sahaja (iPad mendatar & komputer) */
+.mt{display:none}
+@media(min-width:901px){
+ .app{grid-template-columns:250px minmax(0,1fr);transition:grid-template-columns .2s ease}aside{overflow-x:hidden}
+ .mt{display:grid;place-items:center;margin-left:auto;flex:none;width:40px;height:44px;padding:0;background:none;border:0;border-radius:10px;color:var(--mut);cursor:pointer}.mt:hover{background:var(--hov);color:var(--tx)}
+ .mt svg{width:18px;height:18px;transition:transform .2s}.brand{padding-right:0}.brand>div{min-width:0;white-space:nowrap}.brand img{flex:none}#nav button{white-space:nowrap}#nav .ic{flex:none}
+ .mini .app{grid-template-columns:64px minmax(0,1fr)}
+ .mini .brand{flex-direction:column;gap:2px;padding:4px 0 8px}.mini .brand b,.mini #nav .t,.mini .me span{display:none}
+ .mini .brand>div{order:3}.mini .brand a{display:grid;place-items:center;width:44px;height:32px;font-size:0}.mini .brand a::before{content:"←";font-size:17px}
+ .mini .mt{margin:0;width:44px}.mini .mt svg{transform:rotate(180deg)}
+ .mini #nav button{justify-content:center;padding:10px 0;position:relative}
+ .mini .badge{position:absolute;top:7px;right:7px;width:9px;height:9px;padding:0;font-size:0}
+ .mini .me{padding:0;border:0;display:grid;place-items:center}.mini .me b{width:34px;height:34px;border-radius:50%;background:var(--av);overflow:hidden;font-size:0;display:grid;place-items:center}.mini .me b::before{content:attr(data-i);font-size:13px;color:var(--y)}
+}
+@media(prefers-reduced-motion:reduce){.app,.mt svg{transition:none!important}}
 </style></head><body>
 <div class="app">
- <aside><div class="brand"><img src="abe-din-logo.png" alt=""><div><b>WhatsApp</b><a href="app.html?admin=1">← Sistem Abe Din Auto</a></div></div>
+ <aside><div class="brand"><img src="abe-din-logo.png" alt=""><div><b>WhatsApp</b><a href="app.html?admin=1">← Sistem Abe Din Auto</a></div><button class="mt" id="mt" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div>
  <div id="nav"></div><div class="me" id="who"></div></aside>
  <main id="main"><p class="mut">Memuatkan…</p></main>
 </div>
-<script type="module" src="js/wa-manager.js?v=40"></script>
+<script type="module" src="js/wa-manager.js?v=41"></script>
 </body></html>

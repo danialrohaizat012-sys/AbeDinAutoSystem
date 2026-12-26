@@ -57,11 +57,18 @@ function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : 
 
 // ---------- Navigasi ----------
 const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['label', '🏷', 'Label WhatsApp'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['masa', '⏰', 'Kawalan Masa'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
+// V254: butang ‹ kecilkan menu jadi ikon sahaja; pilihan diingat pada peranti ini (kelas 'mini' dipasang awal dalam wa.html).
+(() => {
+  const b = $('mt'), root = document.documentElement; if (!b) return;
+  const sync = () => { const on = root.classList.contains('mini'); b.title = on ? 'Besarkan menu' : 'Kecilkan menu'; b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!on)); };
+  b.onclick = () => { const on = root.classList.toggle('mini'); try { localStorage.setItem('wa_mini', on ? '1' : '0'); } catch (_) { /* abaikan */ } sync(); };
+  sync();
+})();
 function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
     const b = mk('button'); if (k === view) b.className = 'on';
-    b.append(mk('span', 'ic', ic), mk('span', '', t));
+    b.append(mk('span', 'ic', ic), mk('span', 't', t)); b.title = t; b.setAttribute('aria-label', t);
     if (k === 'inbox') { const bd = mk('span', 'badge'); bd.id = 'nav-badge'; bd.hidden = true; b.append(bd); }
     b.onclick = () => go(k); n.append(b);
   }
@@ -1210,7 +1217,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && rt
   me = p; isOwner = p?.enabled === true && p.role === 'owner';
   if (!(isOwner || (p?.enabled === true && p.permissions?.wa === true))) { $('main').replaceChildren(mk('p', '', 'Anda tiada akses ke modul WhatsApp. Minta owner benarkan.')); return; }
   await stagesP;
-  const who = $('who'); who.append(mk('b', '', p.full_name || ''), mk('span', '', isOwner ? 'Owner' : 'Staff'));
+  const who = $('who'); const wb = mk('b', '', p.full_name || ''); wb.dataset.i = initials(p.full_name); wb.title = p.full_name || ''; who.append(wb, mk('span', '', isOwner ? 'Owner' : 'Staff'));
   client.channel('wa-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_messages' }, liveRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'wa_contacts' }, liveRefresh)
