@@ -350,8 +350,20 @@ export function mountProfile(app, ctx, staff, onBack) {
             <div class="note">${esc(monthName(a.start_month))} – ${esc(monthName(end))} · ${a.status === "active" ? `${done}/${a.months} bulan dipotong` : ""} ${a.note ? "· " + esc(a.note) : ""}</div>
             <div class="bar"><i style="width:${a.status === "done" ? 100 : Math.round(done / a.months * 100)}%"></i></div>
             ${a.status === "active" || a.status === "done" ? advSchedule(a, cur) : ""}
-            <div class="row" style="margin-top:8px">${a.review_note ? `<div class="note">Nota: ${esc(a.review_note)}</div>` : ""}${a.status === "requested" ? `<button class="btn sm pri" data-adv="active:${a.id}">Lulus</button><button class="btn sm" data-adv="rejected:${a.id}">Tolak</button>` : ""}${a.status === "active" ? `<button class="btn sm" data-adv="done:${a.id}">Tanda selesai</button><button class="btn sm" data-adv="cancelled:${a.id}">Batal</button>` : ""}<button class="btn sm bad" data-del="staff_advances:${a.id}">Padam</button></div></div>`; }).join("")
+            <div class="row" style="margin-top:8px">${a.review_note ? `<div class="note">Nota: ${esc(a.review_note)}</div>` : ""}${a.status === "requested" ? `<button class="btn sm pri" data-adv="active:${a.id}">Lulus</button><button class="btn sm" data-adv="rejected:${a.id}">Tolak</button>` : ""}${a.status === "active" ? `<button class="btn sm" data-adv="done:${a.id}">Tanda selesai</button><button class="btn sm" data-adv="cancelled:${a.id}">Batal</button>` : ""}${advCanEdit(a) && P.advEdit !== a.id ? `<button class="btn sm" data-advedit="${a.id}">Edit</button>` : ""}<button class="btn sm bad" data-del="staff_advances:${a.id}">Padam</button></div>${P.advEdit === a.id && advCanEdit(a) ? advEditForm(a) : ""}</div>`; }).join("")
           : `<div class="box" style="margin-top:8px">Belum ada plan advance ansuran untuk staff ini.</div>`}</div></div></div>`;
+  }
+  const advCanEdit = a => a.status === "active" || a.status === "requested";
+  // Ada bayaran disahkan: jumlah, tempoh dan bulan mula dikunci supaya sejarah bayaran tidak lari
+  function advEditForm(a) {
+    const lock = P.advPay.some(p => p.advance_id === a.id), dis = lock ? "disabled" : "";
+    return `<form data-advform="${a.id}" style="margin-top:12px"><b>Edit Plan</b>${lock ? `<p class="note" style="margin:4px 0 0">Bayaran sudah disahkan, jadi hanya catatan boleh diubah. Untuk ubah jumlah atau bulan, batalkan pengesahan bayaran dahulu.</p>` : ""}
+      <label style="margin-top:8px">Jumlah advance (RM)</label><input class="field" name="amount" type="number" min="1" step="0.01" value="${+a.amount}" required ${dis}>
+      <label style="margin-top:8px">Bilangan bulan</label><input class="field" name="months" type="number" min="1" max="36" step="1" value="${a.months}" required ${dis}>
+      <label style="margin-top:8px">Bulan mula potongan</label><input class="field" name="start_month" type="month" value="${esc(a.start_month)}" required ${dis}>
+      <label style="margin-top:8px">Potongan bulanan (auto kira)</label><input class="field" name="monthly" readonly value="${(+a.monthly).toFixed(2)}">
+      <label style="margin-top:8px">Catatan</label><textarea class="field" name="note" rows="2">${esc(a.note || "")}</textarea>
+      <div class="row" style="margin-top:10px"><button class="btn sm pri" type="submit">Simpan</button><button class="btn sm" type="button" data-advedit="">Tutup</button></div></form>`;
   }
   const advAmt = (a, i) => i === a.months - 1 ? +(+a.amount - (+a.monthly) * (a.months - 1)).toFixed(2) : +a.monthly;
   function advSchedule(a, cur) {
@@ -564,6 +576,23 @@ export function mountProfile(app, ctx, staff, onBack) {
     app.querySelectorAll("[data-adv]").forEach(b => b.onclick = () => { const [s, rid] = b.dataset.adv.split(":");
       const note = s === "rejected" ? prompt("Sebab tolak (pilihan):", "") : null; if (note === null && s === "rejected") return;
       run(async () => { const { error } = await client.from("staff_advances").update(s === "rejected" ? { status: s, review_note: note || null } : { status: s }).eq("id", rid); if (error) throw error; await reloadLists(); }, "Plan dikemas kini."); });
+    app.querySelectorAll("[data-advedit]").forEach(b => b.onclick = () => { P.advEdit = b.dataset.advedit || null; P.msg = ""; render(); app.querySelector("[data-advform]")?.scrollIntoView({ block: "nearest" }); });
+    app.querySelectorAll("[data-advform]").forEach(f => {
+      f.amount.oninput = f.months.oninput = () => { const a = +f.amount.value, m = +f.months.value; f.monthly.value = a > 0 && m > 0 ? (a / m).toFixed(2) : ""; };
+      f.onsubmit = ev => { ev.preventDefault(); const rid = f.dataset.advform, old = P.adv.find(a => a.id === rid); if (!old) return;
+        const row = { note: f.note.value.trim() || null };
+        if (!f.amount.disabled) {
+          const a = +f.amount.value, m = +f.months.value, st = f.start_month.value;
+          if (!(a > 0 && Number.isInteger(m) && m >= 1 && m <= 36 && /^\d{4}-(0[1-9]|1[0-2])$/.test(st))) return say("Semak jumlah, bilangan bulan (1-36) dan bulan mula (YYYY-MM).", "err");
+          if (a !== +old.amount || m !== old.months || st !== old.start_month) {
+            if (old.status === "active" && old.start_month <= ym() && !confirm("Potongan plan ini sudah bermula. Perubahan akan ubah kiraan potongan gaji bulan yang terlibat. Teruskan?")) return;
+            Object.assign(row, { amount: a, months: m, start_month: st, monthly: +(a / m).toFixed(2) });
+          }
+        }
+        run(async () => { const { data, error } = await client.from("staff_advances").update(row).eq("id", rid).select("id"); if (error) throw error;
+          if (!data?.length) throw new Error("Plan tidak dikemas kini. Hanya Owner boleh edit plan.");
+          P.advEdit = null; await reloadLists(); }, "Plan dikemas kini."); };
+    });
     app.querySelectorAll("[data-advpay]").forEach(b => b.onclick = () => { const [k, x, m, amt] = b.dataset.advpay.split(":");
       if (k === "undo") { if (!confirm("Batalkan pengesahan bayaran ini?")) return;
         run(async () => { const row = P.advPay.find(p => p.id === x); const { error } = await client.from("staff_advance_payments").delete().eq("id", x); if (error) throw error;

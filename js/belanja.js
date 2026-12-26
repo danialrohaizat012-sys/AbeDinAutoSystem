@@ -2,7 +2,7 @@
 // Data & kebenaran: V91_PERBELANJAAN.sql. AI: Edge Function "scan-receipt".
 // Semua staff aktif boleh snap (draf, nampak resit sendiri sahaja). Owner nampak semua, sahkan/tolak, laporan & eksport.
 // Gambar disimpan dalam bucket peribadi staff-docs: <uid>/resit/<YYYY-MM>/<masa>.jpg
-import { CSS } from "./staff.js?v=41";
+import { CSS } from "./staff.js?v=42";
 
 // [label, jenis]. Jenis: inventori = kos melekat pada kereta stok; pembelian = belanja operasi harian; overhead = bil tetap setiap bulan.
 export const CATS = {
