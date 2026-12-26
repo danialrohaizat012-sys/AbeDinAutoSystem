@@ -498,7 +498,7 @@ function buildPanel(c) {
       });
       lr.append(e);
     }
-    lc.append(lr, msg); p.append(lc);
+    lc.append(lr, msg); top.after(lc); // V269: label di bahagian atas sekali
   }
   // Nota dalaman
   const nc = card('📝', 'Nota'), nt = mk('textarea'); nt.id = 'ix-note'; nt.rows = 3; nt.maxLength = 4000; nt.placeholder = 'Nota dalaman untuk staff (pelanggan tak nampak)'; nt.value = c.note || '';
