@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V263: permohonan diluluskan -> WhatsApp staff daripada nombor owner (sandaran: nombor kedai jika nombor owner terputus).
 // V262: permohonan staff (cuti/advance/tuntutan) -> WhatsApp owner (?permohonan=<token>, cuba semula oleh watchdog); tidak direkod dalam Inbox.
 // V261: blacklist sebab saman polis/JPJ masih boleh mohon loan; jumlah loan yang disebut mesti sama dengan harga loan kereta.
 // V260: harga cash tak lagi tersebut sebagai harga loan; jawapan harga tanpa nama model diterima jika semua angka milik kereta itu.
@@ -191,6 +192,18 @@ async function notifyOwner(text: string) {
   const r = await call("POST", "/api/sendText", { session: from.session, chatId: to + "@c.us", text }).catch(() => null);
   return !!r?.ok;
 }
+// V263: hantar kepada staff daripada nombor owner (alert_phone)
+async function notifyStaff(to: string, text: string) {
+  if (!/^601\d{8,9}$/.test(to)) return false;
+  const { data: st } = await admin.from("wa_settings").select("alert_phone").eq("id", 1).single();
+  const boss = String(st?.alert_phone || "").replace(/\D/g, "");
+  const { data: ss } = await admin.from("wa_sessions").select("session,phone").eq("status", "WORKING").neq("phone", to).order("created_at");
+  const from = (ss || []).find((y: any) => y.phone === boss) || (ss || [])[0];
+  if (!from) return false;
+  const { call } = await waha();
+  const r = await call("POST", "/api/sendText", { session: from.session, chatId: to + "@c.us", text }).catch(() => null);
+  return !!r?.ok;
+}
 // V262: giliran wa_permohonan (diisi trigger pangkalan data) -> alert_phone. Gagal = kekal dalam giliran.
 async function hantarPermohonan() {
   const { data, error } = await admin.rpc("wa_permohonan_ambil");
@@ -198,13 +211,15 @@ async function hantarPermohonan() {
   let sent = 0, failed = 0;
   for (const x of (data || []).sort((a: any, b: any) => a.id - b.id)) {
     if (sent + failed) await sleep(1500);
-    if (await notifyOwner(x.body).catch(() => false)) { sent++; await admin.from("wa_permohonan").update({ sent_at: new Date().toISOString() }).eq("id", x.id); } else failed++;
+    if (await (x.to_phone ? notifyStaff(x.to_phone, x.body) : notifyOwner(x.body)).catch(() => false)) { sent++; await admin.from("wa_permohonan").update({ sent_at: new Date().toISOString() }).eq("id", x.id); } else failed++;
   }
   return { ok: true, sent, failed };
 }
 // Maklumat gaji/cuti staff: jangan masuk Inbox (staff lain boleh baca) atau bahan belajar AI.
-async function mesejPermohonan(chatId: string, body: string) {
-  if (!/^📋 \*Permohonan (Cuti|Advance|Tuntutan)\*/u.test(body)) return false;
+async function mesejPermohonan(chatId: string, body: string, fromMe: boolean) {
+  const lulus = /^✅ \*Permohonan (Cuti|Advance|Tuntutan) Diluluskan\*/u.test(body);
+  if (lulus && fromMe) return true;
+  if (!lulus && !/^📋 \*Permohonan (Cuti|Advance|Tuntutan)\*/u.test(body)) return false;
   const ph = phoneOf(chatId); if (!ph) return false;
   const { data: st } = await admin.from("wa_settings").select("alert_phone").eq("id", 1).single();
   if (String(st?.alert_phone || "").replace(/\D/g, "") === ph) return true;
@@ -808,7 +823,7 @@ async function handleHook(ev: any) {
   const chatId = await resolveChat(m, session, known.phone);
   if (!chatId) return json({ ok: true, skip: "tiada_nombor" });
   const body = String(m.body || "").slice(0, 4000);
-  if (await mesejPermohonan(chatId, body)) return json({ ok: true, skip: "permohonan" });
+  if (await mesejPermohonan(chatId, body, !!m.fromMe)) return json({ ok: true, skip: "permohonan" });
   await ensureContact(session, chatId);
   if (m.fromMe) { // mesej dihantar dari telefon / sistem
     const { count: same } = await admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", session).eq("chat_id", chatId).eq("direction", "out").eq("body", body).gte("created_at", new Date(Date.now() - 120e3).toISOString());
@@ -1042,7 +1057,7 @@ Deno.serve(async (req) => {
             if (newest && newest < cutoff) { old = true; break; } // chat disusun terbaru dahulu: selebihnya lebih lama
             list = list.filter((m) => (Number(m.timestamp) || 0) * 1000 >= cutoff);
           }
-          const buang = await Promise.all(list.map((m) => mesejPermohonan(chatId, String(m.body || "")))); list = list.filter((_, i) => !buang[i]);
+          const buang = await Promise.all(list.map((m) => mesejPermohonan(chatId, String(m.body || ""), !!m.fromMe))); list = list.filter((_, i) => !buang[i]);
           const ids = list.map((m) => String(m.id?._serialized || m.id || "")).filter(Boolean);
           const { data: have } = ids.length ? await admin.from("wa_messages").select("waha_id").eq("session", s).in("waha_id", ids) : { data: [] };
           const haveSet = new Set((have || []).map((x: any) => x.waha_id));

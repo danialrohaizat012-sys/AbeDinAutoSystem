@@ -1141,7 +1141,7 @@ async function vTetapan(m) {
   // --- Amaran terputus ---
   const ac = mk('div', 'card'), ap = mk('input'); ap.value = s.alert_phone || ''; ap.placeholder = 'cth. 60146081909'; ap.style.width = '180px';
   const ar = mk('div', 'row'); ar.append(mk('span', 'mut', 'Hantar ke nombor'), ap, mk('span', 'sp'), btn('Simpan', 'pri', async () => { const { error } = await client.rpc('wa_alert_phone_set', { p_phone: ap.value }); if (error) throw error; alert(ap.value.trim() ? 'Mesej akan dihantar ke ' + ap.value.trim() + '.' : 'Amaran dan mesej permohonan staff dimatikan.'); }));
-  ac.append(mk('b', '', '🔔 Nombor WhatsApp owner (permohonan staff & amaran)'), mk('p', 'mut', 'Setiap permohonan cuti, advance dan tuntutan staff dihantar terus ke nombor ini. Sistem juga semak semua nombor setiap 3 minit. Jika sesi berhenti, ia cuba sambung semula sendiri. Jika masih terputus lebih 5 minit (atau perlu scan QR), mesej WhatsApp amaran dihantar ke nombor ini daripada nombor lain yang masih bersambung, dan mesej sekali lagi bila sudah pulih. Kosongkan untuk matikan.'), ar);
+  ac.append(mk('b', '', '🔔 Nombor WhatsApp owner (permohonan staff & amaran)'), mk('p', 'mut', 'Setiap permohonan cuti, advance dan tuntutan staff dihantar terus ke nombor ini, dan bila diluluskan, staff terima WhatsApp daripada nombor ini. Sistem juga semak semua nombor setiap 3 minit. Jika sesi berhenti, ia cuba sambung semula sendiri. Jika masih terputus lebih 5 minit (atau perlu scan QR), mesej WhatsApp amaran dihantar ke nombor ini daripada nombor lain yang masih bersambung, dan mesej sekali lagi bila sudah pulih. Kosongkan untuk matikan.'), ar);
   m.append(ac);
   // --- Belajar dari chat lama ---
   const lc = mk('div', 'card'), gTa = mk('textarea'), prog = mk('p', 'mut');
