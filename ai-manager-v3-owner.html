@@ -1,0 +1,34 @@
+<!doctype html><html lang="ms"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AI Command Center V3 • Owner</title><style>
+:root{color-scheme:dark;background:#15161d;color:#f7f7fa;font:16px system-ui}body{max-width:900px;margin:auto;padding:16px}h1{font-size:1.5rem}h2{color:#facc15}section{background:#242630;border:1px solid #444752;border-radius:16px;margin:12px 0;padding:16px}button{font:inherit;background:#facc15;color:#15161d;font-weight:700;border:0;border-radius:8px;padding:10px;margin:8px 0}button:disabled{opacity:.55}article{padding:12px 0;border-bottom:1px solid #444752}small{display:block;color:#c2c7d5}p{overflow-wrap:anywhere}a,.tag{color:#facc15}</style></head><body>
+<a href="/app.html?admin">← Dashboard Owner</a><h1>AI Command Center V3</h1><p class="tag">PILOT BACA SAHAJA • Tiada hantar WhatsApp, ubah stok atau agih tugasan.</p>
+<button id="load">Muat laporan Owner</button><p id="status" role="status">Semak data terkini apabila diperlukan; tiada jadual automatik.</p>
+<section><h2>AI Pengurus Stok</h2><div id="stock"></div><h3>Semak preparation dan kos</h3><div id="prep"></div><h3>Permintaan 30 hari</h3><div id="demand"></div></section>
+<section><h2>AI Sales Manager</h2><p>Maksimum 10 calon nombor bisnes. Kelulusan di sini semakan draf, bukan pelaksanaan.</p><div id="sales"></div></section>
+<script type="module">
+import {createClient} from '/js/vendor/supabase-2.121.0.js';
+const api='https://buzpdyvvoiqgbeventwm.supabase.co',pub='sb_publishable_zuuNipsMpalN_38SJwXpFA_MRzQ6eZ0';const client=createClient(api,pub);
+const el=id=>document.getElementById(id);const add=(to,tag,s)=>{const e=document.createElement(tag);e.textContent=s;to.append(e);return e};
+const money=n=>n==null?'Belum lengkap':'RM'+Number(n).toLocaleString('ms-MY',{minimumFractionDigits:2});
+const clear=()=>['stock','prep','demand','sales'].forEach(id=>el(id).replaceChildren());
+function issuedAt(token){try{let x=token.split('.')[1].replaceAll('-','+').replaceAll('_','/');return JSON.parse(atob(x.padEnd(Math.ceil(x.length/4)*4,'='))).iat}catch{return 0}}
+async function token(){
+ if(location.origin!=='https://abedinauto.my')throw Error('ORIGIN_DENIED');
+ let r=await client.auth.getSession();if(r.error||!r.data.session)throw Error('LOGIN_REQUIRED');
+ if(Math.floor(Date.now()/1000)-issuedAt(r.data.session.access_token)>240){r=await client.auth.refreshSession();if(r.error||!r.data.session)throw Error('LOGIN_REQUIRED')}
+ return r.data.session.access_token;
+}
+async function request(payload){
+ const auth=await token();
+ const r=await fetch(api+'/functions/v1/ai-manager-v3-owner',{method:'POST',headers:{Authorization:'Bearer '+auth,apikey:pub,'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+ const j=await r.json();if(!r.ok)throw Error(j.code||'FAILED');return j;
+}
+function show(report){
+ clear();
+ for(const v of report.stock){const a=add(el('stock'),'article','');add(a,'strong',v.ref+' · '+v.model+' '+(v.year??''));add(a,'p',(v.recordAgeDays??'Tidak diketahui')+' hari sejak rekod; kos '+money(v.recordedCost)+' · harga '+money(v.price));add(a,'p','Untung langsung anggaran '+money(v.profit)+' · harga sasaran '+report.margin+'% atas modal '+money(v.minPrice));add(a,'small','Keadaan ready belum disahkan. '+v.action)}
+ for(const v of report.preparationReview)add(el('prep'),'p',v.ref+' · '+v.model+' · semak kesiapan dan kos.');
+ for(const d of report.replenishment)add(el('demand'),'p',d.model+' · '+d.sold30+' rekod sold · '+d.available+' tersedia dalam sistem. Semak untung dan kesiapan dahulu.');
+ for(const l of report.sales){const a=add(el('sales'),'article','');add(a,'strong','Lead '+l.id.slice(-8)+' · '+l.stage+' · '+l.temperature);add(a,'p','Model '+l.model+' · '+l.age+' hari sejak mesej masuk; stok untuk semakan: '+(l.matches.map(v=>v.ref).join(', ')||'tiada'));add(a,'small','Buka CRM dan semak ID penuh '+l.id+' sebelum hubungi pelanggan.');add(a,'p','Draf: Salam, masih mencari kereta? Staf boleh semak model dan pilihan masa melihat kereta.');const button=add(a,'button','Semak kelulusan draf');button.onclick=async()=>{button.disabled=true;try{const r=await request({action:'check_approval',token:l.approvalToken});add(a,'small',r.checked&&r.execution===false?'Draf disemak: '+r.leadId.slice(-8)+' v'+r.version+' — tiada tindakan dihantar.':'Kelulusan tidak disahkan.')}catch{add(a,'small','Semakan gagal atau data berubah; muat semula laporan.');button.disabled=false}}}
+}
+let serial=0;client.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){serial++;clear();el('status').textContent='Log masuk Owner di dashboard dahulu.'}});
+el('load').onclick=async()=>{let run=++serial;clear();el('load').disabled=true;el('status').textContent='Menyemak Owner dan membaca ringkasan…';try{let out=await request({action:'report'});if(run!==serial)return;show(out.report);el('status').textContent=(out.mode==='claude'?'Claude pilot aktif. ':'Claude OFF; cadangan asas. ')+out.report.warning;}catch(e){if(run!==serial)return;clear();el('status').textContent=e.message==='LOGIN_REQUIRED'?'Log masuk Owner di dashboard dahulu.':'Akses atau laporan tidak tersedia. Semak dengan Owner.'}finally{el('load').disabled=false}};
+</script></body></html>
