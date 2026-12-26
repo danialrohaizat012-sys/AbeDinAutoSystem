@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V265: booking kereta sewa baharu -> WhatsApp owner melalui giliran yang sama.
 // V263: permohonan diluluskan -> WhatsApp staff daripada nombor owner (sandaran: nombor kedai jika nombor owner terputus).
 // V262: permohonan staff (cuti/advance/tuntutan) -> WhatsApp owner (?permohonan=<token>, cuba semula oleh watchdog); tidak direkod dalam Inbox.
 // V261: blacklist sebab saman polis/JPJ masih boleh mohon loan; jumlah loan yang disebut mesti sama dengan harga loan kereta.
@@ -219,7 +220,7 @@ async function hantarPermohonan() {
 async function mesejPermohonan(chatId: string, body: string, fromMe: boolean) {
   const lulus = /^(✅|❌) \*Permohonan (Cuti|Advance|Tuntutan) (Diluluskan|Ditolak)\*/u.test(body);
   if (lulus && fromMe) return true;
-  if (!lulus && !/^📋 \*Permohonan (Cuti|Advance|Tuntutan)\*/u.test(body)) return false;
+  if (!lulus && !/^(📋 \*Permohonan (Cuti|Advance|Tuntutan)\*|🚗 \*Booking Kereta Sewa Baharu\*)/u.test(body)) return false;
   const ph = phoneOf(chatId); if (!ph) return false;
   const { data: st } = await admin.from("wa_settings").select("alert_phone").eq("id", 1).single();
   if (String(st?.alert_phone || "").replace(/\D/g, "") === ph) return true;
