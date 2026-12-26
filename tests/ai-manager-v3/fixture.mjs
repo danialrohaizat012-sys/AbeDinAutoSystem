@@ -1,0 +1,6 @@
+const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+export const OWNER=uid(999);
+export const AT='2026-12-26T17:00:00Z';
+const vehicle=(n,extra={})=>({id:uid(n),ref:'ADA-'+String(n).padStart(4,'0'),model:'Axia',year:2016,status:'available',catalogue_status:'available',created_at:'2026-10-01T00:00:00Z',withdrawn:false,sale_conflict:false,is_published:true,acquisition_type:'direct',purchase_cost:12000,asking_price:15800,cost_transfer:100,cost_puspakom:50,cost_transport:100,cost_agent_commission:0,item_cost:750,...extra});
+const lead=(n,extra={})=>({id:uid(n+100),version:1,car:'Axia',budget:16000,crm_stage:'Lead baharu',wa_stage:'berminat',last_in_at:'2026-12-24T17:00:00Z',temperature:'panas',eligible:true,opted_out:false,sold:false,assigned:false,...extra});
+export const fixture={soldModels:[{model:'Axia',sold30:19},{model:'Myvi',sold30:3}],vehicles:[vehicle(1),vehicle(2,{status:'sold'}),vehicle(3,{catalogue_status:'reserved'}),vehicle(4,{is_published:false}),vehicle(5,{purchase_cost:null}),vehicle(6,{sale_conflict:true})],leads:[lead(1),lead(2,{opted_out:true}),lead(3,{sold:true}),lead(4,{eligible:false}),lead(5,{last_in_at:'2026-11-01T00:00:00Z'}),...Array.from({length:12},(_,i)=>lead(i+10,{temperature:'suam'}))]};
