@@ -30,7 +30,7 @@ begin
     v_body := case when v_lulus then '✅ *Permohonan Tuntutan Diluluskan*' else '❌ *Permohonan Tuntutan Ditolak*' end || E'\n\nSalam ' || v_name || E', tuntutan anda ' || v_kata || E'.\n\nJumlah: ' || public.notif_rm((r->>'amount')::numeric) ||
       E'\nKategori: ' || initcap(replace(r->>'category', '_', ' ')) || case when v_lulus then E'\nDibayar bersama gaji: ' || to_char(to_date(r->>'pay_month', 'YYYY-MM'), 'MM/YYYY') else '' end;
   end if;
-  v_body := v_body || coalesce(case when v_lulus then E'\nNota: ' else E'\nSebab: ' end || left(nullif(trim(r->>'review_note'), ''), 300), '') || case when v_lulus then '' else E'\n\nJika ada pertanyaan, sila berbincang dengan bos.' end || E'\n\nTerima kasih.\n– Abe Din Auto';
+  v_body := v_body || coalesce(case when v_lulus then E'\nNota: ' else E'\nSebab: ' end || left(nullif(trim(case when v_lulus and r->>'review_note' is not distinct from o->>'review_note' then null else r->>'review_note' end), ''), 300), '') || case when v_lulus then '' else E'\n\nJika ada pertanyaan, sila berbincang dengan bos.' end || E'\n\nTerima kasih.\n– Abe Din Auto';
   delete from public.wa_permohonan where ref_id = new.id and to_phone is not null and sent_at is null; -- keputusan lama belum dihantar
   insert into public.wa_permohonan (kind, ref_id, body, to_phone) values (v_kind, new.id, v_body, v_phone)
     on conflict (kind, ref_id) do update set body = excluded.body, to_phone = excluded.to_phone, created_at = now(), locked_at = null, sent_at = null, tries = 0;
