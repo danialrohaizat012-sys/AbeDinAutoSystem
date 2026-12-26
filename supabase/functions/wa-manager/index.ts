@@ -217,7 +217,7 @@ async function hantarPermohonan() {
 }
 // Maklumat gaji/cuti staff: jangan masuk Inbox (staff lain boleh baca) atau bahan belajar AI.
 async function mesejPermohonan(chatId: string, body: string, fromMe: boolean) {
-  const lulus = /^✅ \*Permohonan (Cuti|Advance|Tuntutan) Diluluskan\*/u.test(body);
+  const lulus = /^(✅|❌) \*Permohonan (Cuti|Advance|Tuntutan) (Diluluskan|Ditolak)\*/u.test(body);
   if (lulus && fromMe) return true;
   if (!lulus && !/^📋 \*Permohonan (Cuti|Advance|Tuntutan)\*/u.test(body)) return false;
   const ph = phoneOf(chatId); if (!ph) return false;
