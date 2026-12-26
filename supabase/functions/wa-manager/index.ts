@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V266: AI tak ulang "tak layak loan" selepas diterangkan sekali; bila pelanggan nak guna nama lain (menantu/anak), teruskan dengan pemohon itu.
 // V265: booking kereta sewa baharu -> WhatsApp owner melalui giliran yang sama.
 // V263: permohonan diluluskan -> WhatsApp staff daripada nombor owner (sandaran: nombor kedai jika nombor owner terputus).
 // V262: permohonan staff (cuti/advance/tuntutan) -> WhatsApp owner (?permohonan=<token>, cuba semula oleh watchdog); tidak direkod dalam Inbox.
@@ -53,7 +54,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN } from "./ai-teks.ts";
+import { aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN, mulaNamaLain, ayatTolak, sudahTerang, buangTolak, tanyaLayak, NOTA_SUDAH_TERANG, ayatTerus } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -478,13 +479,20 @@ ${await stockText()}`;
   };
   const xSlip = !personal && tiadaSlip(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")));
   const jk = personal ? "" : jantinaKod(c.name, hist); // V246
-  const kr = !personal && sebutKredit(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))); // V248
-  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + (sebutSaman(hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""))) ? NOTA_SAMAN : "") + NOTA_HALANGAN + notaJantina(jk);
-  const kataDia = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""));
+  const semuaDia = hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || ""));
   const kataKedai = hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")).join("\n");
+  // V266: sudah diterangkan tak layak -> jangan ulang; pemohon lain -> hanya mesej sejak pemohon itu disebut dikira
+  const terang = !personal && sudahTerang(hist.filter((m: any) => m.direction === "out").map((m: any) => String(m.body || "")));
+  const mulaLain = terang ? mulaNamaLain(semuaDia) : -1, namaLain = mulaLain >= 0;
+  const kataDia = namaLain ? semuaDia.slice(0, mulaLain + 1) : semuaDia;
+  const kr = !personal && sebutKredit(kataDia); // V248
+  const nota = personal ? "" : (xSlip ? NOTA_TIADA_SLIP : "") + (kr ? NOTA_KREDIT : "") + (sebutSaman(semuaDia) ? NOTA_SAMAN : "") + NOTA_HALANGAN + (terang ? NOTA_SUDAH_TERANG(namaLain) : "") + notaJantina(jk);
   const rekod = (o: any) => kr && o.kredit === "pemohon_ada";
   const takLayak = (o: any) => !personal && (rekod(o) || adaHalangan(o.halangan, kataDia)); // V258
   const masihAjak = (o: any) => { const t = `${o.reply || ""}\n${o.soalan || ""}`; return takLayak(o) && (ajakLoan(t) || lembikLoan(t) || kaburLoan(t, kataKedai)); };
+  // dibenarkan sebut lagi hanya jika dia tanya semula, atau mesej terakhir membawa halangan/rekod baharu
+  const akhir = semuaDia[0] || "";
+  const ulangTolak = (o: any) => terang && !tanyaLayak(akhir) && !sebutKredit([akhir]) && !adaHalangan(o.halangan, [akhir]) && ayatTolak(`${o.reply || ""}\n${o.soalan || ""}`).length > 0;
   let out: any = await tulis(nota);
   if (!out) return;
   let ulang: string[] = [];
@@ -500,7 +508,7 @@ ${await stockText()}`;
     const { data: stok } = await admin.from("vehicles").select("model,model_year,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").eq("status", "available").limit(400);
     const mahu = (o: any) => { const g = String(o.sudah_tahu?.auto_manual || "").toLowerCase(); return /auto/.test(g) === /manual/.test(g) ? "" : /auto/.test(g) ? "AUTO" : "MANUAL"; };
     const salah = (o: any) => (stok?.length ? ansuranSalah(String(o.reply || "") + " " + String(o.soalan || ""), mahu(o), stok, katanya) : []);
-    selamat = (o: any) => { if (semak(o).length) { o.soalan = ""; o.reply = String(o.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); } return !salah(o).length && !semak(o).length && !masihAjak(o); };
+    selamat = (o: any) => { if (semak(o).length) { o.soalan = ""; o.reply = String(o.reply || "").replace(/[^.?!\n]*\?/g, "").trim(); } return !salah(o).length && !semak(o).length && !masihAjak(o) && !ulangTolak(o); };
     const harga = salah(out);
     if (harga.length) {
       console.warn("runAi: ansuran salah:", harga.join(","), out.reply);
@@ -517,7 +525,12 @@ ${await stockText()}`;
     if (masihAjak(out)) { // V248, V258
       const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") masih mengajak pelanggan yang TIDAK LAYAK memohon loan, atau tidak cakap dengan jelas dia tak layak. Tulis semula ikut PERATURAN OWNER dan SYARAT LOAN PEMOHON.`);
       if (o2 && !salah(o2).length) out = o2;
-      if (masihAjak(out)) { out.reply = rekod(out) ? TAK_LAYAK : ayatHalangan(out.halangan); out.soalan = ""; out.kereta = []; out.cadang_stok = false; }
+      if (masihAjak(out)) { out.reply = terang && !tanyaLayak(akhir) ? ayatTerus(namaLain) : rekod(out) ? TAK_LAYAK : ayatHalangan(out.halangan); out.soalan = ""; out.kereta = []; out.cadang_stok = false; }
+    }
+    if (ulangTolak(out)) { // V266
+      const o2 = await tulis(nota + `\n\nPERHATIAN: draf anda tadi ("${String(out.reply || "")} ${String(out.soalan || "")}") MENGULANG yang dia tak layak loan. Itu sudah diberitahu. Tulis semula: jawab terus "${akhir.slice(0, 300)}" tanpa menyebut tak layak, tak boleh, umur atau rekod dia.`);
+      if (o2 && !salah(o2).length && !semak(o2).length && !masihAjak(o2)) out = o2;
+      if (ulangTolak(out)) { out.reply = buangTolak(out.reply); out.soalan = buangTolak(out.soalan); if (!`${out.reply}${out.soalan}`.trim()) out.reply = ayatTerus(namaLain); }
     }
     // paling banyak SATU soalan: jika medan soalan diisi, buang soalan dalam reply
     let badan = String(out.reply || "").trim(), tanya = (ayatSoalan(out.soalan).match(/[^?]+\?/) || [String(out.soalan || "")])[0].trim();
@@ -549,7 +562,7 @@ ${await stockText()}`;
       }
       if (checked === null) {
         const { data: kereta } = await admin.from("vehicles").select("vehicle_id,model,model_year,asking_price,promo_price,monthly_installment").eq("is_published", true).eq("catalogue_status", "available").eq("status", "available").limit(400);
-        checked = cadangKereta(kereta || [], out.sudah_tahu, hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")), sudah, takLayak(out));
+        checked = cadangKereta(kereta || [], out.sudah_tahu, hist.filter((m: any) => m.direction === "in").map((m: any) => String(m.body || "")), sudah, takLayak(out) && !(terang && /bulan|ansur|deposit|down ?pay|muka|loan/i.test(akhir)));
         if (!checked) { checked = "Semua kereta yang ada boleh tengok kat sini: www.abedinauto.my"; out.handover = true; out.handover_reason = out.handover_reason || "AI tiada kereta yang sepadan untuk dicadangkan"; }
         out.kereta = []; out.cadang_stok = false;
       }

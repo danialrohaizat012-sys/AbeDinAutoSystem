@@ -245,10 +245,10 @@ PERATURAN OWNER (mengatasi semua panduan lain): pemohon yang ada AKPK, CCRIS, CT
 - bersih: dia kata TIADA rekod; teruskan macam biasa, jangan kata tak layak.`;
 export const TAK_LAYAK = "Maaf, kalau ada AKPK, CCRIS, CTOS atau SAA memang tak layak loan. Boleh beli cash, atau guna nama lain yang rekod bersih.";
 /** balasan yang masih mengajak mohon/hantar dokumen atas nama pemohon yang tak layak */
-export const ajakLoan = (t: string) => (String(t || "").match(/[^.?!\n]+[.?!]?/g) || []).some((a) => /(boleh (cuba|try|je|lagi)? ?(mohon|apply|semak|hantar)|cuba (mohon|apply|dulu)|semak(kan)? (dulu )?(kelayakan|kes)|(hantar|bagi|share|snap|sediakan)[^.?!]*(slip|dokumen|penyata|\bic\b)|bergantung|masih (boleh|layak)|gaji (kasar|bersih|sebulan))/i.test(a) && !/(tak|tidak) (boleh|layak|lepas|lulus)|nama (lain|orang lain|pasangan|isteri|suami|anak|mak|ayah|ahli keluarga)|pemohon lain|penjamin/i.test(a));
+export const ajakLoan = (t: string) => (String(t || "").match(/[^.?!\n]+[.?!]?/g) || []).some((a) => /(boleh (cuba|try|je|lagi)? ?(mohon|apply|semak|hantar)|cuba (mohon|apply|dulu)|semak(kan)? (dulu )?(kelayakan|kes)|(hantar|bagi|share|snap|sediakan)[^.?!]*(slip|dokumen|penyata|\bic\b)|bergantung|masih (boleh|layak)|gaji (kasar|bersih|sebulan))/i.test(a) && !/(tak|tidak) (boleh|layak|lepas|lulus)|nama (lain|orang lain|pasangan|isteri|suami|anak|menantu|mak|ayah|adik|abang|kakak|ahli keluarga)|\b(menantu|anak|isteri|suami|pasangan)\b|pemohon lain|penjamin/i.test(a));
 /** "susah nak lulus loan" -> "tak layak loan" (hanya ayat pasal loan) */
 export const tegasTakLayak = (t: string) => String(t || "").split(/(?<=[.?!\n])/).map((a) => /loan|lulus|lepas/i.test(a)
-  ? a.replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?((?: (?:nak|untuk|dapat|lulus|lepas))+)(?: (loan))?(?!\p{L})/giu, "tak layak loan").replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?(?!\p{L})/giu, "tak layak") : a).join("");
+  ? a.replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?((?: (?:nak|untuk|dapat|lulus|lepas))+)(?: (loan))?(?!\p{L})/giu, "tak layak loan").replace(/(?<!(?:tak|tidak) )(?<!\p{L})(?:susah|sukar|payah)(?: sikit)?(?!\p{L})/giu, "tak layak") : a).join("").replace(/umur 65( tahun)? ke atas/gi, "umur lebih 65");
 
 // V256: AI tak boleh berjanji "nak semak stok" kemudian diam. Stok sudah ada dalam arahan, jadi terus beri kereta + pautan.
 export const janjiStok = (t: string) => /\b(jap|kejap|sekejap|nanti|saya|staff|kami)\b[^.?!\n]{0,20}\b(semak|check|cek)(kan)?\b[^.?!\n]{0,25}\b(stok|stock|unit|kereta)\b/i.test(t);
@@ -344,3 +344,28 @@ export const loanSalah = (t: string, cars: any[]): boolean => [...String(t || ""
   return cars.length > 0 && x >= 5000 && !/deposit|gaji|pencen|muka/i.test(m[1]) && !cars.some((c) => { const a = Number(c.asking_price || 0), p = Number(c.promo_price || 0); return Math.round(Number(c.loan_price || 0) || (p > 0 && p < a ? p : a)) === x; });
 });
 export const adaModel = (t: string) => new RegExp(`(?<![\\p{L}\\d])(${MODEL_RE})(?![\\p{L}\\d])`, "iu").test(t);
+
+// V266: "tak layak" diterangkan SEKALI sahaja. Selepas itu jawab soalan dia; bila dia nak guna nama orang lain, teruskan dengan pemohon itu.
+const SAUDARA = "menantu|anak|bini|isteri|wife|suami|husband|laki|pasangan|mak|ibu|ayah|abah|adik|abang|kakak|akak|saudara|kawan|orang lain|org lain|lain";
+const NAMA_LAIN = new RegExp(`(?<!\\p{L})nama\\s+(?:dia\\s+)?(?:${SAUDARA})(?!\\p{L})|(?<!\\p{L})(?:${SAUDARA.replace("|lain", "")})(?:\\s+(?:saya|sy|aku|kawe|ambo))?\\s+(?:(?:yang|yg|nak|boleh|akan|je|la)\\s+)*(?:mohon|apply|buat loan|loan)(?!\\p{L})`, "iu");
+const TAK_NAK = /(?<!\p{L})(tak ?nak|tak ?mahu|tak ?mau|x ?nak|xmau|jangan|tak boleh|tak dapat|xleh)(?!\p{L})[^.?!\n]{0,20}nama/iu;
+/** masuk: mesej pelanggan terbaharu dahulu. Kedudukan mesej (paling lama) dia mula sebut pemohon lain; -1 jika tiada atau dia menolak. */
+export const mulaNamaLain = (masuk: string[]): number => {
+  const ada = masuk.map((t) => NAMA_LAIN.test(String(t || "")) ? (TAK_NAK.test(String(t || "")) ? -1 : 1) : 0);
+  if ((ada.find((x) => x !== 0) || 0) < 0) return -1;
+  return ada.lastIndexOf(1);
+};
+const AYAT_TOLAK = /(tak|tidak|x) (layak|boleh|lepas|lulus)/i, SEBAB_TOLAK = /loan|umur|nama (bos|kak|akak|puan|tuan|sendiri|pakcik|makcik)|akpk|ccris|ctos|\bsaa\b|blacklist|bankrap|muflis|pendapatan|gaji|pencen/i;
+const pecahAyat = (t: string) => String(t || "").match(/[^.?!\n]+(?:[.?!]+|\n|$)|\n/g) || [];
+export const ayatTolak = (t: string) => pecahAyat(t).filter((a) => AYAT_TOLAK.test(a) && SEBAB_TOLAK.test(a));
+export const sudahTerang = (keluar: string[]) => keluar.some((t) => ayatTolak(t).some((a) => /layak|loan/i.test(a)));
+export const buangTolak = (t: string) => pecahAyat(t).filter((a) => !(AYAT_TOLAK.test(a) && SEBAB_TOLAK.test(a))).join("").replace(/[ \t]{2,}/g, " ").trim();
+/** dia sendiri tanya semula kelayakan dirinya: boleh dijawab "tak layak" sekali lagi */
+export const tanyaLayak = (t: string) => !NAMA_LAIN.test(String(t || "")) && /(?<!\p{L})(layak|lulus|lepas|boleh (loan|mohon|apply|buat loan)|kenapa|bakpo|sebab apa)(?!\p{L})/iu.test(String(t || ""));
+export const NOTA_SUDAH_TERANG = (namaLain: boolean) => `
+
+SUDAH DITERANGKAN (WAJIB, mengatasi SYARAT LOAN dan PERATURAN OWNER di atas): Kedai sudah beritahu dia tak layak loan atas nama sendiri. Dia dah faham. JANGAN sebut lagi dia tak layak/tak boleh, umur, rekod atau sebabnya, dan jangan mula dengan "Maaf". Jawab TERUS mesej terakhir dia.
+${namaLain ? `- Dia sudah pilih guna nama orang lain (cth. menantu/anak). Pemohon sekarang ialah ORANG ITU: halangan="tiada", kredit="tiada" melainkan orang itu sendiri ada masalah. Sambut baik ("Boleh, guna nama menantu boleh mohon"), kemudian SATU langkah seterusnya: tanya kerja/gaji kasar pemohon itu, atau beri kereta yang dia cari. Syarat pemohon itu: gaji kasar RM1,500 ke atas dan rekod bersih. Jangan tawar cash lagi melainkan dia tanya. Jangan janji pasti lulus.
+- Jika dia kata nak bincang dulu dengan orang itu: jawab pendek dan mesra (cth. "Ok bos, bincang dulu. Dah setuju nanti roger je sini."), tiada soalan.` : `- Jika dia tanya deposit, bulanan, ansuran atau harga: BERI jawapannya. Pilih 1-2 kereta dari STOK SEMASA ikut kehendak dia (auto/manual, model, bajet), sebut angka ansuran yang tepat, dan cakap pendek itu untuk pemohon nama lain macam anak atau pasangan. Jika dia nak cash, beri harga cash.
+- Paling banyak satu soalan, cth. nak guna nama siapa, atau nak cash.`}`;
+export const ayatTerus = (namaLain: boolean) => namaLain ? "Boleh, guna nama dia boleh cuba mohon. Dia kerja makan gaji ke kerja sendiri?" : "Kereta dan ansuran semua boleh tengok kat www.abedinauto.my. Nak beli cash ke guna nama lain?";
