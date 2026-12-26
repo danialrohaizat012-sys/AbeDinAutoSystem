@@ -9,7 +9,7 @@ const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const TZ = 'Asia/Kuala_Lumpur';
 const fmt = (d) => d ? new Date(d).toLocaleString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '-';
 const dayKey = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
-const fmtT = (d) => !d ? '' : dayKey(d) === dayKey(Date.now()) ? new Date(d).toLocaleTimeString('en-MY', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : new Date(d).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' });
+const fmtT = (d) => !d ? '' : dayKey(d) === dayKey(Date.now()) ? new Date(d).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' }) : new Date(d).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'short' });
 const ago = (d) => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 60000)); return m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'j' : Math.round(m / 1440) + 'h'; };
 const initials = (n) => String(n || '').replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '#';
 const toLocalInput = (d) => { const x = new Date(d); return new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -56,6 +56,15 @@ function head(title, sub, ...actions) { const h = mk('div', 'head'), l = mk('div
 function btn(text, cls, fn) { const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), text); if (fn) b.onclick = guard(fn); return b; }
 
 // ---------- Navigasi ----------
+// V267: ikon garis (SVG sendiri) + rupa ala aplikasi chat
+const SVG = { dashboard: 'M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z', inbox: 'M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.1A2.5 2.5 0 0 1 4 13.5z', pipeline: 'M5 4h3v16H5zM10.5 4h3v11h-3zM16 4h3v7h-3z', label: 'M4 5v6.5l8.5 8.5 7-7L11 4.5H4.5zM8 8.5h.01', blaster: 'M4 12l16-8-5 16-3.5-6.5zM11.5 13.5L20 4', followup: 'M5 12a7 7 0 1 1 2 5M5 12l-2-2.500M5 12l2.500-2M12 8v4.500l3 1.500', ilmu: 'M12 6c-2-1.500-5-2-8-1.500v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500v-13c-3-.5-6 0-8 1.500zM12 6v13', kempen: 'M4 10v4h3l8 4V6l-8 4zM18 9.500a4 4 0 0 1 0 5M8 14l1 5h2', leads: 'M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11zM3 19c0-3.300 2.700-5.500 6-5.500s6 2.200 6 5.500M16 11a2.700 2.700 0 1 0-1-5.200M17.500 13.800c2 .6 3.500 2.500 3.500 5.200', peranti: 'M8 3h8a1.500 1.500 0 0 1 1.500 1.500v15A1.500 1.500 0 0 1 16 21H8a1.500 1.500 0 0 1-1.500-1.500v-15A1.500 1.500 0 0 1 8 3zM11 18h2', iklan: 'M4 20h16M7 16v-5M12 16V6M17 16v-8', masa: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.500l3 2', auto: 'M13 3L5 13.500h6L10 21l8-10.500h-6z', tetapan: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM9 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  cari: 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.500 15.500L20 20', lagi: 'M6 12h.01M12 12h.01M18 12h.01', segar: 'M19 12a7 7 0 1 1-2-5M19 4v4h-4', hantar: 'M5 12l14-7-4 14-3.500-5.500zM11.500 13.500L19 5', info: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 11v5M12 8h.01', balik: 'M15 5l-7 7 7 7', tik: 'M5 12.500l4.500 4.500L19 7' };
+const icon = (k, w) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); for (const [a, v] of [['viewBox', '0 0 24 24'], ['fill', 'none'], ['stroke', 'currentColor'], ['stroke-width', w || (k === 'lagi' ? '3' : '1.8')], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round'], ['aria-hidden', 'true']]) e.setAttribute(a, v); e.setAttribute('class', 'svg'); const d = document.createElementNS('http://www.w3.org/2000/svg', 'path'); d.setAttribute('d', SVG[k] || ''); e.append(d); return e; };
+const bulat = (k, title, cls, fn) => { const b = mk('button', 'cb' + (cls ? ' ' + cls : '')); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.append(icon(k)); if (fn) b.onclick = guard(fn); return b; };
+const PAUTAN = /((?:https?:\/\/|www\.)[^\s<>"]+[^\s<>".,;:!?)])/gi;
+const teksPautan = (e, t) => { String(t || '').split(PAUTAN).forEach((x, i) => { if (i % 2) { const a = mk('a', '', x); a.href = /^www\./i.test(x) ? 'https://' + x : x; a.target = '_blank'; a.rel = 'noopener noreferrer'; e.append(a); } else if (x) e.append(x); }); return e; };
+const jam = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+const hariLabel = (d) => { const k = dayKey(d); return k === dayKey(Date.now()) ? 'Hari ini' : k === dayKey(Date.now() - 864e5) ? 'Semalam' : new Date(d).toLocaleDateString('ms-MY', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric' }); };
 const NAV = [['dashboard', '⌂', 'Dashboard'], ['inbox', '💬', 'Inbox'], ['pipeline', '▦', 'Pipeline'], ['label', '🏷', 'Label WhatsApp'], ['blaster', '➤', 'Message Blaster'], ['followup', '🤖', 'Follow-up AI'], ['ilmu', '🧠', 'Ilmu AI'], ['kempen', '◎', 'Kempen'], ['leads', '👥', 'Leads'], ['peranti', '📱', 'Peranti'], ['iklan', '📊', 'Laporan Iklan'], ['masa', '⏰', 'Kawalan Masa'], ['auto', '⚡', 'Auto-reply'], ['tetapan', '⚙', 'Tetapan']];
 // V254: butang ‹ kecilkan menu jadi ikon sahaja; pilihan diingat pada peranti ini (kelas 'mini' dipasang awal dalam wa.html).
 (() => {
@@ -68,7 +77,7 @@ function renderNav() {
   const n = $('nav'); n.replaceChildren();
   for (const [k, ic, t] of NAV) {
     const b = mk('button'); if (k === view) b.className = 'on';
-    b.append(mk('span', 'ic', ic), mk('span', 't', t)); b.title = t; b.setAttribute('aria-label', t);
+    const si = mk('span', 'ic'); si.append(SVG[k] ? icon(k) : ic); b.append(si, mk('span', 't', t)); b.title = t; b.setAttribute('aria-label', t);
     if (k === 'inbox') { const bd = mk('span', 'badge'); bd.id = 'nav-badge'; bd.hidden = true; b.append(bd); }
     b.onclick = () => go(k); n.append(b);
   }
@@ -76,7 +85,7 @@ function renderNav() {
 }
 async function updateBadge() {
   const { count } = await client.from('wa_contacts').select('id', { count: 'exact', head: true }).gt('unread', 0).eq('opted_out', false);
-  const b = $('nav-badge'); if (b) { b.hidden = !count; b.textContent = count > 99 ? '99+' : String(count); }
+  const b = $('nav-badge'); if (b) { b.hidden = !count; b.textContent = count > 999 ? '999+' : String(count); }
 }
 // V213: butang back telefon/iPhone kekal dalam modul (tutup chat -> balik senarai inbox -> tab sebelumnya), dan halaman ingat tab + chat terakhir bila dibuka semula
 const ST = { get: (k) => { try { return sessionStorage.getItem('wa_' + k) || localStorage.getItem('wa_' + k); } catch (_) { return null; } }, set: (k, v) => { try { v == null ? (sessionStorage.removeItem('wa_' + k), localStorage.removeItem('wa_' + k)) : (sessionStorage.setItem('wa_' + k, v), localStorage.setItem('wa_' + k, v)); } catch (_) { /* abaikan */ } } };
@@ -148,22 +157,29 @@ async function vInbox(m) {
   if (baseReady) base.catch(() => {}); else await base; // buka semula inbox: papar terus, kemas kini di belakang
   const box = mk('div', 'inbox'); box.id = 'ix';
   const il = mk('div', 'il'), top = mk('div', 'top');
-  const t1 = mk('div', 'row'); t1.append(mk('b', '', 'Inbox'), mk('span', 'sp'));
-  const ss = sessSelect(true); ss.value = ixSess; ss.onchange = () => { ixSess = ss.value; try { sessionStorage.setItem('wa_sess', ixSess); } catch (_) { /* */ } loadList(); }; t1.append(ss);
+  const t1 = mk('div', 'row'); t1.className = 'lh';
+  const ss = sessSelect(true); ss.value = ixSess; ss.onchange = () => { ixSess = ss.value; try { sessionStorage.setItem('wa_sess', ixSess); } catch (_) { /* */ } tandaTapis(); loadList(); };
   const q = mk('input'); q.id = 'ix-q'; q.placeholder = 'Cari perbualan'; let qt; q.oninput = () => { clearTimeout(qt); qt = setTimeout(loadList, 250); };
+  const qw = mk('label', 'qw'); qw.append(icon('cari'), q);
   const chips = mk('div', 'chips'); chips.id = 'ix-chips';
   for (const [k, t] of [['all', 'Semua'], ['reply', 'Perlu balas'], ['follow', 'Follow-up'], ['unread', 'Belum baca']]) {
     const b = mk('button', 'chip' + (k === ixFilter ? ' on' : ''), t); b.dataset.k = k;
-    b.onclick = () => { ixFilter = k; for (const x of chips.children) x.classList.toggle('on', x.dataset.k === k); loadList(); }; chips.append(b);
+    b.onclick = () => { ixFilter = k; for (const x of chips.querySelectorAll('[data-k]')) x.classList.toggle('on', x.dataset.k === k); loadList(); }; chips.append(b);
   }
   const lf = mk('select'); lf.id = 'ix-lf'; lf.title = 'Tapis ikut label WhatsApp'; { const o = mk('option', '', '🏷 Semua label'); o.value = ''; lf.append(o); }
   for (const l of Object.values(labelMap)) { if (isPersonal(l.session) || !l.n_chats) continue; const o = mk('option', '', '🏷 ' + l.name + ' (' + l.n_chats + ') · ' + sessLabel(l.session)); o.value = l.session + '|' + l.label_id; lf.append(o); }
-  lf.value = [...lf.options].some((o) => o.value === ixLabel) ? ixLabel : (ixLabel = ''); lf.onchange = () => { ixLabel = lf.value; loadList(); };
-  top.append(t1, q, chips); if (lf.options.length > 1) top.append(lf);
+  lf.value = [...lf.options].some((o) => o.value === ixLabel) ? ixLabel : (ixLabel = ''); lf.onchange = () => { ixLabel = lf.value; tandaTapis(); loadList(); };
+  // label WhatsApp sebagai cip selepas tapisan utama
+  const lbl = Object.values(labelMap).filter((l) => !isPersonal(l.session) && l.n_chats).sort((a, b) => b.n_chats - a.n_chats).slice(0, 15);
+  for (const l of lbl) { const kembar = lbl.some((x) => x !== l && x.name === l.name); const b = mk('button', 'chip lc', l.name + (kembar ? ' · ' + sessLabel(l.session) : '') + ' ' + l.n_chats); b.dataset.l = l.session + '|' + l.label_id; b.onclick = () => { ixLabel = lf.value = ixLabel === b.dataset.l ? '' : b.dataset.l; tandaTapis(); loadList(); }; chips.append(b); }
+  const tapis = mk('div', 'tapis'); tapis.append(ss); if (lf.options.length > 1) tapis.append(lf); tapis.hidden = !ixSess && !ixLabel;
+  const bt = bulat('lagi', 'Pilih nombor & label', '', () => { tapis.hidden = !tapis.hidden; });
+  function tandaTapis() { bt.classList.toggle('ada', !!(ixSess || ixLabel)); for (const x of chips.querySelectorAll('.lc')) x.classList.toggle('on', x.dataset.l === ixLabel); }
+  const bs = bulat('segar', 'Sync chat', 'hj', async () => { bs.classList.add('pusing'); try { await syncAll(); await loadList(); } finally { bs.classList.remove('pusing'); } });
+  t1.append(bt, mk('b', '', 'Chats'), bs); tandaTapis();
+  top.append(t1, qw, chips, tapis);
   const list = mk('div', 'list'); list.id = 'ix-list';
-  const foot = mk('div', 'row'); foot.style.cssText = 'padding:9px 12px;border-top:1px solid var(--ln)';
-  foot.append(mk('span', 'mut', sessions.filter((s) => s.status === 'WORKING').length + ' nombor bersambung'), mk('span', 'sp'), btn('Sync ⟳', 'sm', async () => { await syncAll(); loadList(); }));
-  il.append(top, list, foot);
+  il.append(top, list);
   const ir = mk('div', 'ir'); ir.id = 'ix-r'; ir.append(mk('div', 'empty', 'Pilih perbualan untuk lihat mesej'));
   const ip = mk('aside', 'ip'); ip.id = 'ix-p';
   if (ST.get('panel') === '0') box.classList.add('nop');
@@ -209,18 +225,19 @@ function paintList() {
   for (const c of data) {
     const d = mk('div', 'ct' + (ixSel?.id === c.id ? ' on' : ''));
     const mid = mk('div'); mid.style.minWidth = '0';
-    mid.append(mk('div', 'nm', c.name || c.phone || c.chat_id), mk('div', 'pv', c.last_preview === MANUAL_TXT ? '✓ Sudah balas manual' : (c.last_dir === 'out' ? 'Anda: ' : '') + (c.last_preview || '')));
-    const meta = mk('div', 'mut'); meta.style.fontSize = '12px'; meta.textContent = '📱 ' + sessLabel(c.session) + (c.stage && c.stage !== 'baru' ? ' · ' + stageName(c.stage) : '') + (c.ad_id ? ' · dari iklan' : ''); mid.append(meta);
-    const tags = mk('div', 'row'); tags.style.cssText = 'gap:4px;margin-top:3px';
+    const atas = mk('div', 'n1'), pv = mk('div', 'pv'), bawah = mk('div', 'n2');
+    atas.append(mk('div', 'nm', c.name || c.phone || c.chat_id), mk('div', 'tm' + (c.unread ? ' baru' : ''), fmtT(c.last_msg_at)));
+    if (c.last_dir === 'out') pv.append(icon('tik', '2.2'), ' '); pv.append(c.last_preview === MANUAL_TXT ? 'Sudah balas manual' : c.last_preview || '');
+    bawah.append(pv); if (c.unread) bawah.append(mk('span', 'un', String(c.unread))); mid.append(atas, bawah);
+    const tags = mk('div', 'tg'); tags.append(mk('span', '', sessLabel(c.session) + (c.stage && c.stage !== 'baru' ? ' · ' + stageName(c.stage) : '') + (c.ad_id ? ' · dari iklan' : '')));
     if (c.last_dir === 'in' && !c.opted_out) tags.append(mk('span', 'pill bad', 'Perlu balas · ' + ago(c.last_in_at || c.last_msg_at)));
     if (c.ai_temp && TEMP[c.ai_temp]) tags.append(mk('span', 'pill ' + TEMP[c.ai_temp][1], TEMP[c.ai_temp][0]));
     if ((c.tags || []).includes('perlu-staff')) tags.append(mk('span', 'pill y', '🙋 Perlu staff'));
     if (c.follow_up_at) tags.append(mk('span', 'pill ' + (new Date(c.follow_up_at) <= new Date() ? 'warn' : ''), 'Follow-up ' + fmt(c.follow_up_at)));
     for (const id of (c.labels || []).slice(0, 3)) { const l = labelMap[c.session + '|' + id]; if (l) tags.append(labelChip(l)); }
     if (c.sold_at) tags.append(mk('span', 'pill ok', '✓ Terjual'));
-    if (tags.childNodes.length) mid.append(tags);
-    const r = mk('div', 'tm', fmtT(c.last_msg_at)); if (c.unread) { r.append(mk('br'), mk('span', 'un', String(c.unread))); }
-    d.append(mk('div', 'av', initials(c.name || c.phone)), mid, r); d.onclick = () => openChat(c.id); list.append(d);
+    mid.append(tags);
+    d.append(mk('div', 'av', initials(c.name || c.phone)), mid); d.onclick = () => openChat(c.id); list.append(d);
   }
   if (!data.length) { const e = mk('p', 'mut', 'Tiada perbualan.'); e.style.padding = '12px'; list.append(e); }
   if (data.length >= ixLimit) { const more = btn('Tunjuk lagi', 'sm', async () => { ixLimit += 100; await loadList(); }); more.style.cssText = 'display:block;margin:12px auto'; list.append(more); }
@@ -272,9 +289,15 @@ function paintMsgs(msgs) {
   const sig = JSON.stringify([msgs, pend.map((o) => [o.at, o.state])]); if (th.dataset.sig === sig) return;
   const atBottom = !th.dataset.sig || th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.dataset.sig = sig; th.replaceChildren();
-  for (const x of [...msgs].reverse()) { const e = mk('div', 'm ' + x.direction, x.body || '(media)'); e.append(mk('small', '', fmt(x.created_at) + (x.auto === 'reply' ? ' · auto-reply' : x.auto === 'campaign' ? ' · kempen' : x.auto === 'bot' ? ' · 🤖 bot lain' : x.auto === 'ai' ? ' · 🤖 AI' : x.auto === 'manual' ? ' · ✓ tanda manual' : ''))); th.append(e); }
+  let hari = '', arah = '';
+  const TANDA = { reply: 'auto-reply', campaign: 'kempen', bot: 'bot lain', ai: 'AI', manual: 'tanda manual' };
+  for (const x of [...msgs].reverse()) {
+    const k = dayKey(x.created_at); if (k !== hari) { hari = k; arah = ''; th.append(mk('div', 'hari', hariLabel(x.created_at))); }
+    const e = mk('div', 'm ' + x.direction + (x.direction !== arah ? ' ekor' : '')); arah = x.direction; teksPautan(e, x.body || '(media)');
+    const w = mk('small', '', (TANDA[x.auto] ? TANDA[x.auto] + ' · ' : '') + jam(x.created_at)); w.title = fmt(x.created_at); if (x.direction === 'out') w.append(icon('tik', '2.2')); e.append(w); th.append(e);
+  }
   for (const o of pend) {
-    const e = mk('div', 'm out', o.text); e.append(mk('small', '', o.state === 'gagal' ? '⚠ Gagal dihantar: ' + o.err : '🕓 Menghantar…'));
+    const e = teksPautan(mk('div', 'm out ekor'), o.text); e.append(mk('small', '', o.state === 'gagal' ? '⚠ Gagal dihantar: ' + o.err : '🕓 Menghantar…'));
     if (o.state === 'gagal') {
       const id = th.dataset.id, row = mk('div', 'row'); row.style.cssText = 'gap:6px;margin-top:6px';
       row.append(btn('Cuba lagi', 'sm', () => { const c = ixSel; if (c?.id !== id) return; o.state = 'hantar'; o.seen = new Set((chatCache.get(id)?.msgs || []).map((m) => m.id)); repaint(id); drain(c); }),
@@ -287,7 +310,7 @@ function paintMsgs(msgs) {
   if (atBottom) th.scrollTop = th.scrollHeight;
 }
 function chatLoading(row) {
-  const hd = mk('div', 'hd'), r = mk('div', 'row'), back = mk('button', 'btn sm back', '←'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
+  const hd = mk('div', 'hd'), r = mk('div', 'row'), back = bulat('balik', 'Kembali', 'back'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
   r.append(back, mk('div', 'av', initials(row?.name || row?.phone)), mk('b', '', row?.name || row?.phone || '')); hd.append(r);
   $('ix-r')?.replaceChildren(hd, mk('div', 'empty', 'Memuatkan mesej…')); $('ix-p')?.replaceChildren();
 }
@@ -341,7 +364,7 @@ const PHONE = matchMedia('(max-width:900px)');
 function buildChat(c, headOnly) {
   const ir = $('ix-r'); if (!headOnly) ir.replaceChildren();
   const hd = mk('div', 'hd'), r1 = mk('div', 'row'); r1.style.flexWrap = 'nowrap';
-  const back = mk('button', 'btn sm back', '←'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
+  const back = bulat('balik', 'Kembali', 'back'); back.onclick = () => { if (history.state?.c) history.back(); else closeChat(); };
   const nm = mk('div'); nm.style.cssText = 'min-width:0;flex:1'; const nb = mk('b', '', c.name || c.phone || c.chat_id); nb.style.cssText = 'display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
   nm.append(nb, mk('div', 'mut', (c.phone || '') + ' · 📱 ' + sessLabel(c.session) + (c.opted_out ? ' · berhenti langganan' : '') + (c.ad_title || c.ad_id ? ' · iklan: ' + (c.ad_title || c.ad_id) : '')));
   // peringkat sekarang + butang pantas ke peringkat seterusnya (gaya Murpati: New › Contacted)
@@ -349,7 +372,7 @@ function buildChat(c, headOnly) {
   const cur = c.stage || 'baru', fi = FLOW.indexOf(cur), nx = fi >= 0 && fi < FLOW.length - 1 ? FLOW[fi + 1] : null;
   sc.append(mk('span', 'pill ' + (cur === 'beli' ? 'ok' : cur === 'tak_jadi' ? 'bad' : 'y'), '● ' + stageName(cur)));
   if (nx && !isPersonal(c.session)) sc.append(btn('› ' + stageName(nx), 'sm', async () => { await setStage(c.id, nx); await reopen(c.id); }));
-  const info = mk('button', 'btn sm', 'ⓘ'); info.title = 'Butiran pelanggan'; info.onclick = () => { const ix = $('ix'); if (!ix) return; if (matchMedia('(min-width:1181px)').matches) { ix.classList.toggle('nop'); ST.set('panel', ix.classList.contains('nop') ? '0' : '1'); } else ix.classList.toggle('showp'); };
+  const info = bulat('info', 'Butiran pelanggan'); info.onclick = () => { const ix = $('ix'); if (!ix) return; if (matchMedia('(min-width:1560px)').matches) { ix.classList.toggle('nop'); ST.set('panel', ix.classList.contains('nop') ? '0' : '1'); } else ix.classList.toggle('showp'); };
   r1.append(back, mk('div', 'av', initials(c.name || c.phone)), nm, sc, info);
   const r5 = mk('div', 'row'), aiPill = mk('span', 'pill', '🤖 …');
   client.rpc('wa_ai_on').then(({ data: on }) => {
@@ -379,13 +402,13 @@ function buildChat(c, headOnly) {
   if (c.ai_note) { const n = mk('div', 'mut nota', '📝 ' + c.ai_note); n.style.fontSize = '12px'; n.onclick = () => n.classList.toggle('penuh'); hd.append(n); }
   if (headOnly) { ir.querySelector('.hd')?.replaceWith(hd); return; } // kekalkan kotak taip & papan kekunci
   const th = mk('div', 'thread'); th.id = 'ix-th'; th.dataset.id = c.id;
-  const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = PHONE.matches ? 1 : 2; ta.placeholder = PHONE.matches ? 'Taip balasan…' : 'Taip balasan… (Enter = hantar, Shift+Enter = baris baharu)';
-  const grow = () => { if (!PHONE.matches) return; const b = th.scrollHeight - th.scrollTop - th.clientHeight < 80; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 132) + 'px'; if (b) th.scrollTop = th.scrollHeight; }; ta.addEventListener('input', grow);
+  const comp = mk('div', 'comp'), ta = mk('textarea'); ta.id = 'ix-ta'; ta.rows = 1; ta.placeholder = 'Taip balasan'; ta.title = 'Enter = hantar, Shift+Enter = baris baharu';
+  const grow = () => { const b = th.scrollHeight - th.scrollTop - th.clientHeight < 80; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 132) + 'px'; if (b) th.scrollTop = th.scrollHeight; }; ta.addEventListener('input', grow);
   ta.addEventListener('focus', warmReply); warmReply();
   const tp = mk('select', 'tpl'); tp.title = 'Templat mesej'; const o0 = mk('option', '', 'Templat mesej'); o0.value = ''; tp.append(o0);
   for (const t of templates) { const o = mk('option', '', t.name); o.value = t.id; tp.append(o); }
   tp.onchange = () => { const t = templates.find((x) => x.id === tp.value); if (t) insertAt(ta, fillJs(t.body, c.name)); tp.value = ''; grow(); };
-  const send = mk('button', 'btn pri', 'Hantar');
+  const send = bulat('hantar', 'Hantar', 'hj hs');
   send.onclick = () => { const t = ta.value.trim(); if (!t) return; ta.value = ''; grow(); ta.focus(); queueSend(c, t); };
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send.click(); } });
   const r4 = mk('div', 'row cr'); r4.append(tp, mk('span', 'sp'), send);
