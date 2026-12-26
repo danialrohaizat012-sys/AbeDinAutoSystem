@@ -1,0 +1,31 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
+import {analyze} from '../../../supabase/functions/ai-manager-v3-owner/core.mjs';
+const here=new URL('./',import.meta.url),owner='00000000-0000-4000-8000-000000009001',staff='00000000-0000-4000-8000-000000009002',crmOwner='00000000-0000-4000-8000-000000009003';
+test('production SQL new objects on synthetic actual-role shape: no CRM grant, fixed Owner link, business suppression, ledger and rollback',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;create table auth.users(id uuid primary key,email_confirmed_at timestamptz,banned_until timestamptz);create schema abedin_crm_private;`);
+ await db.exec(await fs.readFile(new URL('../staging/supabase/migrations/20261227000100_synthetic_fixture_schema.sql',here),'utf8'));
+ await db.exec(`create type public.staff_role as enum('owner','operations','sales_advisor');alter table public.profiles alter column role type public.staff_role using role::public.staff_role;alter table public.wa_sessions add column phone text;alter table public.wa_sessions add column label text;create table abedin_crm_private.crm_dashboard_owner_links(main_user_id uuid,crm_user_id uuid,enabled boolean);create table abedin_crm.crm_members(user_id uuid primary key,role text,active boolean);revoke all on abedin_crm.crm_leads from service_role;`);
+ await db.query("insert into public.profiles(id,role,enabled) values ($1,'owner',true),($2,'sales_advisor',true)",[owner,staff]);
+ await db.query("insert into auth.users(id,email_confirmed_at) values ($1,now()),($2,now()),($3,now())",[owner,staff,crmOwner]);
+ await db.query("insert into abedin_crm_private.crm_dashboard_owner_links values ($1,$2,true)",[owner,crmOwner]);
+ await db.query("insert into abedin_crm.crm_members values ($1,'owner',true)",[crmOwner]);
+ await db.exec(await fs.readFile(new URL('../staging/supabase/seed.sql',here),'utf8'));
+ await db.exec(`update public.wa_sessions set phone='601100006925',label='mock business' where session='v3-synthetic-business';update public.wa_sessions set phone='601100002216',label='mock business two' where session='v3-synthetic-other';insert into public.wa_sessions values('v3-synthetic-personal','601100001909','personal');insert into public.wa_contacts values('00000000-0000-4000-8000-000000003099','v3-synthetic-personal','mock-personal','01100000001',true,null,now(),now(),'baru','sejuk');insert into public.wa_messages values('00000000-0000-4000-8000-000000004099','v3-synthetic-personal','mock-personal','in','STOP',now());`);
+ assert.equal((await db.query("select has_table_privilege('service_role','abedin_crm.crm_leads','SELECT') as p")).rows[0].p,false);
+ await db.exec(await fs.readFile(new URL('migration.sql',here),'utf8'));
+ assert.equal((await db.query("select has_table_privilege('service_role','abedin_crm.crm_leads','SELECT') as p")).rows[0].p,false);
+ await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);await assert.rejects(db.query("update public.profiles set role='owner' where id=$1",[staff]));await assert.rejects(db.query("select public.ada_ai_v3_owner_snapshot($1)",[owner]));await assert.rejects(db.query("select public.ada_ai_v3_owner_reserve($1)",[owner]));
+ await db.exec('reset role;set role anon');await assert.rejects(db.query('select public.ada_ai_v3_owner_snapshot($1)',[owner]));
+ await db.exec('reset role;set role service_role');await assert.rejects(db.query('select * from abedin_crm.crm_leads'));
+ const snapshot=async(id)=>(await db.query('select public.ada_ai_v3_owner_snapshot($1) as j',[id])).rows[0].j;
+ assert.equal(await snapshot(staff),null);
+ const data=await snapshot(owner);assert.ok(data);assert.equal(data.leads.length,1);assert.ok(data.leads[0].id.endsWith('5001'));assert.ok(data.leads[0].car==='axia');assert.doesNotMatch(JSON.stringify(data.leads),/011000|601100|mock-personal|"phone"|"name"|"note"/);
+ const r=analyze(data,new Date().toISOString());assert.deepEqual(r.stock.map(v=>v.ref).sort(),['ADA-9001','ADA-9004','ADA-9006','ADA-9007']);assert.equal(r.stock.find(v=>v.ref==='ADA-9001').recordedCost,13050);for(const ref of ['ADA-9004','ADA-9006','ADA-9007'])assert.equal(r.stock.find(v=>v.ref===ref).minPrice,null);
+ assert.equal((await db.query('select count(*)::int as n from ada_ai_v3_private.budget')).rows[0].n,0);
+ assert.equal((await db.query('select public.ada_ai_v3_owner_reserve($1) as ok',[staff])).rows[0].ok,false);
+ const res=await Promise.all(Array.from({length:21},()=>db.query('select public.ada_ai_v3_owner_reserve($1) as ok',[owner])));assert.equal(res.filter(r=>r.rows[0].ok).length,20);assert.equal((await db.query('select reserved_cents from ada_ai_v3_private.budget')).rows[0].reserved_cents,500);
+ await db.exec('reset role');await db.query("update public.profiles set role='owner' where id=$1",[staff]);await db.query("insert into abedin_crm_private.crm_dashboard_owner_links values ($1,$2,true)",[staff,crmOwner]);await db.exec('set role service_role');assert.equal(await snapshot(owner),null);assert.equal(await snapshot(staff),null);await db.exec('reset role');await db.query("update public.profiles set role='sales_advisor' where id=$1",[staff]);await db.query("delete from abedin_crm_private.crm_dashboard_owner_links where main_user_id=$1",[staff]);await db.query('update abedin_crm.crm_members set active=false where user_id=$1',[crmOwner]);await db.exec('set role service_role');assert.equal(await snapshot(owner,'v3-synthetic-business'),null);
+ await db.exec('reset role');await db.exec(await fs.readFile(new URL('rollback.sql',here),'utf8'));assert.equal((await db.query("select to_regclass('public.vehicles') is not null as exists")).rows[0].exists,true);assert.equal((await db.query("select to_regclass('ada_ai_v3_private.budget') is null as gone")).rows[0].gone,true);
+ }finally{await db.close()}
+});
