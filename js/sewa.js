@@ -164,6 +164,43 @@ input,select,textarea{max-width:100%;min-width:0;font-size:16px}
  .pk td:last-child{width:40px}
  .pk input{padding:8px 5px}
 }
+.nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);background:var(--soft);border-radius:14px;padding:9px 6px;font-weight:700;font-size:12.5px;color:var(--mute);cursor:pointer;position:relative}
+.nav button span{font-size:19px;line-height:1.1}
+.nav button[aria-current]{border-color:var(--gold);color:var(--fg);background:linear-gradient(150deg,#2a2412,#151b1c)}
+.nav button i{position:absolute;top:5px;right:7px;font-style:normal;font-size:10.5px;color:var(--gold)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;cursor:pointer;text-align:left}
+.stat b{font-size:26px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.stat span{font-size:12.5px;color:var(--mute);font-weight:600}
+.stat[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.stat.tindakan b{color:var(--warn)}.stat.sedang b{color:var(--ok)}
+.share{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px}
+.share summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;cursor:pointer;font-weight:700;font-size:14px;list-style:none}
+.share summary::-webkit-details-marker{display:none}
+.share summary small{color:var(--mute);font-weight:600;font-size:12px}
+.share[open]{padding-bottom:12px}
+.pen{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:-4px}
+.item{grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:12px 14px}
+.item .dt{display:flex;flex-direction:column;align-items:center;justify-content:center;width:52px;height:56px;border-radius:12px;background:#0b0f10;border:1px solid var(--line)}
+.item .dt b{font-size:20px;line-height:1;font-weight:800}
+.item .dt small{font-size:10.5px;font-weight:800;color:var(--gold);letter-spacing:.06em;margin-top:3px}
+.item .mid{display:flex;flex-direction:column;gap:2px;min-width:0}
+.item .nm{font-size:15.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .car,.item .when{font-size:13px;color:var(--mute)}
+.item .car b{color:var(--fg);font-weight:700;letter-spacing:.02em}
+.item .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.item .tags .chip{font-size:10.5px;padding:3px 8px}
+.item .rt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.item .rt .ref{font-size:11px;opacity:.85}
+.item.on{border-color:#1f6b46;background:linear-gradient(150deg,#10221a,#0d1112)}
+.item.late{border-color:#5a2a26}
+.chip.live{background:#11291d;color:var(--ok)}
+.chip.ag{background:#1a2238;color:#a9bdf0}
+.srch{display:flex;gap:8px;align-items:stretch}.srch input{flex:1;min-width:0}.srch .btn{flex:none;width:46px;padding:0}
+@media (max-width:560px){.head .brand{display:none}}
+@media (max-width:480px){.item{grid-template-columns:auto 1fr}.item .rt{grid-column:2;flex-direction:row;align-items:center;justify-content:space-between;order:-1}.item .dt{grid-row:span 2}}
 `;
 
 const STATUS = { baru: 'Baru', disahkan: 'Disahkan', selesai: 'Selesai', batal: 'Batal' };
@@ -442,33 +479,67 @@ export function mountSewa(host, ctx) {
 
   function shareCard() {
     const wa = `https://wa.me/?text=${encodeURIComponent('Sila lengkapkan Perjanjian Sewa Abedin Car Rental di pautan ini:\n' + formUrl)}`;
-    return `<section class="card"><h3>Pautan borang pelanggan</h3>
+    return `<details class="share"><summary><span>🔗 Pautan borang pelanggan</span><small>Salin · WhatsApp · Buka</small></summary>
       <div class="link">${esc(formUrl)}</div>
-      <div class="row" style="margin-top:10px"><button class="btn pri" data-a="copy">Salin pautan</button>
-      <a class="btn wa" href="${wa}" target="_blank" rel="noopener">Kongsi WhatsApp</a>
-      <button class="btn" data-a="buka-borang">Buka borang</button></div>
-      <p class="msg" id="copy-msg"></p></section>`;
+      <div class="row" style="margin-top:10px"><button class="btn pri sm" data-a="copy">Salin pautan</button>
+      <a class="btn wa sm" href="${wa}" target="_blank" rel="noopener">Kongsi WhatsApp</a>
+      <button class="btn sm" data-a="buka-borang">Buka borang</button></div>
+      <p class="msg" id="copy-msg"></p></details>`;
+  }
+
+  // Kiraan ringkas untuk dashboard (tarikh ikut peranti, waktu Malaysia)
+  const hariIni = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const sedangSewa = r => r.status === 'disahkan' && mula(r) <= new Date() && akhir(r) > new Date();
+  const lewatPulang = r => r.status === 'disahkan' && akhir(r) <= new Date();
+  const perluTindakan = r => r.status === 'baru' || (aktifSewa(r) && !r.tandatangan) || lewatPulang(r);
+  const PENAPIS = {
+    ambil: { t: 'Ambil hari ini', f: r => aktifSewa(r) && String(r.ambil_tarikh) === hariIni(), sort: (a, b) => mula(a) - mula(b) },
+    pulang: { t: 'Pulang hari ini', f: r => r.status === 'disahkan' && String(r.pulang_tarikh) === hariIni(), sort: (a, b) => akhir(a) - akhir(b) },
+    sedang: { t: 'Sedang disewa', f: sedangSewa, sort: (a, b) => akhir(a) - akhir(b) },
+    tindakan: { t: 'Perlu tindakan', f: perluTindakan },
+  };
+  const BULAN = ['JAN', 'FEB', 'MAC', 'APR', 'MEI', 'JUN', 'JUL', 'OGO', 'SEP', 'OKT', 'NOV', 'DIS'];
+
+  function itemHtml(r) {
+    const d = String(r.ambil_tarikh || '').split('-'), b = statusBayar(r);
+    const hari = Math.max(1, Math.round((akhir(r) - mula(r)) / 864e5));
+    const tag = lewatPulang(r) ? '<span class="chip st-batal">⏰ Lewat pulang</span>' : sedangSewa(r) ? '<span class="chip live">● Sedang disewa</span>' : '';
+    const kecil = [
+      `<span class="chip ${b.cls}">${b.t}</span>`,
+      r.tandatangan ? '' : '<span class="chip st-batal">✍ Belum sign</span>',
+      r.jenis_harga === 'agen' ? `<span class="chip ag">Agen${r.nama_agen ? ': ' + esc(r.nama_agen) : ''}</span>` : '',
+      r.jenis_sewa === 'chauffeur' ? '<span class="chip ag">Chauffeur</span>' : '',
+    ].join('');
+    return `<button class="item${sedangSewa(r) ? ' on' : ''}${lewatPulang(r) ? ' late' : ''}" data-open="${r.id}">
+      <span class="dt"><b>${esc(d[2] || '-')}</b><small>${BULAN[Number(d[1]) - 1] || ''}</small></span>
+      <span class="mid"><span class="nm">${esc(r.nama)}</span>
+        <span class="car">${esc(r.model)}${r.no_pendaftaran ? ' · <b>' + esc(r.no_pendaftaran) + '</b>' : ' · <i>belum pilih kereta</i>'}</span>
+        <span class="when">${dmy(r.ambil_tarikh).slice(0, 5)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh).slice(0, 5)} ${hm(r.pulang_masa)} · ${hari} hari${r.jumlah != null ? ' · ' + rm(r.harga_jual_agen ?? r.jumlah) : ''}</span>
+        <span class="tags">${tag}${kecil}</span></span>
+      <span class="rt"><span class="chip st-${r.status}">${STATUS[r.status] || r.status}</span><span class="ref">${esc(r.ref_no)}</span></span></button>`;
   }
 
   function listView() {
     const counts = { semua: S.rows.length }; Object.keys(STATUS).forEach(k => counts[k] = S.rows.filter(r => r.status === k).length);
-    const q = S.q.toLowerCase();
-    const rows = S.rows.filter(r => (S.filter === 'semua' || r.status === S.filter) &&
-      (!q || [r.ref_no, r.nama, r.telefon, r.no_kp, r.model, r.email].some(x => String(x || '').toLowerCase().includes(q))));
-    return `<div class="head"><div><h2>Sewa Kereta</h2><p class="mute">Perjanjian Sewa yang dihantar oleh pelanggan melalui borang.</p></div>
+    const pc = Object.fromEntries(Object.entries(PENAPIS).map(([k, v]) => [k, S.rows.filter(v.f).length]));
+    const q = S.q.toLowerCase(), pen = PENAPIS[S.filter];
+    let rows = S.rows.filter(r => (S.filter === 'semua' || (pen ? pen.f(r) : r.status === S.filter)) &&
+      (!q || [r.ref_no, r.nama, r.telefon, r.no_kp, r.model, r.no_pendaftaran, r.email, r.nama_agen].some(x => String(x || '').toLowerCase().includes(q))));
+    if (pen?.sort) rows = rows.slice().sort(pen.sort);
+    const nav = [['senarai', '📋', 'Tempahan', S.rows.length], ['kalendar', '📅', 'Kalendar'], ['stok', '🚗', 'Kereta', S.kereta.length],
+      ...(owner ? [['catalog', '🌐', 'Website'], ['terma', '⚙', 'Tetapan'], ...(ctx.manageStaff ? [['staf', '👤', 'Staff']] : [])] : [])];
+    const stat = (k, ico) => `<button class="stat ${k}" data-f="${k}" aria-pressed="${S.filter === k}"><b>${pc[k]}</b><span>${ico} ${PENAPIS[k].t}</span></button>`;
+    return `<div class="head"><div><h2>Sewa Kereta</h2><p class="mute">Abedin Car Rental · tempahan, kereta & perjanjian</p></div>
       <div class="brand"><img src="abedin-car-rental-logo.webp" alt="Abedin Car Rental"></div></div>
+      <nav class="nav">${nav.map(([a, ico, t, n]) => `<button ${a === 'senarai' ? 'aria-current="page" data-f="semua"' : `data-a="${a}"`}><span>${ico}</span>${t}${n != null ? `<i>${n}</i>` : ''}</button>`).join('')}</nav>
+      <div class="stats">${stat('ambil', '🔑')}${stat('pulang', '↩')}${stat('sedang', '🚗')}${stat('tindakan', '⚠')}</div>
       ${shareCard()}
-      <div class="tabs">${['semua', ...Object.keys(STATUS)].map(k => `<button class="tab" data-f="${k}" aria-pressed="${S.filter === k}">${k === 'semua' ? 'Semua' : STATUS[k]}<i>${counts[k]}</i></button>`).join('')}
-      <button class="tab" data-a="kalendar" aria-pressed="false">📅 Kalendar</button>
-      <button class="tab" data-a="stok" aria-pressed="false">🚗 Stok Kereta<i>${S.kereta.length}</i></button>${owner ? '<button class="tab" data-a="catalog">Pengurusan Website</button>' : ''}
-      ${owner ? `<button class="tab" data-a="terma" aria-pressed="false">⚙ Tetapan</button>${ctx.manageStaff ? '<button class="tab" data-a="staf" aria-pressed="false">👤 Staff</button>' : ''}` : ''}</div>
-      <div class="row"><input id="q" placeholder="Cari nama, no rujukan, telefon, model…" value="${esc(S.q)}" style="flex:1;min-width:200px"><button class="btn" data-a="refresh">Refresh</button></div>
+      <div class="srch"><input id="q" placeholder="Cari nama, no rujukan, telefon, kereta, agen…" value="${esc(S.q)}"><button class="btn" data-a="refresh" title="Muat semula" aria-label="Muat semula">⟳</button></div>
+      <div class="tabs">${['semua', ...Object.keys(STATUS)].map(k => `<button class="tab" data-f="${k}" aria-pressed="${S.filter === k}">${k === 'semua' ? 'Semua' : STATUS[k]}<i>${counts[k]}</i></button>`).join('')}</div>
+      ${pen ? `<div class="pen"><span>Tapisan: <b>${pen.t}</b> · ${rows.length} tempahan</span><button class="back" data-f="semua">✕ Buang tapisan</button></div>` : ''}
       ${S.error ? `<div class="card" style="border-color:#5a2a26;color:var(--bad)">${esc(S.error)}</div>` : ''}
-      <div class="list">${!S.loaded ? '<div class="empty">Memuatkan…</div>' : (globalThis.adaPg?globalThis.adaPg.rows('sewa',rows,render):rows).map(r => `
-        <button class="item" data-open="${r.id}"><div><span class="ref">${esc(r.ref_no)}</span><br><b>${esc(r.nama)}</b></div>
-        <span style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="chip st-${r.status}">${STATUS[r.status] || r.status}</span>${r.tandatangan ? '' : '<span class="chip st-batal">✍ Belum sign</span>'}${(b => `<span class="chip ${b.cls}" style="opacity:.9">${b.t}</span>`)(statusBayar(r))}</span>
-        <span class="sub">${esc(r.model)}${r.no_pendaftaran ? ' (' + esc(r.no_pendaftaran) + ')' : ''} · ${jenisTxt(r.jenis_sewa)}${r.jenis_harga === 'agen' ? ' · Agen' + (r.nama_agen ? ': ' + esc(r.nama_agen) : '') + (r.harga_jual_agen != null ? ' (' + rm(r.harga_jual_agen) + ')' : '') : ''} · ${dmy(r.ambil_tarikh)} ${hm(r.ambil_masa)} → ${dmy(r.pulang_tarikh)} ${hm(r.pulang_masa)}<br>${esc(r.telefon)} · dihantar ${when(r.created_at)}</span></button>`).join('')
-        || `<div class="empty">${S.rows.length ? 'Tiada padanan.' : 'Belum ada Perjanjian Sewa. Kongsi pautan borang kepada pelanggan.'}</div>`}</div>${S.loaded?(globalThis.adaPg?globalThis.adaPg.nav('sewa',rows.length):''):''}`;
+      <div class="list">${!S.loaded ? '<div class="empty">Memuatkan…</div>' : (globalThis.adaPg ? globalThis.adaPg.rows('sewa', rows, render) : rows).map(itemHtml).join('')
+        || `<div class="empty">${S.rows.length ? (pen ? 'Tiada tempahan untuk ' + pen.t.toLowerCase() + '.' : 'Tiada padanan.') : 'Belum ada Perjanjian Sewa. Kongsi pautan borang kepada pelanggan.'}</div>`}</div>${S.loaded ? (globalThis.adaPg ? globalThis.adaPg.nav('sewa', rows.length) : '') : ''}`;
   }
 
   function kv(pairs) { return `<div class="kv">${pairs.map(([k, v]) => `<div><small>${k}</small><span>${esc(v || '-')}</span></div>`).join('')}</div>`; }
