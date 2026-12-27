@@ -2849,3 +2849,4 @@ html.ada-loader-hold,html.ada-loader-hold body{overflow:hidden!important}
 @media(max-width:760px){#ada-cloud-gate .adx-sasaran-btn{grid-column:1/-1;justify-content:center;width:100%!important}}
 /* V219: gambar utama halaman kereta boleh ditekan untuk paparan penuh */
 html #ada-public-catalogue.abx-home .abx-main-photo #ada-public-main-image{cursor:zoom-in}
+/* V272: butang bunyi notifikasi */.ada-np-head{gap:8px}.ada-np-head [data-np-bunyi]{margin-left:auto;color:#9aa3a6!important}
