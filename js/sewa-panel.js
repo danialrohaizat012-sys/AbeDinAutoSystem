@@ -1,7 +1,7 @@
 // Abe Din Auto – panel "Sewa" dalam dashboard.
 // V230: modul Sewa kini dalam projek Supabase utama yang sama dengan dashboard,
 // jadi panel ini terus guna sesi login dashboard (tiada sewa-bridge / projek berasingan).
-import { mountSewa } from './sewa.js?v=book1';
+import { mountSewa } from './sewa.js?v=book2';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
