@@ -157,7 +157,7 @@ main:has(>.inbox){padding:0;height:100vh;height:100dvh;display:flex;flex-directi
 @media(min-width:901px){.app{grid-template-columns:280px minmax(0,1fr)}.mini .badge{background:var(--y);top:6px;right:8px}.mini #nav button{padding:11px 0}}
 @media(min-width:901px) and (max-width:1180px){.inbox{grid-template-columns:330px minmax(0,1fr)}}
 @media(min-width:1560px){.inbox.open:not(.nop){grid-template-columns:375px minmax(0,1fr) 320px}}
-@media(max-width:900px){.cb.back{display:grid}aside{border:0;padding:8px 10px}main:has(>.inbox){height:auto;display:block}.inbox{height:calc(100dvh - 118px);grid-template-columns:minmax(0,1fr)}#nav button{padding:8px 13px;gap:8px;font-size:15px}#nav .ic,#nav .svg{width:20px;height:20px}
+@media(max-width:900px){.cb.back{display:grid}aside{border:0;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}/* V270: jangan tersorok di bawah bar status iPhone */main:has(>.inbox){height:auto;display:block}.inbox{height:calc(100dvh - 118px);grid-template-columns:minmax(0,1fr)}#nav button{padding:8px 13px;gap:8px;font-size:15px}#nav .ic,#nav .svg{width:20px;height:20px}
  .inbox.open .comp{margin:0;border-radius:0;padding:6px 10px calc(8px + env(safe-area-inset-bottom))}.kb .inbox.open .comp{margin:0;padding-bottom:8px}.thread{padding:8px 12px}.m{max-width:84%}.ir .hd{padding:8px 10px 6px}}
 .il,.il .top>*{min-width:0}.il .top{grid-template-columns:minmax(0,1fr)}
 @media(max-width:900px){.ir .hd>.row>.cb:last-child{order:1}.ir .hd>.row>.row{order:2}.ir .hd{gap:6px}}
