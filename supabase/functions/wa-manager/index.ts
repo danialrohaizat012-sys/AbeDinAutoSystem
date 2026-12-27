@@ -6,6 +6,7 @@
 //  4) POST ?fix=<token>   -> semak/daftar webhook pada semua sesi
 // Pratonton, last_dir, first_in_at, last_in_at dikemas kini oleh trigger wa_msg_after.
 // Tiada hantaran pukal kepada orang yang tak pernah mesej kedai: penerima mesti ada last_in_at dan tidak opted_out.
+// V272: mesej yang dibaca di telefon (message.ack READ pada mesej masuk) mengosongkan "belum baca" dalam sistem; watchdog menyemak semula setiap 3 minit.
 // V266: AI tak ulang "tak layak loan" selepas diterangkan sekali; bila pelanggan nak guna nama lain (menantu/anak), teruskan dengan pemohon itu.
 // V265: booking kereta sewa baharu -> WhatsApp owner melalui giliran yang sama.
 // V263: permohonan diluluskan -> WhatsApp staff daripada nombor owner (sandaran: nombor kedai jika nombor owner terputus).
@@ -81,7 +82,7 @@ async function waha() {
   return { call, cfg };
 }
 const phoneOf = (chatId: string) => (chatId.match(/^(\d+)@/)?.[1]) || "";
-const HOOK_EVENTS = ["message.any", "session.status", "label.upsert", "label.deleted", "label.chat.added", "label.chat.deleted"];
+const HOOK_EVENTS = ["message.any", "message.ack", "session.status", "label.upsert", "label.deleted", "label.chat.added", "label.chat.deleted"];
 const hookConfig = async () => {
   const { data } = await admin.from("wa_settings").select("hook_token").eq("id", 1).single();
   return { url: `${SELF}?hook=${data!.hook_token}`, events: HOOK_EVENTS };
@@ -814,6 +815,7 @@ async function labelsCron() {
   const { call } = await waha(); const out: Record<string, unknown> = {};
   const hooks = await fixHooks(call).catch((e) => ({ error: String(e?.message || e) }));
   const { data: all } = await admin.from("wa_sessions").select("session,status");
+  for (const x of all || []) if (x.status === "WORKING") out["baca_" + x.session] = await bacaSync(call, x.session, 400).catch(() => -1);
   for (const x of all || []) {
     if (x.status !== "WORKING" || await isPeribadi(x.session)) continue;
     try { out[x.session] = await labelsSync(call, x.session, 40); } catch (e) { out[x.session] = { error: String((e as Error)?.message || e).slice(0, 200) }; }
@@ -821,6 +823,15 @@ async function labelsCron() {
   return { ok: true, hooks, sessions: out };
 }
 
+const idMesej = (id: unknown) => String(id || "").split("_")[2] || "";
+// V272: sandaran jika webhook terlepas – mesej terakhir chat yang sudah READ di WhatsApp
+async function bacaSync(call: any, session: string, limit: number) {
+  const { count } = await admin.from("wa_contacts").select("id", { count: "exact", head: true }).eq("session", session).gt("unread", 0); if (!count) return 0;
+  const g = await call("GET", `/api/${session}/chats/overview?limit=${limit}`); if (!g.ok || !Array.isArray(g.json)) return 0;
+  const ids = g.json.map((x: any) => x?.lastMessage).filter((m: any) => m && m.fromMe === false && Number(m.ack) >= 3).map((m: any) => idMesej(m.id)).filter(Boolean);
+  if (!ids.length) return 0;
+  const { data, error } = await admin.rpc("wa_dah_baca", { p_session: session, p_ids: ids }); if (error) console.error("bacaSync:", error.message); return data || 0;
+}
 async function handleHook(ev: any) {
   const session = String(ev?.session || "");
   if (!SESSION.test(session)) return json({ ok: true });
@@ -829,6 +840,11 @@ async function handleHook(ev: any) {
     return json({ ok: true });
   }
   if (String(ev.event || "").startsWith("label.")) return json(await handleLabelEvent(session, String(ev.event), ev.payload || {}));
+  if (ev.event === "message.ack") { // V272
+    const p = ev.payload || {}, id = idMesej(p.id);
+    if (p.fromMe === false && Number(p.ack) >= 3 && id) { const { data, error } = await admin.rpc("wa_dah_baca", { p_session: session, p_ids: [id] }); if (error) console.error("wa_dah_baca:", error.message); return json({ ok: true, baca: data || 0 }); }
+    return json({ ok: true });
+  }
   if (ev.event !== "message" && ev.event !== "message.any") return json({ ok: true });
   const m = ev.payload || {};
   const { data: known } = await admin.from("wa_sessions").select("session,phone").eq("session", session).maybeSingle();
@@ -891,6 +907,7 @@ async function watchdog() {
     }
     now[x.session] = r.status;
   }
+  for (const x of all || []) if (now[x.session] === "WORKING") background(bacaSync(call, x.session, 60).catch((e) => console.error("bacaSync:", String(e))));
   const notify = async (exclude: string, text: string) => {
     if (!alertTo) return false;
     const from = (all || []).find((y: any) => now[y.session] === "WORKING" && y.session !== exclude && y.phone !== alertTo)
