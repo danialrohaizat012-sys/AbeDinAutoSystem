@@ -107,6 +107,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 
 .seg label{margin:0;display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;cursor:pointer;font-weight:600;background:var(--field)}
 .seg input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--blue)}
 .seg label:has(input:checked){border-color:var(--blue);background:#eef3fd}
+.seg.seg-id{grid-template-columns:1fr 1fr;margin-bottom:8px}.seg.seg-id label{padding:9px 14px}.field.bad .seg.seg-id{border-color:transparent}
 .seg small{display:block;font-weight:500;color:var(--muted);font-size:12px}
 .file{display:flex;align-items:center;gap:12px;border:1.5px dashed var(--line);border-radius:12px;padding:10px;background:#fafbfe}
 .file .thumb{width:56px;height:56px;border-radius:9px;background:#eef1f7 center/cover no-repeat;flex:none;display:grid;place-items:center;color:var(--muted);font-size:11px;font-weight:700}
@@ -306,7 +307,9 @@ dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
         <div class="field full"><label for="nama">1. Nama Penuh <span class="req">*</span></label><input id="nama" name="nama" autocomplete="name" placeholder="Seperti dalam Kad Pengenalan" maxlength="120" required><div class="msg">Sila masukkan nama penuh.</div></div>
         <div class="field"><label for="email">2. Email <span class="req">*</span></label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="nama@email.com" maxlength="160" required><div class="msg">Sila masukkan email yang sah.</div></div>
         <div class="field"><label for="telefon">3. No Telefon Bimbit <span class="req">*</span></label><input id="telefon" name="telefon" type="tel" autocomplete="tel" inputmode="tel" placeholder="012-345 6789" maxlength="20" required><div class="msg">Sila masukkan no telefon yang sah.</div></div>
-        <div class="field full"><label for="no_kp">4. No KP / Passport <span class="req">*</span></label><input id="no_kp" name="no_kp" placeholder="cth: 900101-03-5678" maxlength="30" required><div class="msg">Sila masukkan No KP atau Passport.</div></div>
+        <div class="field full"><label for="no_kp">4. No KP / Passport <span class="req">*</span></label>
+          <div class="seg seg-id" role="radiogroup" aria-label="Jenis pengenalan"><label><input type="radio" name="jenis_id" value="kp" checked><span>No KP</span></label><label><input type="radio" name="jenis_id" value="passport"><span>Passport</span></label></div>
+          <input id="no_kp" name="no_kp" inputmode="numeric" autocomplete="off" placeholder="cth: 900101-03-5678" maxlength="30" aria-describedby="no_kp_msg" required><div class="msg" id="no_kp_msg">Sila masukkan No KP.</div></div>
         <div class="field full"><label for="alamat">5. Alamat <span class="req">*</span></label><textarea id="alamat" name="alamat" autocomplete="street-address" placeholder="No rumah, jalan, taman" maxlength="400" required></textarea><div class="msg">Sila masukkan alamat.</div></div>
         <div class="field"><label for="bandar">6. Bandar <span class="req">*</span></label><input id="bandar" name="bandar" autocomplete="address-level2" placeholder="cth: Kota Bharu" maxlength="80" required><div class="msg">Sila masukkan bandar.</div></div>
         <div class="field"><label for="negeri">7. Negeri <span class="req">*</span></label><input id="negeri" name="negeri" list="senarai-negeri" autocomplete="address-level1" placeholder="cth: Kelantan" maxlength="80" required><div class="msg">Sila masukkan negeri.</div></div>
@@ -946,6 +949,43 @@ function showBookingStep(step,scroll=true){
 $('#booking-back').addEventListener('click',()=>showBookingStep(bookingStep-1));
 $('#booking-next').addEventListener('click',async()=>{const next=$('#booking-next');if(next.disabled)return;const step=bookingStep;if(!validate(step)){ $('#booking-step-error').textContent='Sila lengkapkan medan bertanda merah sebelum meneruskan.';return;}if((step===0||step===1)&&selectedModel()){next.disabled=true;try{if(await semakAda(true)!==true){$('#booking-step-error').textContent='Sila semak ketersediaan atau pilih tarikh lain sebelum meneruskan.';return;}}finally{next.disabled=false}}if(bookingStep===step)showBookingStep(step+1);});
 const docsLink=form.querySelector('a[href="#docs"]');if(docsLink)docsLink.addEventListener('click',e=>{e.preventDefault();if(validate(bookingStep))showBookingStep(3);else $('#booking-step-error').textContent='Sila lengkapkan lokasi dan pilihan bayaran dahulu.'});
+// No KP: 12 digit, sempang automatik (YYMMDD-PB-####). Passport: 6–9 huruf/nombor tanpa sempang.
+const jenisId = () => form.querySelector('input[name=jenis_id]:checked').value;
+const formatKp = s => { const d = s.replace(/\D/g, '').slice(0, 12); return [d.slice(0, 6), d.slice(6, 8), d.slice(8)].filter(Boolean).join('-'); };
+const formatPassport = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 9);
+function semakNoKp() {
+  const s = $('#no_kp').value, kp = jenisId() === 'kp', d = s.replace(/\D/g, '');
+  let m = '';
+  if (!s) m = kp ? 'Sila masukkan No KP.' : 'Sila masukkan No Passport.';
+  else if (!kp) { if (!/^(?=.*\d)[A-Z0-9]{6,9}$/.test(s)) m = 'No Passport mesti 6 hingga 9 huruf/nombor, tanpa sempang.'; }
+  else if (d.length !== 12) m = `No KP mesti 12 digit. Baru ${d.length} digit diisi.`;
+  else {
+    const yy = +d.slice(0, 2), mm = +d.slice(2, 4), dd = +d.slice(4, 6);
+    if (mm < 1 || mm > 12 || dd < 1 || dd > new Date(2000 + yy, mm, 0).getDate()) m = 'Tarikh lahir dalam No KP tidak sah. Sila semak 6 digit pertama.';
+  }
+  if (m) $('#no_kp_msg').textContent = m;
+  return m;
+}
+function tukarJenisId() {
+  const el = $('#no_kp'), kp = jenisId() === 'kp';
+  el.inputMode = kp ? 'numeric' : 'text'; el.placeholder = kp ? 'cth: 900101-03-5678' : 'cth: A12345678';
+  el.setAttribute('autocapitalize', kp ? 'none' : 'characters');
+  el.value = (kp ? formatKp : formatPassport)(el.value); clearBad(el);
+}
+form.querySelectorAll('input[name=jenis_id]').forEach(r => r.addEventListener('change', tukarJenisId));
+$('#no_kp').addEventListener('input', e => {
+  const el = e.target; if (e.isComposing) return;
+  // Huruf di hadapan bermaksud passport, jadi tukar pilihan sendiri.
+  if (jenisId() === 'kp' && /^\s*[a-z]/i.test(el.value)) { form.querySelector('input[name=jenis_id][value=passport]').checked = true; tukarJenisId(); return; }
+  const f = jenisId() === 'kp' ? formatKp : formatPassport, akhir = el.selectionStart === el.value.length;
+  const kiri = el.value.slice(0, el.selectionStart).replace(/[^a-z0-9]/gi, '').length;
+  el.value = f(el.value);
+  let i = el.value.length;
+  if (!akhir) { i = 0; for (let n = 0; i < el.value.length && n < kiri; i++) if (el.value[i] !== '-') n++; }
+  el.setSelectionRange(i, i);
+});
+$('#no_kp').addEventListener('compositionend', e => e.target.dispatchEvent(new Event('input', { bubbles: true })));
+$('#no_kp').addEventListener('blur', e => { if (e.target.value && semakNoKp()) bad(e.target); });
 function validate(step = null) {
   let first = null;
   const fail = el => { if(!el||(step!==null&&Number(el.closest('[data-book-step]')?.dataset.bookStep)!==step))return; bad(el); first ||= el; };
@@ -957,6 +997,7 @@ function validate(step = null) {
   if (AVAIL === false) fail($('#ambil_tarikh'));
   form.querySelectorAll('[required]').forEach(el => { if (!el.value.trim()) fail(el); });
   const em = $('#email'); if (em.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.value.trim())) fail(em);
+  if (semakNoKp()) fail($('#no_kp'));
   const tel = $('#telefon'); if (tel.value && tel.value.replace(/\D/g, '').length < 9) fail(tel);
   const a = dt($('#ambil_tarikh').value, $('#ambil_masa').value), b = dt($('#pulang_tarikh').value, $('#pulang_masa').value);
   if ($('#ambil_tarikh').value && $('#ambil_tarikh').value < iso(today)) fail($('#ambil_tarikh'));
