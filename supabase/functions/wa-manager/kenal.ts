@@ -1,10 +1,10 @@
 // V209: Kenal setiap chat – AI belajar sejarah penuh setiap chat (kedua-dua pihak) dan simpan profil chat itu
-// (hubungan, panggilan, kata ganti, gaya, isu/topik biasa, isu semasa). Dikemas kini bila lapuk (3 hari) atau 15+ mesej baharu; nombor peribadi: sebelum setiap balasan (V273).
+// (hubungan, panggilan, kata ganti, gaya, isu/topik biasa, isu semasa). Dikemas kini bila lapuk (3 hari) atau 15+ mesej baharu; nombor peribadi: setiap 5 mesej baharu (V276, jimat kos).
 export async function kenalChat(admin: any, askTool: any, c: any, personal: boolean, force = false): Promise<string> {
   const base = () => admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", c.session).eq("chat_id", c.chat_id).or("auto.is.null,auto.neq.ai");
   const { count } = await base();
   const n = count || 0;
-  if (!force && c.ai_kenal && c.ai_kenal_at && Date.now() - new Date(c.ai_kenal_at).getTime() < 3 * 864e5 && n - (c.ai_kenal_n || 0) < (personal ? 1 : 15)) return c.ai_kenal;
+  if (!force && c.ai_kenal && c.ai_kenal_at && Date.now() - new Date(c.ai_kenal_at).getTime() < 3 * 864e5 && n - (c.ai_kenal_n || 0) < (personal ? 5 : 15)) return c.ai_kenal;
   if (n < 4) return c.ai_kenal || "";
   const { data } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", c.session).eq("chat_id", c.chat_id)
     .gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(400);
