@@ -16,6 +16,7 @@
 // V259: AI tak boleh sebut model + tahun yang tiada dalam stok walaupun id tak diisi; draf ditulis semula, soalan tak diulang dua kali.
 // V258: bankrap, pendapatan kasar bawah RM1,500 atau umur lebih 65 dijawab tak layak loan atas nama sendiri (tawar cash / nama lain), tiada borang.
 // V256: AI tak lagi berhenti pada "jap saya semak stok": draf yang gagal semakan ditulis semula, kemudian sandaran cadangKereta (stok sebenar + pautan).
+// V275: nombor peribadi – tanya pemilik di mana dijawab ayat tetap pemilik ("ado. guano. ado minum2 koo?").
 // V273: nombor peribadi – balasan AI bertanda 🤖 dan mengaku AI bila ditanya; AI belajar semula chat itu sebelum setiap balasan; lokasi pemilik tak direka; hal sensitif diserahkan.
 // V251: nombor peribadi – panggil orang "demo" (bukan ko/kau/mu); profil chat & mesej lama tak lagi mengatasi arahan ini.
 // V249: stok AI wajib disahkan oleh status inventori DAN katalog; sekat draf kereta tidak tersedia sebelum hantar.
@@ -56,7 +57,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 import { kenalBanyak, kenalChat } from "./kenal.ts";
 import { handleGroup } from "./grup.ts";
-import { BACA_SITUASI, MENGAKU_AI, rekaLokasi, tanda, tanyaAi, aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN, mulaNamaLain, ayatTolak, sudahTerang, buangTolak, tanyaLayak, NOTA_SUDAH_TERANG, ayatTerus, soalanNama } from "./ai-teks.ts";
+import { jawabDiMana, soalDiMana, BACA_SITUASI, MENGAKU_AI, rekaLokasi, tanda, tanyaAi, aiHeaders, KEDAI_ASAS, NO_MODAL, PERIBADI_ASAS, PERIBADI_PANGGILAN, STAFF_KONTEKS, bocorArahan, kawe, similar, GAYA_SALES, mesejBot, INGAT, TOPIK, topikSoalan, ayatSoalan, jelas, tiadaSlip, mintaSlip, NOTA_TIADA_SLIP, jantinaKod, notaJantina, sapa, BORANG, perluBorang, sebutKredit, NOTA_KREDIT, TAK_LAYAK, ajakLoan, tegasTakLayak, adaMaps, buangMaps, letakMaps, buangTiktok, letakTiktok, NOTA_TIKTOK, TANYA_LOKASI, NOTA_LOKASI, janjiStok, TERUS_BAGI, NOTA_TULIS_STOK, cadangKereta, NOTA_HALANGAN, HALANGAN, adaHalangan, ayatHalangan, lembikLoan, kaburLoan, buangBiasanya, keretaReka, loanSalah, adaModel, sebutSaman, NOTA_SAMAN, mulaNamaLain, ayatTolak, sudahTerang, buangTolak, tanyaLayak, NOTA_SUDAH_TERANG, ayatTerus, soalanNama } from "./ai-teks.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -584,10 +585,11 @@ ${await stockText()}`;
       .gte("created_at", new Date(Date.now() - 30 * 864e5).toISOString()).lte("created_at", uji ? myAt : "9999-12-31");
     borang = !error && perluBorang(out.dokumen, !!count);
   }
+  const tadi = hist.slice(0, Math.max(1, hist.findIndex((m: any) => m.direction !== "in") < 0 ? hist.length : hist.findIndex((m: any) => m.direction !== "in"))).slice(0, 4).map((m: any) => String(m.body || "")).find(soalDiMana) || ""; // V275: soalan di mana yang belum dijawab
   const ngaku = personal && (out.tanya_ai === true || tanyaAi(String(hist[0].body || ""))); // V273
   if (ngaku) { out.reply = MENGAKU_AI; out.tanya_lokasi = false; out.handover = true; out.handover_reason = "Orang ini tanya sama ada AI yang membalas"; }
-  else if (personal && (out.sensitif === true || (out.tanya_di_mana === true && (!out.tanya_lokasi || rekaLokasi(String(out.reply || "")))))) {
-    out.reply = ""; out.tanya_lokasi = false; out.handover = true; out.handover_reason = out.handover_reason || (out.sensitif ? "Perkara sensitif – pemilik jawab sendiri" : "Tanya pemilik di mana");
+  else if (personal && (out.sensitif === true || (out.tanya_di_mana === true && (tadi ? !out.tanya_lokasi || !String(out.reply || "").trim() || rekaLokasi(String(out.reply || "")) : rekaLokasi(String(out.reply || "")))))) {
+    out.reply = out.sensitif === true ? "" : tadi ? jawabDiMana(tadi) : ""; out.tanya_lokasi = false; out.handover = true; out.handover_reason = out.handover_reason || (out.sensitif ? "Perkara sensitif – pemilik jawab sendiri" : "Tanya pemilik di mana");
   }
   const lokasi = out.tanya_lokasi === true && (!personal || !!String(out.reply || "").trim()); // V255
   if (uji) return { lokasi, kredit: out.kredit, halangan: out.halangan, dokumen: out.dokumen, borang, pelanggan: String(hist[0].body || "").slice(0, 200), balasan: ((t: string) => lokasi ? letakMaps(t) : t)(personal ? tanda(kawe(String(out.reply || ""))) : letakTiktok(String(out.reply || ""))), jantina: jk || out.jantina, tahu: out.sudah_tahu, ulang, handover: !!out.handover, ...(personal ? { situasi: out.situasi, belum_selesai: out.belum_selesai, kata_saya: out.kata_saya, mood: out.mood, sensitif: out.sensitif, tanya_di_mana: out.tanya_di_mana } : {}) };

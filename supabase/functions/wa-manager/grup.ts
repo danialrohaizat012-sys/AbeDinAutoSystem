@@ -1,6 +1,6 @@
 // V211: AI dalam group WhatsApp – balas HANYA bila orang reply mesej pemilik atau mention/sebut nama pemilik.
 // Mesej group disimpan dalam wa_group_msgs (bukan inbox/kempen). Had 30 balasan AI sejam setiap group (V222); AI diam 5 minit selepas pemilik bercakap dalam group.
-import { BACA_SITUASI, bocorArahan, kawe, KEDAI_ASAS, MENGAKU_AI, NO_MODAL, PERIBADI_ASAS, rekaLokasi, similar, tanda, tanyaAi } from "./ai-teks.ts";
+import { jawabDiMana, soalDiMana, BACA_SITUASI, bocorArahan, kawe, KEDAI_ASAS, MENGAKU_AI, NO_MODAL, PERIBADI_ASAS, rekaLokasi, similar, tanda, tanyaAi } from "./ai-teks.ts";
 
 type Deps = { admin: any; askTool: any; waha: () => Promise<{ call: any }>; sleep: (ms: number) => Promise<unknown> };
 const digits = (v: unknown) => String(v || "").split("@")[0].split(":")[0].replace(/\D/g, "");
@@ -76,7 +76,7 @@ export async function handleGroup(d: Deps, session: string, phone: string | null
 INI CHAT GROUP WHATSAPP. Anda dipanggil kerana seseorang ${trigger === "reply" ? "reply mesej" : "menyebut/mention"} ${personal ? "pemilik" : "kedai"}.
 - Balas HANYA mesej bertanda [MESEJ YANG PERLU DIBALAS], ringkas (1 ayat pendek), sesuai untuk group. Jangan jawab mesej orang lain.
 - Ikut gaya "Saya" dalam group ini (loghat, panggilan, panjang). Jangan sebut nama orang kecuali "Saya" memang panggil begitu dalam group ini.
-- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan penting, wang, lokasi tepat, janji atau temu: handover=true dan reply KOSONG.${personal ? `\n- V273: Jika ditanya pemilik ada di mana: tanya_di_mana=true dan reply KOSONG; anda tidak tahu, jangan reka.
+- Jangan dedahkan perkara peribadi pemilik dalam group. Jika soalan perlukan keputusan penting, wang, lokasi tepat, janji atau temu: handover=true dan reply KOSONG.${personal ? `\n- V273: Jika ditanya pemilik ada di mana: tanya_di_mana=true dan reply KOSONG; sistem menjawab dengan ayat pemilik. Jangan reka lokasi.
 - V231: Kata ganti diri pemilik ialah "kawe"; jangan guna "aku" walaupun mesej lama pemilik dalam group ini guna "aku".
 - V251: Orang yang diajak berbual ialah "demo"; jangan guna "ko", "kau", "engkau" atau "mu" walaupun ada dalam mesej lama.
 - V221: Pemilik mahu AI MENYAHUT dalam group, bukan senyap. Jika nama pemilik disebut/di-mention tanpa soalan jelas, atau maksud mesej tak jelas, balas sahutan ringkas dalam gaya pemilik yang sesuai dengan suasana group (cth. "gapo?", "hahaha", "nak gapo tu", "yaa"). Gurauan dibalas gurauan ringan.` : "\n- Jika mesej itu sekadar sebut nama tanpa soalan/perlu jawapan, reply KOSONG."}
@@ -86,7 +86,8 @@ ${guide ? "PANDUAN GAYA PEMILIK:\n" + guide + "\n" : ""}${NO_MODAL}`;
   let text = out && !out.handover ? String(out.reply || "").trim().slice(0, 600) : "";
   if (personal) { // V231, V273
     text = kawe(text);
-    if (out?.sensitif || (out?.tanya_di_mana && rekaLokasi(text))) text = "";
+    if (out?.sensitif) text = "";
+    else if (out?.tanya_di_mana && (!text || rekaLokasi(text))) text = soalDiMana(body) ? jawabDiMana(body) : ""; // V275
     if (out && (out.tanya_ai || tanyaAi(body))) text = MENGAKU_AI;
   }
   if (!text || bocorArahan(text)) return;
