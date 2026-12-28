@@ -213,13 +213,13 @@ em{font-style:normal}.ng{color:var(--ng)}.ok{color:var(--ok)}
 .info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 @media(max-width:720px){.info{grid-template-columns:1fr 1fr}.fld.full{grid-column:1/-1}}
 .fld{min-width:0}
-.jump{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;background:rgba(10,10,9,.95);backdrop-filter:blur(6px);scrollbar-width:none}
+.jump{position:sticky;top:var(--ada-head,0px);z-index:5;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;background:rgba(10,10,9,.95);backdrop-filter:blur(6px);scrollbar-width:none}
 .jump::-webkit-scrollbar{display:none}
 .jump button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 10px 4px 4px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
 .jump i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:11px}
 .jump small{color:var(--mute)}
 .jump button.done{border-color:var(--ok);background:var(--ok-bg)}.jump button.hasng{border-color:var(--ng);background:var(--ng-bg)}
-.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;scroll-margin-top:56px}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;scroll-margin-top:calc(56px + var(--ada-head,0px))}
 .sech{display:flex;align-items:center;gap:10px;padding:10px 13px;color:#fff;cursor:pointer;user-select:none}
 .sech .no{width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.35);display:grid;place-items:center;font-weight:800}
 .sech .tt{flex:1;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
@@ -322,7 +322,7 @@ em{font-style:normal}.ng{color:var(--ng)}.ok{color:var(--ok)}
   .field{min-height:44px;padding:9px 10px}
   .jump{top:0;gap:5px;margin-inline:-2px}
   .jump button{font-size:12px}
-  .sec{border-radius:12px;scroll-margin-top:62px}
+  .sec{border-radius:12px;scroll-margin-top:calc(62px + var(--ada-head,0px))}
   .sech{padding:9px 10px;min-height:52px}
   .sech .tt{font-size:13px;letter-spacing:0}
   .sech .no{flex:0 0 27px}

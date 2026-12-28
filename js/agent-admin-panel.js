@@ -208,7 +208,7 @@ export function mountAgentAdmin(host,{client,profile}={}){
  .ada-agent-owner .ag-stat{flex:1 1 120px;padding:10px 14px!important;border-radius:12px!important}
  .ada-agent-owner .ag-stat small{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
  .ada-agent-owner .ag-stat b{display:block;font-size:22px;margin-top:2px}
- .ada-agent-owner .ag-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;margin-bottom:14px;border-radius:12px;background:var(--ag-raised);border:1px solid var(--ag-border);position:sticky;top:0;z-index:2;scrollbar-width:none}
+ .ada-agent-owner .ag-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;margin-bottom:14px;border-radius:12px;background:var(--ag-raised);border:1px solid var(--ag-border);position:sticky;top:var(--ada-head,0px);z-index:2;scrollbar-width:none}
  .ada-agent-owner .ag-tabs::-webkit-scrollbar{display:none}
  .ada-agent-owner button.ag-tab{flex:1 0 auto;background:transparent!important;border:0!important;color:var(--ag-muted)!important;-webkit-text-fill-color:var(--ag-muted)!important;padding:9px 14px!important;border-radius:9px!important;font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:0}
  .ada-agent-owner button.ag-tab.on{background:var(--ag-bg)!important;color:var(--ag-ink)!important;-webkit-text-fill-color:var(--ag-ink)!important;box-shadow:0 1px 3px rgba(0,0,0,.25)!important}

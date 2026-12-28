@@ -105,4 +105,52 @@ export function mountAdminMenu(){
  });
  navObserver.observe(aside,{subtree:true,attributes:true,attributeFilter:['class']});
  refresh();
+ mountModuleStrip(mobileList);
+}
+// V274: jalur semua modul dalam header terapung (telefon). Disalin daripada "Semua Menu", jadi kebenaran staff sentiasa sama.
+function mountModuleStrip(list){
+ const header=document.querySelector('#ada-cloud-gate>.wrap>header');
+ if(!header||!list||header.querySelector('.ada-modstrip'))return;
+ const strip=document.createElement('nav');strip.className='ada-modstrip';strip.setAttribute('aria-label','Semua modul');
+ header.append(strip);
+ let shown='',activeKey=null,queued=false;
+ const nameOf=b=>[...b.childNodes].filter(n=>!(n.nodeType===1&&n.getAttribute('aria-hidden')==='true')).map(n=>n.textContent).join('').trim();
+ const sync=()=>{
+  queued=false;
+  const src=[...list.querySelectorAll('button')].filter(b=>!b.hidden&&nameOf(b));
+  const key=src.map(b=>(b.dataset.cloudPage||'')+':'+nameOf(b)).join('|');
+  if(key!==shown){
+   shown=key;activeKey=null;
+   strip.replaceChildren(...src.map(b=>{
+    const chip=document.createElement('button');chip.type='button';
+    const icon=document.createElement('span');icon.setAttribute('aria-hidden','true');
+    icon.textContent=ICONS[b.dataset.cloudPage]||b.querySelector('[aria-hidden="true"]')?.textContent||'•';
+    chip.append(icon,nameOf(b));
+    chip.addEventListener('click',()=>b.click());
+    return chip;
+   }));
+  }
+  const at=src.findIndex(b=>b.classList.contains('active'));
+  [...strip.children].forEach((c,i)=>{c.classList.toggle('active',i===at);if(i===at)c.setAttribute('aria-current','page');else c.removeAttribute('aria-current')});
+  if(at!==activeKey&&strip.clientWidth){
+   activeKey=at;const c=strip.children[at];
+   if(c)strip.scrollTo({left:c.offsetLeft-strip.offsetLeft-(strip.clientWidth-c.offsetWidth)/2});
+  }
+ };
+ const queue=()=>{if(!queued){queued=true;requestAnimationFrame(sync)}};
+ new MutationObserver(queue).observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class']});
+ window.addEventListener('resize',queue);
+ sync();
+ // Gulung ke bawah = header kecil; gulung ke atas sedikit = header penuh semula.
+ const gate=document.getElementById('ada-cloud-gate'),root=document.documentElement;let last=0;
+ const onScroll=e=>{
+  if(e.target!==document&&e.target!==gate)return;
+  const y=Math.max(0,window.scrollY,gate.scrollTop);
+  if(y<60)root.classList.remove('ada-head-mini');
+  else if(y>last+6)root.classList.add('ada-head-mini');
+  else if(y<last-6)root.classList.remove('ada-head-mini');
+  else return;
+  last=y;
+ };
+ document.addEventListener('scroll',onScroll,{capture:true,passive:true});
 }
