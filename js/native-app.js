@@ -5,13 +5,45 @@
 //    Token disimpan melalui push_subscribe_fcm() (V185_PUSH_FCM.sql); Edge Function send-push hantar ke FCM.
 (function () {
   "use strict";
-  // V251: page dibuka terus dari simpanan telefon; bila server ada versi lebih baharu, service worker beritahu di sini.
-  navigator.serviceWorker?.addEventListener?.("message", e => {
-    if (e.data?.type !== "ada-versi-baharu" || document.getElementById("ada-versi")) return;
+  // V251/V277: page dibuka terus dari simpanan telefon. Versi baharu dikesan melalui service worker (semasa buka)
+  // dan semakan sendiri setiap kali app kembali ke skrin — app Skrin Utama iPhone hanya dijeda, tidak dimuat semula.
+  let touched = false, mark = null, checking = false, lastCheck = 0;
+  const bootAt = Date.now(), page = location.pathname, top = window.parent === window;
+  for (const n of ["pointerdown", "keydown", "input"]) document.addEventListener(n, () => { touched = true; }, { capture: true, passive: true });
+  function newVersion() {
+    let prev = 0; try { prev = +sessionStorage.getItem("ada_versi_reload") || 0; } catch (_) {}
+    // Baru dibuka dan belum disentuh: terus guna versi baharu. Selain itu minta tekan, supaya borang separuh isi tidak hilang.
+    if (!touched && Date.now() - bootAt < 15000 && Date.now() - prev > 60000) {
+      try { sessionStorage.setItem("ada_versi_reload", String(Date.now())); location.reload(); return; } catch (_) {}
+    }
+    if (document.getElementById("ada-versi")) return;
     const b = document.createElement("button"); b.id = "ada-versi"; b.type = "button"; b.textContent = "🔄 Versi baharu sedia · Tekan untuk kemas kini";
-    b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));z-index:2147483000;border:0;border-radius:99px;padding:11px 18px;background:#f1c64c;color:#111;font:700 14px system-ui,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.45);max-width:92vw";
-    b.onclick = () => location.reload(); document.body?.append(b); setTimeout(() => b.remove(), 20000);
-  });
+    b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:2147483647;border:0;border-radius:99px;padding:13px 18px;background:#f1c64c;color:#111;font:700 14px system-ui,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.45);width:max-content;max-width:92vw";
+    b.onclick = () => { b.textContent = "Mengemas kini…"; location.reload(); };
+    (document.getElementById("ada-cloud-gate") || document.body)?.append(b);
+  }
+  async function checkVersion() {
+    if (!top || checking || document.hidden || Date.now() - lastCheck < 20000) return;
+    checking = true; lastCheck = Date.now();
+    try {
+      const h = await fetch(page, { method: "HEAD", cache: "no-store" }), tag = h.ok && (h.headers.get("etag") || h.headers.get("last-modified"));
+      if (!tag || tag === mark) return;
+      if (mark === null) { mark = tag; return; }
+      // Laman diterbitkan semula: banding isi dahulu, kerana kebanyakan terbitan tidak mengubah halaman ini.
+      const x = await fetch(page + "?semak-versi=1", { cache: "no-store" }); if (!x.ok) return;
+      const text = await x.text(), key = location.origin + page, name = window.caches && (await caches.keys()).find(k => k.startsWith("abe-din-v"));
+      const c = name && await caches.open(name), old = c && await c.match(key);
+      const same = old && await old.text() === text; mark = tag;
+      if (same) return;
+      if (c) await c.put(key, new Response(text, { headers: { "content-type": "text/html; charset=utf-8" } }));
+      newVersion();
+    } catch (_) { /* tiada talian: cuba lagi kemudian */ } finally { checking = false; }
+  }
+  navigator.serviceWorker?.addEventListener?.("message", e => { if (e.data?.type === "ada-versi-baharu") newVersion(); });
+  navigator.serviceWorker?.startMessages?.();
+  document.addEventListener("visibilitychange", checkVersion);
+  window.addEventListener("pageshow", checkVersion);
+  setInterval(checkVersion, 300000); checkVersion();
   const C = () => window.Capacitor;
   const native = () => !!C()?.isNativePlatform?.();
   const P = name => (C()?.isPluginAvailable?.(name) ? C().Plugins[name] : null);

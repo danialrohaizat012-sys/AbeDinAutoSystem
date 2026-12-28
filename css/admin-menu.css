@@ -123,63 +123,35 @@ html.ada-light:not(.ada-public-route) #ada-cloud-gate .cloud-bottom .ada-native-
  background:#fff!important;color:#242424!important;border-color:#d6d3c8!important
 }
 
-/* V274: header terapung. Turun di bawah bar status telefon (dahulu tertutup jam/kamera) dan ada jalur semua modul.
+/* V277: header terapung di bawah bar status telefon (dahulu tertutup jam/kamera). Modul dibuka dari menu bawah sahaja.
    --ada-head = ruang yang dilindungi header; dipakai oleh bar melekat dalam modul. */
-.ada-modstrip{display:none}
 html.ada-staff-route #ada-cloud-gate>.wrap>header{height:calc(78px + env(safe-area-inset-top,0px))!important;padding-top:calc(10px + env(safe-area-inset-top,0px))!important}
 html.ada-staff-route #ada-cloud-gate .cloud-side{top:calc(78px + env(safe-area-inset-top,0px));height:calc(100dvh - 78px - env(safe-area-inset-top,0px))}
 html.ada-staff-route{--ada-head:calc(78px + env(safe-area-inset-top,0px))}
 @media(max-width:700px){
- html.ada-staff-route{--ada-head:calc(118px + env(safe-area-inset-top,0px))}
- html.ada-staff-route.ada-head-mini{--ada-head:calc(64px + env(safe-area-inset-top,0px))}
+ html.ada-staff-route{--ada-head:calc(62px + env(safe-area-inset-top,0px))}
  html.ada-staff-route #ada-cloud-gate>.wrap>header{
-   display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 0!important;
-   height:auto!important;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px!important;
-   background:none!important;border:0!important;backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none
+   gap:0!important;height:auto!important;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px!important;
+   background:none!important;border:0!important;backdrop-filter:none;-webkit-backdrop-filter:none
  }
- /* Kabus di belakang jam supaya kandungan yang digulung tidak bercampur dengan ikon telefon. */
+ /* Latar di belakang jam supaya kandungan yang digulung tidak bercampur dengan ikon telefon. */
  html.ada-staff-route #ada-cloud-gate>.wrap>header:before{
    content:"";position:absolute;inset:0 0 auto;height:calc(14px + env(safe-area-inset-top,0px));z-index:-1;
-   background:linear-gradient(#0b0f10 72%,#0b0f1000)
+   background:linear-gradient(#0b0f10 72%,#0b0f1000);pointer-events:none
  }
- html.ada-staff-route #ada-cloud-gate>.wrap>header>*{pointer-events:auto}
- html.ada-staff-route .ada-cloud-brand,html.ada-staff-route .ada-head-tools,html.ada-staff-route .ada-modstrip{
-   background:#161e20f2;border:1px solid #5e5138;box-shadow:0 8px 24px #0007;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
-   transition:transform .22s ease,opacity .18s ease
+ html.ada-staff-route .ada-cloud-brand,html.ada-staff-route .ada-head-tools{
+   height:50px;background:#161e20;border:1px solid #5e5138;box-shadow:0 8px 20px #0006
  }
- html.ada-staff-route .ada-cloud-brand{height:50px;padding:0 14px;border-right:0;border-radius:18px 0 0 18px}
- html.ada-staff-route .ada-head-tools{height:50px;padding:0 8px;gap:4px;border-left:0;border-radius:0 18px 18px 0}
+ html.ada-staff-route .ada-cloud-brand{flex:1;min-width:0;padding:0 14px;border-right:0;border-radius:18px 0 0 18px}
+ html.ada-staff-route .ada-head-tools{padding:0 8px;gap:4px;border-left:0;border-radius:0 18px 18px 0}
  html.ada-staff-route .ada-cloud-logo{width:92px;height:40px}
  html.ada-staff-route #ada-cloud-gate .ada-head-tools button{margin:0!important}
- html.ada-staff-route .ada-modstrip{
-   grid-column:1/-1;display:flex;gap:5px;min-width:0;height:50px;padding:3px 4px;border-radius:16px;
-   overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch
- }
- .ada-modstrip::-webkit-scrollbar{display:none}
- #ada-cloud-gate .ada-modstrip button{
-   flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:42px;margin:0;padding:0 13px;
-   border:0;border-radius:12px;background:transparent;box-shadow:none;color:#f0dfb3;
-   font-size:13px;font-weight:700;line-height:1;white-space:nowrap;touch-action:manipulation
- }
- #ada-cloud-gate .ada-modstrip button span{font-size:17px;pointer-events:none}
- #ada-cloud-gate .ada-modstrip button.active{background:#f1c64c;color:#15120a}
- #ada-cloud-gate .ada-modstrip button:focus-visible{outline:3px solid #f7d56f;outline-offset:-3px}
- /* Gulung ke bawah: logo bersembunyi, jalur modul kekal terapung. Ketinggian header tidak berubah, jadi halaman tidak melompat. */
- html.ada-head-mini .ada-cloud-brand,html.ada-head-mini .ada-head-tools{opacity:0;transform:translateY(-40px);visibility:hidden}
- html.ada-head-mini .ada-modstrip{transform:translateY(-56px)}
- html.ada-staff-route.ada-sheet-open #ada-cloud-gate>.wrap>header,
- html.ada-staff-route.ada-kb-open #ada-cloud-gate>.wrap>header{visibility:hidden}
- html.ada-staff-route.ada-sheet-open .ada-modstrip,html.ada-staff-route.ada-kb-open .ada-modstrip{pointer-events:none!important}
+ html.ada-staff-route.ada-sheet-open #ada-cloud-gate>.wrap>header{visibility:hidden}
  html.ada-staff-route #ada-notif-panel{top:calc(62px + env(safe-area-inset-top,0px))}
  #ada-cloud-gate .cloud-bottom .ada-native-menu-list{max-height:calc(100dvh - 115px - env(safe-area-inset-bottom) - env(safe-area-inset-top,0px))!important}
  html.ada-light.ada-staff-route #ada-cloud-gate>.wrap>header{background:none!important}
  html.ada-light.ada-staff-route #ada-cloud-gate>.wrap>header:before{background:linear-gradient(#f5f5f6 72%,#f5f5f600)}
- html.ada-light.ada-staff-route .ada-cloud-brand,html.ada-light.ada-staff-route .ada-head-tools,html.ada-light.ada-staff-route .ada-modstrip{
-   background:#fffffff2;border-color:#d6d3c8;box-shadow:0 8px 22px #0f172a1f
+ html.ada-light.ada-staff-route .ada-cloud-brand,html.ada-light.ada-staff-route .ada-head-tools{
+   background:#fff;border-color:#d6d3c8;box-shadow:0 8px 20px #0f172a1a
  }
- html.ada-light #ada-cloud-gate .ada-modstrip button{color:#333}
- html.ada-light #ada-cloud-gate .ada-modstrip button.active{background:#f1c64c;color:#15120a}
-}
-@media(max-width:700px) and (prefers-reduced-motion:reduce){
- html.ada-staff-route .ada-cloud-brand,html.ada-staff-route .ada-head-tools,html.ada-staff-route .ada-modstrip{transition:none}
 }
