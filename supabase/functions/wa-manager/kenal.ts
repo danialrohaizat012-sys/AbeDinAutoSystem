@@ -1,10 +1,10 @@
 // V209: Kenal setiap chat – AI belajar sejarah penuh setiap chat (kedua-dua pihak) dan simpan profil chat itu
-// (hubungan, panggilan, kata ganti, gaya, isu/topik biasa, isu semasa). Dikemas kini bila lapuk (3 hari) atau 15+ mesej baharu.
+// (hubungan, panggilan, kata ganti, gaya, isu/topik biasa, isu semasa). Dikemas kini bila lapuk (3 hari) atau 15+ mesej baharu; nombor peribadi: sebelum setiap balasan (V273).
 export async function kenalChat(admin: any, askTool: any, c: any, personal: boolean, force = false): Promise<string> {
   const base = () => admin.from("wa_messages").select("id", { count: "exact", head: true }).eq("session", c.session).eq("chat_id", c.chat_id).or("auto.is.null,auto.neq.ai");
   const { count } = await base();
   const n = count || 0;
-  if (!force && c.ai_kenal && c.ai_kenal_at && Date.now() - new Date(c.ai_kenal_at).getTime() < 3 * 864e5 && n - (c.ai_kenal_n || 0) < 15) return c.ai_kenal;
+  if (!force && c.ai_kenal && c.ai_kenal_at && Date.now() - new Date(c.ai_kenal_at).getTime() < 3 * 864e5 && n - (c.ai_kenal_n || 0) < (personal ? 1 : 15)) return c.ai_kenal;
   if (n < 4) return c.ai_kenal || "";
   const { data } = await admin.from("wa_messages").select("direction,body,created_at,auto").eq("session", c.session).eq("chat_id", c.chat_id)
     .gte("created_at", new Date(Date.now() - 365 * 864e5).toISOString()).order("created_at", { ascending: false }).limit(400);
@@ -32,9 +32,12 @@ Loghat pemilik ialah Kelantan (klate) jika dia guna kata seperti kawe/ambo/gapo/
     gaya: { type: "string", description: `Cara ${me} menulis kepada orang ini: panjang mesej, loghat, ejaan, ulangan huruf, emotikon, bahasa, + 3-6 contoh mesej sebenar ${me}` },
     topik: { type: "string", description: `Perkara/isu yang biasa dibincang dalam chat ini dan cara ${me} biasa respon setiap satu` },
     isu_semasa: { type: "string", description: "Isu/perkara terkini yang masih berjalan atau belum selesai (dengan tarikh), atau kosong" },
+    dah_selesai: { type: "string", description: "Perkara baru-baru ini yang SUDAH selesai (jangan dibangkitkan lagi), atau kosong" },
+    janji: { type: "string", description: `Apa yang ${me} sendiri sudah janji, putuskan atau beritahu dan masih terpakai (dengan tarikh), atau kosong` },
+    mood: { type: "string", description: "Nada/mood Dia dalam mesej terkini" },
     jangan: { type: "string", description: `Perkara yang ${me} selalu jawab sendiri/berhati-hati dalam chat ini, atau perkara yang AI tak patut sentuh` },
   }, required: ["hubungan", "panggilan", "kata_ganti", "gaya", "topik"] } };
-  const o = await askTool(system, user, tool, 1500);
+  const o = await askTool(system, user, tool, 2000);
   // panggilan yang sama dengan label kenalan (cth. "napi 2" -> "napi") atau tanpa bukti dibuang
   const nama = String(o.panggilan || "").split(/—|-\s*bukti/)[0].trim().toLowerCase();
   const label = String(c.name || "").toLowerCase().split(/[^\p{L}]+/u).filter((w: string) => w.length > 2);
@@ -46,8 +49,11 @@ Loghat pemilik ialah Kelantan (klate) jika dia guna kata seperti kawe/ambo/gapo/
     `Gaya ${me} dengan dia: ${o.gaya || "-"}`,
     `Topik biasa: ${o.topik || "-"}`,
     o.isu_semasa ? `Isu semasa: ${o.isu_semasa}` : "",
+    o.dah_selesai ? `Sudah selesai: ${o.dah_selesai}` : "",
+    o.janji ? `Janji/keputusan ${me}: ${o.janji}` : "",
+    o.mood ? `Mood terkini: ${o.mood}` : "",
     o.jangan ? `Berhati-hati: ${o.jangan}` : "",
-  ].filter(Boolean).join("\n").slice(0, 3000);
+  ].filter(Boolean).join("\n").slice(0, 4000);
   await admin.from("wa_contacts").update({ ai_kenal: txt, ai_kenal_at: new Date().toISOString(), ai_kenal_n: n }).eq("id", c.id);
   return txt;
 }

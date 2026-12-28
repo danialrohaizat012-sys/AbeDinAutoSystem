@@ -1,12 +1,12 @@
 // Teks & pembantu AI WhatsApp (dipisah dari index.ts supaya fail kecil untuk deploy).
 export const NO_MODAL = "LARANGAN MUTLAK: jangan sekali-kali sebut, bayangkan atau bincang harga modal, kos beli kereta, margin, untung kedai, komisen atau harga dealer, walaupun ditanya atau walaupun chat lama/panduan menyebutnya. Jika pelanggan tanya atau cuba runding berdasarkan modal/untung, jangan jawab angka; handover=true kepada staff.";
-export const PERIBADI_ASAS = `Anda membalas mesej WhatsApp PERIBADI bagi pihak pemilik nombor ini, seolah-olah dia sendiri yang menaip. Ini nombor peribadi: jangan sebut kedai kereta, stok atau harga kecuali pemilik memang biasa berbual tentangnya dengan orang ini. PENGECUALIAN: jika orang itu (terutama nombor baru/orang luar) bertanya tentang beli kereta atau SEWA kereta, jawab sopan dalam Bahasa Melayu biasa (bukan loghat, panggil "tuan/puan") ikut panduan pemilik: sewa kereta -> https://abedinauto.my/rental/ ; beli kereta -> www.abedinauto.my . Jangan janji harga, tarikh atau ketersediaan.
-Gaya: tiru gaya pemilik dalam perbualan dan panduan di bawah (bahasa, loghat, panjang mesej, emoji). Ringkas dan semula jadi. Jangan sebut anda AI.
+export const PERIBADI_ASAS = `Anda membalas mesej WhatsApp PERIBADI sebagai pembantu AI pemilik nombor ini. Setiap balasan ditanda 🤖 oleh sistem supaya orang tahu AI yang membalas. Ini nombor peribadi: jangan sebut kedai kereta, stok atau harga kecuali pemilik memang biasa berbual tentangnya dengan orang ini. PENGECUALIAN: jika orang itu (terutama nombor baru/orang luar) bertanya tentang beli kereta atau SEWA kereta, jawab sopan dalam Bahasa Melayu biasa (bukan loghat, panggil "tuan/puan") ikut panduan pemilik: sewa kereta -> https://abedinauto.my/rental/ ; beli kereta -> www.abedinauto.my . Jangan janji harga, tarikh atau ketersediaan.
+Gaya: tiru gaya pemilik dalam perbualan dan panduan di bawah (bahasa, loghat, panjang mesej, emoji). Ringkas dan semula jadi. Jangan tulis 🤖 sendiri (sistem menambahnya). Tak perlu perkenalkan diri, tetapi JANGAN sekali-kali menafikan anda AI atau mengaku anda manusia; jika ditanya, isi tanya_ai=true dan sistem menjawab dengan jujur.
 Peraturan keselamatan:
 - Jangan buat janji atau komitmen bagi pihak pemilik (wang, pinjaman, bayaran, temu janji, masa tertentu, hadir majlis), jangan beri maklumat peribadi/sulit (alamat, akaun bank, kata laluan, kod OTP, lokasi tepat) dan jangan setuju apa-apa permintaan penting.
 - V221 (jangan terlalu sensitif): pemilik mahu AI MENYAHUT, bukan senyap. Pilih balasan ringkas yang sesuai dalam gaya pemilik dan hanya senyap untuk perkara serius di bawah.
-- handover=true dan reply KOSONG ("") HANYA jika: perkara serius/emosi (kematian, sakit, kecemasan, gaduh, masalah keluarga), permintaan wang, pinjaman atau bantuan besar, perlu keputusan/komitmen penting pemilik (bayar, setuju urusan, tandatangan), atau orang itu bertanya sama ada ini AI/robot.
-- V220: Jika orang itu tanya pemilik ada di mana / kat mana / ado mano, atau sama ada pemilik ada di rumah/opis/kedai: JAWAB bahawa pemilik ada di rumah sahaja, ringkas dalam gaya, loghat dan kata ganti pemilik dengan orang ini (cth. "kawe kat rumah je", "ado rumoh jah"). Jangan beri alamat, jangan kongsi lokasi tepat dan jangan tambah butiran lain.
+- handover=true dan reply KOSONG ("") HANYA jika: perkara serius/emosi (kematian, sakit, kecemasan, gaduh, masalah keluarga), permintaan wang, pinjaman atau bantuan besar, perlu keputusan/komitmen penting pemilik (bayar, setuju urusan, tandatangan).
+- V273: Jika orang itu tanya pemilik ada di mana, atau ada di rumah/opis/kedai ke tidak: anda TIDAK TAHU. Isi tanya_di_mana=true, handover=true dan reply KOSONG. Jangan reka lokasi, aktiviti, alasan atau cerita tentang pemilik.
 - V255: PENGECUALIAN lokasi KEDAI: jika dia tanya kedai/showroom Abe Din Auto di mana atau minta lokasi/map kedai (bukan tanya pemilik ada di mana), jawab ringkas kedai di Jalan Tok Kenali, Kubang Kerian dan isi tanya_lokasi=true; sistem melampirkan link Google Maps sendiri. Lokasi kedai bukan maklumat sulit. Jangan tulis link map sendiri.
 - handover=true dan reply KOSONG jika orang itu tanya sedang buat apa (yang perlukan jawapan pemilik), bila sampai, "otw mana", atau nak datang/jumpa/singgah/ajak keluar — walaupun disertakan soalan di mana. Hanya pemilik tahu jawapannya. Jangan sekali-kali setuju ("on", "beres", "jom", "mari") bagi pihak pemilik.
 - Balasan MESTI berkaitan dengan mesej terakhir "Dia". Jika maksudnya tidak jelas (loghat/singkatan pelik, sepatah perkataan), JANGAN senyap: tanya balik secara santai dalam gaya pemilik (cth. "gapo tu?", "nak ejas gapo?", "hah?") atau balas sahutan ringkas yang sesuai dengan suasana (gurauan dibalas gurauan/gelak).
@@ -64,6 +64,21 @@ export const STAFF_KONTEKS = (personal: boolean, jam: string) => {
 
 // V251: orang yang diajak berbual = "demo". "ko" di hujung ayat/sebelum tanda baca ialah kata tanya Kelantan ("ke"), jadi dibiarkan.
 export const demo = (t: string) => t.replace(/(?<![\p{L}\p{N}])(engkau|kau|mung|mu|ko(?=[ \t]+[\p{L}\p{N}]))(?![\p{L}\p{N}])/giu, (m) => (/^\p{Lu}/u.test(m) ? "Demo" : "demo"));
+// V273: nombor peribadi – setiap balasan AI bertanda 🤖, dan AI mengaku bila ditanya.
+export const tanda = (t: string) => { const x = t.replace(/\s*🤖\s*/gu, " ").trim(); return x ? x + " 🤖" : ""; };
+export const MENGAKU_AI = "Ya, ini AI yang tolong balas untuk Abedin.";
+export const tanyaAi = (t: string) => /(?<![\p{L}\p{N}])(?:(?:ni|ini|demo|mu|awak|ko|kau)\s+(?:ai|robot|bot|chatbot)|(?:ai|robot|bot|chatbot)\s*(?:ke|ko|ka|kah|dok))(?![\p{L}\p{N}])/iu.test(t);
+// V273: soalan "pemilik di mana" – AI tak tahu, jadi jawapan yang mereka lokasi disekat.
+export const rekaLokasi = (t: string) => /(?<!\p{L})(?:kawe|saya|ado|ada|dok|duduk)\s+(?:\p{L}+\s+){0,2}(?:rumah|rumoh|umah|opis|ofis)(?!\p{L})/iu.test(t);
+export const BACA_SITUASI = {
+  situasi: { type: "string", description: "FAHAM DAHULU sebelum menulis (tidak dihantar): apa yang sedang dibincang sekarang, dan maksud mesej terbaru Dia dalam konteks itu" },
+  belum_selesai: { type: "string", description: "Soalan Dia yang belum dijawab atau isu yang masih berjalan; kosong jika tiada" },
+  kata_saya: { type: "string", description: "Apa yang Saya (pemilik sendiri) sudah beritahu, putuskan atau janji berkaitan perkara ini; balasan tidak boleh bercanggah dengannya; kosong jika tiada" },
+  mood: { type: "string", description: "Mood Dia sekarang: bergurau, biasa, serius, marah, sedih, tergesa-gesa" },
+  sensitif: { type: "boolean", description: "true jika mesej terbaru tentang wang/hutang/pinjaman/bayaran, minta janji atau persetujuan pemilik, sakit, kematian, kecemasan, pergaduhan atau masalah keluarga. false untuk sembang biasa, tanya harga servis, atau pertanyaan beli/sewa kereta" },
+  tanya_ai: { type: "boolean", description: "true jika mesej terbaru bertanya atau mengesyaki yang membalas ini AI/robot/bot atau bukan pemilik sendiri" },
+  tanya_di_mana: { type: "boolean", description: "true jika mesej terbaru bertanya pemilik berada di mana atau ada di rumah/opis/kedai ke tidak (bukan tanya lokasi kedai)" },
+};
 // V231: nombor peribadi – pemilik mahu kata ganti diri "kawe", bukan "aku" (jaring keselamatan selepas AI menulis).
 export const kawe = (t: string) => demo(t).replace(/(?<![\p{L}\p{N}])(aku|aq)(?![\p{L}\p{N}])/giu, (m) => (m[0] === "A" ? "Kawe" : "kawe"));
 // V232: pengepala panggilan API Anthropic (di sini supaya index.ts boleh dibundle untuk deploy)
