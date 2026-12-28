@@ -75,7 +75,7 @@ export const BACA_SITUASI = {
   belum_selesai: { type: "string", description: "Soalan Dia yang belum dijawab atau isu yang masih berjalan; kosong jika tiada" },
   kata_saya: { type: "string", description: "Apa yang Saya (pemilik sendiri) sudah beritahu, putuskan atau janji berkaitan perkara ini; balasan tidak boleh bercanggah dengannya; kosong jika tiada" },
   mood: { type: "string", description: "Mood Dia sekarang: bergurau, biasa, serius, marah, sedih, tergesa-gesa" },
-  sensitif: { type: "boolean", description: "true jika mesej terbaru tentang wang/hutang/pinjaman/bayaran, minta janji atau persetujuan pemilik, sakit, kematian, kecemasan, pergaduhan atau masalah keluarga. false untuk sembang biasa, tanya harga servis, atau pertanyaan beli/sewa kereta" },
+  sensitif: { type: "boolean", description: "true jika mesej terbaru tentang wang/hutang/pinjaman/bayaran, minta janji atau persetujuan pemilik, sakit, kematian, kecemasan, pergaduhan atau masalah keluarga. false untuk sembang biasa, gurauan, makluman atau urusan kerja biasa (cth. barang tiada/tertinggal, dah siap, tunggu giliran), tanya harga servis, atau pertanyaan beli/sewa kereta; perkara penting atau nada serius SAHAJA bukan sensitif" },
   tanya_ai: { type: "boolean", description: "true jika mesej terbaru bertanya atau mengesyaki yang membalas ini AI/robot/bot atau bukan pemilik sendiri" },
   tanya_di_mana: { type: "boolean", description: "true jika mesej terbaru bertanya pemilik berada di mana atau ada di rumah/opis/kedai ke tidak (bukan tanya lokasi kedai)" },
 };
