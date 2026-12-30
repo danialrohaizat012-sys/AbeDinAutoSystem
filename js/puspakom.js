@@ -158,6 +158,10 @@ textarea.field{height:auto;min-height:70px;padding:10px 12px}
 .chip.cur{background:var(--sc);border-color:var(--sc);color:#fff}
 .edit{border:1px solid #3a372f;border-radius:9px;padding:5px 11px;color:#f4efe2;font-size:12.5px}
 .ro .foot{display:none}
+.footr{display:flex;gap:6px;flex-wrap:wrap}
+.logrow{padding:10px 0;border-top:1px solid var(--line);font-size:13.5px}.logrow:first-child{border-top:0}
+.logrow b{display:block;font-size:12px;color:var(--mute);font-weight:700;margin-bottom:3px}
+.logrow div{font-weight:600}
 .grp-h{background:#0c0c0b;border-color:#2a2722;color:#f4efe2}
 .car .plate{font-size:18px;font-weight:900;letter-spacing:.1em;padding:5px 12px;border-radius:8px;background:#000;color:#fff;border:2px solid #f5c400;box-shadow:0 0 0 3px rgba(245,196,0,.12)}
 .slot .pl{font-size:15px;font-weight:900;letter-spacing:.08em;color:#fff}
@@ -221,9 +225,15 @@ export function mountPuspakom(host, ctx) {
   S.isOwner = S.profile.role === "owner";
   S.canEdit = S.isOwner || S.profile.role === "sales_advisor" || S.profile.role === "operations";
   root.getElementById("app").addEventListener("click", onClick);
-  root.getElementById("resit-file").addEventListener("change", e => {
-    const inp = e.target, f = inp.files?.[0], c = carByPlate(S.resitPlate || "");
-    if (f && c) uploadResit(c, f); else if (f) toast("Kereta tidak dijumpai — cuba lagi");
+  root.getElementById("resit-file").addEventListener("change", async e => {
+    // V278: plat disimpan di luar S supaya pilihan fail tidak hilang jika halaman dimuat semula semasa memilih fail.
+    const inp = e.target, f = inp.files?.[0], plate = resitPlate;
+    if (f) {
+      if (!S.loaded) await load();
+      const c = carByPlate(plate);
+      if (c) await uploadResit(c, f);
+      else alert("Resit TIDAK dimuat naik: kereta " + (plate || "") + " tidak dijumpai. Sila cuba sekali lagi.");
+    }
     inp.value = "";
   });
   root.getElementById("app").addEventListener("input", e => { if (e.target.id === "q") { S.q = e.target.value; renderList(); } });
@@ -231,14 +241,34 @@ export function mountPuspakom(host, ctx) {
   load();
   window.__adaLive?.(host, ["puspakom"], load, () => !!(S.busy || root.getElementById("ov").classList.contains("show")));
   clearInterval(mountPuspakom._t);
-  mountPuspakom._t = setInterval(() => { if (S && S.root.isConnected !== false && !S.root.getElementById("ov").classList.contains("show")) render(); }, 60000);
+  mountPuspakom._t = setInterval(() => {
+    if (!S || S.root.host?.isConnected === false || S.root.getElementById("ov").classList.contains("show")) return;
+    // V278: jaring keselamatan jika sambungan live terputus — muat semula data setiap 2 minit.
+    if (!S.busy && typeof document !== "undefined" && !document.hidden && Date.now() - (S.lastLoad || 0) > 120000) load(); else render();
+  }, 60000);
+  hookResume();
+}
+
+// V278: bila app / telefon dibuka semula, data Puspakom dimuat semula supaya skrin tidak tunjuk status atau resit lama.
+let resitPlate = "", resumeHooked = false;
+function hookResume() {
+  if (resumeHooked || typeof document === "undefined" || typeof window === "undefined") return;
+  resumeHooked = true;
+  const go = () => {
+    if (!S || document.hidden || S.root.host?.isConnected === false) return;
+    if (Date.now() - (S.lastLoad || 0) < 10000) return;
+    if (S.busy || S.root.getElementById("ov")?.classList.contains("show")) return;
+    load();
+  };
+  document.addEventListener("visibilitychange", go);
+  ["focus", "online", "pageshow"].forEach(ev => window.addEventListener(ev, go));
 }
 
 async function load() {
   try {
     const { data, error } = await S.client.from("puspakom").select("*").limit(5000);
     if (error) throw error;
-    S.rows = data || []; S.loaded = true; S.err = "";
+    S.rows = data || []; S.loaded = true; S.err = ""; S.lastLoad = Date.now();
   } catch (e) {
     S.loaded = true;
     const m = String(e?.message || e);
@@ -415,7 +445,7 @@ function card(c) {
     ${c.status === "tempah" || c.status === "belum" ? `<div class="docs"><span class="dl ${docOk === DOCS.length ? "all" : ""}">Dokumen ${docOk}/${DOCS.length}</span>${DOCS.map(x => { const ok = !!c.docs[x.k]; return `<button class="doc${ok ? " ok" : ""}" data-doc="${x.k}" data-plate="${esc(c.plate)}" type="button">${ok ? "✓" : "○"} ${x.l}</button>`; }).join("")}</div>` : ""}
     ${c.status === "tempah" || c.resit ? `<div class="resit${c.resit ? " has" : ""}"><span class="rl">🧾 Resit booking${c.resit ? `<small>${esc(c.resitName || "Resit")}${c.resitAt ? " · " + fmtDate(String(c.resitAt).slice(0, 10)) : ""}</small>` : `<small>Belum dimuat naik</small>`}</span>${c.resit ? `<button type="button" data-resit-view="${esc(c.plate)}">Lihat</button>` : ""}${S.canEdit ? `<label for="resit-file" role="button" tabindex="0" class="up" data-resit-up="${esc(c.plate)}">${c.resit ? "Tukar" : "＋ Muat naik resit"}</label>` : ""}</div>` : ""}
     ${`<div class="foot"><div class="acts">${myStatuses().map(s => `<button class="chip${s.v === c.status ? " cur" : ""}" data-st="${s.v}" data-plate="${esc(c.plate)}" type="button">${s.l}</button>`).join("")}</div>
-      <button class="edit" data-edit="${esc(c.plate)}" type="button">${S.isOwner ? "✎ Edit" : c.status === "belum" ? "＋ Booking" : "✎ Edit booking"}</button></div>`}
+      <span class="footr">${c.hasRecord ? `<button class="edit" data-log="${esc(c.plate)}" type="button">🕘 Sejarah</button>` : ""}<button class="edit" data-edit="${esc(c.plate)}" type="button">${S.isOwner ? "✎ Edit" : c.status === "belum" ? "＋ Booking" : "✎ Edit booking"}</button></span></div>`}
   </div>`;
 }
 function renderList() {
@@ -447,19 +477,55 @@ function renderList() {
 function toast(t) { const el = S.root.getElementById("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast._t); toast._t = setTimeout(() => el.style.display = "none", 2400); }
 function carByPlate(p) { return cars().find(c => c.plate === p); }
 
-async function save(c, patch) {
-  if (!S.canEdit || S.busy) return false;
-  const rec = { plate: c.plate, vehicle_id: c.vuuid, jenis: c.type, status: c.status, tarikh: c.date || null, masa: c.time || null,
-    negeri: c.state || null, runner: c.runner || null, dokumen: c.docs || {}, catatan: c.note || null, ...patch };
-  if (rec.status === "belum") { rec.tarikh = null; rec.masa = null; }
+// V278: simpanan selamat. Dahulu seluruh rekod dihantar ikut apa yang ada pada skrin; skrin lama menimpa
+// status / tarikh / catatan yang staff lain baru kemas kini. Sekarang rekod terkini dibaca dahulu dan
+// HANYA medan yang diubah dihantar.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pkOf = c => (c.hasRecord && c.rec.plate) || c.plate;
+function setRow(key, row) {
+  S.rows = S.rows.filter(r => r.plate !== key && (!row || r.plate !== row.plate));
+  if (row) S.rows.push(row);
+}
+async function pull(c) {
+  let { data, error } = await S.client.from("puspakom").select("*").eq("plate", pkOf(c)).maybeSingle();
+  if (error) throw error;
+  if (!data && c.vuuid) {
+    const r = await S.client.from("puspakom").select("*").eq("vehicle_id", c.vuuid).limit(1).maybeSingle();
+    if (r.error) throw r.error;
+    data = r.data;
+  }
+  setRow(pkOf(c), data || null);
+  return data || null;
+}
+const sameVal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+async function save(c, patch, label) {
+  if (!S.canEdit) return false;
+  for (let i = 0; S.busy && i < 80; i++) await sleep(125);
+  if (S.busy) { alert("Sistem masih menyimpan perubahan sebelum ini. " + c.plate + " BELUM disimpan — sila cuba sekali lagi."); return false; }
   S.busy = true;
   try {
-    const { data, error } = await S.client.from("puspakom").upsert(rec, { onConflict: "plate" }).select().single();
-    if (error) throw error;
-    const i = S.rows.findIndex(r => normPlate(r.plate) === c.plate);
-    if (i >= 0) S.rows[i] = data; else S.rows.push(data);
-    render(); return true;
-  } catch (e) { toast("Gagal simpan: " + (e?.message || e)); return false; }
+    const before = await pull(c);
+    const ch = { ...(typeof patch === "function" ? patch(before) : patch) };
+    if (ch.status === "belum") { ch.tarikh = null; ch.masa = null; }
+    let row;
+    if (before) {
+      Object.keys(ch).forEach(k => { if (sameVal(before[k], ch[k])) delete ch[k]; });
+      if (Object.keys(ch).length) {
+        const r = await S.client.from("puspakom").update(ch).eq("plate", before.plate).select().single();
+        if (r.error) throw r.error;
+        row = r.data;
+      } else row = before;
+    } else {
+      const r = await S.client.from("puspakom").insert({ plate: c.plate, vehicle_id: c.vuuid, jenis: c.type, status: "belum", ...ch }).select().single();
+      if (r.error) throw r.error;
+      row = r.data;
+    }
+    setRow(before?.plate || c.plate, row);
+    render(); return { row, before };
+  } catch (e) {
+    alert("Gagal simpan " + (label || "perubahan") + " untuk " + c.plate + ": " + (e?.message || e) + "\n\nData terkini dimuat semula — sila semak dan cuba lagi.");
+    load(); return false;
+  }
   finally { S.busy = false; }
 }
 
@@ -482,10 +548,18 @@ async function uploadResit(c, f) {
   toast("Memuat naik resit...");
   const { error } = await S.client.storage.from("puspakom-resit").upload(path, f, { contentType: ctype, upsert: false });
   if (error) { alert("Gagal muat naik resit: " + error.message); if (btn) { btn.style.pointerEvents = ""; btn.textContent = c.resit ? "Tukar" : "＋ Muat naik resit"; } return; }
-  const old = c.resit;
-  const ok = await save(c, { resit_path: path, resit_name: String(f.name || "resit").slice(0, 120), resit_at: new Date().toISOString() });
-  if (ok === false) { await S.client.storage.from("puspakom-resit").remove([path]); if (btn) { btn.style.pointerEvents = ""; btn.textContent = "＋ Muat naik resit"; } return; }
-  if (old && old !== path) S.client.storage.from("puspakom-resit").remove([old]).catch(() => {});
+  const res = await save(c, { resit_path: path, resit_name: String(f.name || "resit").slice(0, 120), resit_at: new Date().toISOString() }, "resit");
+  if (!res) {
+    // Rekod gagal disimpan: fail yang baru dimuat naik tidak dirujuk mana-mana rekod, jadi dibuang dan staff DIBERITAHU dengan jelas.
+    try { await S.client.storage.from("puspakom-resit").remove([path]); } catch (_) {}
+    alert("⚠️ Resit " + c.plate + " TIDAK disimpan. Sila muat naik semula.");
+    const b2 = S.root.querySelector(`[data-resit-up="${c.plate.replace(/["\\]/g, "")}"]`); if (b2) { b2.style.pointerEvents = ""; }
+    return;
+  }
+  // Resit lama dibuang hanya selepas rekod baharu disahkan tersimpan (ikut rekod terkini, bukan skrin).
+  const old = res.before?.resit_path;
+  if (old && old !== path) { try { await S.client.storage.from("puspakom-resit").remove([old]); } catch (_) {} }
+  toast("✓ Resit disimpan: " + c.plate);
 }
 
 function onClick(e) {
@@ -502,21 +576,63 @@ function onClick(e) {
     return;
   }
   const rv = e.target.closest("[data-resit-view]"); if (rv) { viewResit(carByPlate(rv.dataset.resitView)); return; }
+  const lg = e.target.closest("[data-log]"); if (lg) { openLog(carByPlate(lg.dataset.log)); return; }
   if (!S.canEdit) return;
-  const ru = e.target.closest("[data-resit-up]"); if (ru) { S.resitPlate = ru.dataset.resitUp; return; }
-  const ed = e.target.closest("[data-edit]"); if (ed) { const c0 = carByPlate(ed.dataset.edit); openForm(c0, !S.isOwner && c0 && c0.status === "belum" ? "tempah" : undefined); return; }
+  const ru = e.target.closest("[data-resit-up]"); if (ru) { resitPlate = ru.dataset.resitUp; return; }
+  const ed = e.target.closest("[data-edit]"); if (ed) { const c0 = carByPlate(ed.dataset.edit); if (c0) editFresh(c0, st0 => !S.isOwner && st0 === "belum" ? "tempah" : undefined); return; }
   const d = e.target.closest("[data-doc]"); if (d) {
     const c = carByPlate(d.dataset.plate); if (!c) return;
-    const docs = { ...c.docs, [d.dataset.doc]: !c.docs[d.dataset.doc] }; save(c, { dokumen: docs }); return;
+    const k = d.dataset.doc, val = !c.docs[k];
+    // Gabung dengan dokumen TERKINI dalam pangkalan data, bukan salinan pada skrin.
+    save(c, fresh => ({ dokumen: { ...(fresh?.dokumen || {}), [k]: val } })); return;
   }
   const s = e.target.closest("[data-st]"); if (s) {
     const c = carByPlate(s.dataset.plate); const st = s.dataset.st; if (!c || c.status === st) return;
-    if (st === "tempah" && !c.date) { openForm(c, "tempah"); return; }
+    if (st === "tempah" && !c.date) { editFresh(c, () => "tempah"); return; }
     const patch = { status: st };
     // Do not silently invent a booking date when approving an undated record.
-    if (st === "lulus" && !c.date) { openForm(c, "lulus"); return; }
+    if (st === "lulus" && !c.date) { editFresh(c, () => "lulus"); return; }
     save(c, patch).then(ok => ok && toast(c.plate + " → " + find(STATUSES, st).l));
   }
+}
+
+// V278: buka borang dengan rekod TERKINI (bukan salinan lama pada skrin).
+async function editFresh(c, force) {
+  try { await pull(c); render(); } catch (_) {}
+  const c1 = carByPlate(c.plate) || c;
+  openForm(c1, force ? force(c1.status) : undefined);
+}
+
+// V278: sejarah perubahan (jadual puspakom_log, diisi oleh trigger pangkalan data).
+function logLine(k, v) {
+  const a = v?.lama, b = v?.baru, sh = x => (x === null || x === undefined || x === "") ? "—" : String(x);
+  if (k === "resit_name" || k === "vehicle_id") return "";
+  if (k === "resit_path") return "Resit " + (!a && b ? "dimuat naik" : a && !b ? "dibuang" : "ditukar");
+  if (k === "status") return "Status: " + (a ? find(STATUSES, a).l : "—") + " → " + (b ? find(STATUSES, b).l : "—");
+  if (k === "tarikh") return "Tarikh: " + (a ? fmtDate(a) : "—") + " → " + (b ? fmtDate(b) : "—");
+  if (k === "masa") return "Masa: " + (a ? fmtTime(String(a).slice(0, 5)) : "—") + " → " + (b ? fmtTime(String(b).slice(0, 5)) : "—");
+  if (k === "dokumen") { const t = DOCS.filter(x => !!(a || {})[x.k] !== !!(b || {})[x.k]).map(x => x.l + ((b || {})[x.k] ? " ✓" : " ✕")).join(", "); return t ? "Dokumen: " + t : ""; }
+  const L = { jenis: "Jenis", negeri: "Lokasi", runner: "Runner", catatan: "Catatan" }[k] || k;
+  return L + ": " + sh(a) + " → " + sh(b);
+}
+async function openLog(c) {
+  if (!c) return;
+  const ov = S.root.getElementById("ov");
+  ov.innerHTML = `<div class="sheet"><h3>🕘 Sejarah · ${esc(c.plate)}</h3><div class="mute">Siapa ubah apa dan bila. Direkod automatik mulai 30 Dis 2026.</div><div id="logbox" style="margin-top:10px"><div class="mute">Memuatkan…</div></div><div class="row"><button type="button" class="btn" data-x="cancel">Tutup</button></div></div>`;
+  ov.onclick = ev => { if (ev.target === ov || ev.target.closest("[data-x=cancel]")) ov.classList.remove("show"); };
+  ov.classList.add("show");
+  const box = S.root.getElementById("logbox");
+  try {
+    const { data, error } = await S.client.from("puspakom_log").select("aksi,perubahan,oleh_nama,pada").eq("plate", pkOf(c)).order("pada", { ascending: false }).limit(50);
+    if (error) throw error;
+    if (!data?.length) { box.innerHTML = `<div class="mute">Belum ada perubahan direkod untuk kereta ini.</div>`; return; }
+    box.innerHTML = data.map(r => {
+      const when = new Date(r.pada).toLocaleString("ms-MY", { timeZone: "Asia/Kuala_Lumpur", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+      const lines = Object.entries(r.perubahan || {}).map(([k, v]) => logLine(k, v)).filter(Boolean);
+      const head = r.aksi === "tambah" ? "Rekod dicipta" : r.aksi === "padam" ? "Rekod dipadam" : "";
+      return `<div class="logrow"><b>${esc(when)} · ${esc(r.oleh_nama || "Sistem")}</b>${head ? `<div>${head}</div>` : ""}${lines.map(t => `<div>${esc(t)}</div>`).join("")}</div>`;
+    }).join("");
+  } catch (e) { box.innerHTML = `<div class="err">Sejarah tak dapat dimuatkan: ${esc(e?.message || e)}</div>`; }
 }
 
 function hourOptions(cur) {
@@ -555,8 +671,22 @@ function openForm(c, forceStatus) {
     ev.preventDefault();
     const date = status === "belum" ? "" : $("f-date").value, time = status === "belum" ? "" : $("f-time").value;
     if ((status === "tempah" || status === "lulus") && !date) { $("ferr").textContent = "Isi tarikh booking/pemeriksaan sebelum menyimpan status " + (status === "lulus" ? "Lulus" : "Booking") + "."; return; }
-    const ok = await save(c, { jenis: type, status, tarikh: date || null, masa: time || null, negeri: $("f-state").value || null,
-      runner: $("f-runner").value.trim() || null, dokumen: docs, catatan: $("f-note").value.trim() || null });
+    // V278: hantar hanya medan yang benar-benar diubah dalam borang ini.
+    const p = {}, state = $("f-state").value || "", runner = $("f-runner").value.trim(), note = $("f-note").value.trim();
+    if (type !== c.type || !c.hasRecord) p.jenis = type;
+    if (status !== c.status) p.status = status;
+    if (date !== (c.date || "")) p.tarikh = date || null;
+    if (time !== (c.time || "")) p.masa = time || null;
+    if (state !== (c.state || "")) p.negeri = state || null;
+    if (runner !== (c.runner || "")) p.runner = runner || null;
+    if (note !== (c.note || "")) p.catatan = note || null;
+    const dk = DOCS.map(x => x.k).filter(k => !!docs[k] !== !!c.docs[k]);
+    if (!Object.keys(p).length && !dk.length) { close(); return; }
+    const ok = await save(c, fresh => {
+      const out = { ...p };
+      if (dk.length) { out.dokumen = { ...(fresh?.dokumen || {}) }; dk.forEach(k => { out.dokumen[k] = !!docs[k]; }); }
+      return out;
+    });
     if (ok) { close(); toast("Disimpan: " + c.plate); }
   };
   ov.classList.add("show");

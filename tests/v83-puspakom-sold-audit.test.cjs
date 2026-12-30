@@ -53,7 +53,7 @@ test('audit controls filter all Sold and Sold pending; missing badge is visible'
 });
 test('all cards remain editable using existing booking form without synthetic approval',()=>{
  assert.match(source,/const ed = e\.target\.closest\("\[data-edit\]"\)/);
- assert.match(source,/openForm\(c0/);
+ assert.match(source,/editFresh\(c0/);
  assert.match(source,/status: r\.status \|\| "belum"/);
  assert.match(html,/import\('\.\/js\/puspakom\.js\?v=\d+(?:\.\d+)*'\)/);
 });

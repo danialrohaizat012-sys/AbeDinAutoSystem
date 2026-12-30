@@ -42,7 +42,7 @@ test('Lulus without booking date prompts data completion instead of inventing a 
  assert.match(lib.expiryPanel({status:'lulus',date:''}),/Tarikh booking/);
  assert.match(view.pkExpiryView({status:'lulus',tarikh:null}),/Isi tarikh booking/);
  assert.doesNotMatch(moduleSource,/if \(st === "lulus" && !c\.date\) patch\.tarikh = todayStr\(\)/);
- assert.match(moduleSource,/openForm\(c, "lulus"\)/);
+ assert.match(moduleSource,/editFresh\(c, \(\) => "lulus"\)/);
  assert.match(moduleSource,/status === "tempah" \|\| status === "lulus"/);
 });
 test('Vehicle 360 shows the same expiry date and uses Malaysia timezone',()=>{
