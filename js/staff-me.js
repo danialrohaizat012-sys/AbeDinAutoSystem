@@ -56,7 +56,7 @@ export function mountStaffMe(host, ctx) {
   const root = host.shadowRoot || host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${CSS}${PROFILE_CSS}${HUB_CSS}${ME_CSS}</style><section class="shell" id="app"></section>`;
   const app = root.getElementById("app");
-  const S = { tab: new URLSearchParams(location.search).get("tab") || "home", hr: null, pay: null, settings: null, leaves: [], claims: [], adv: [], urls: {}, msg: "", cls: "", err: "", month: ymNow(), slip: null, slipErr: "", slipBusy: false, editInfo: false };
+  const S = { tab: new URLSearchParams(location.search).get("tab") || "home", hr: null, pay: null, settings: null, leaves: [], claims: [], adv: [], urls: {}, msg: "", cls: "", err: "", month: (m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "") && mIdx(m, ymNow()) >= 0 && mIdx(m, ymNow()) < 12 ? m : ymNow())(new URLSearchParams(location.search).get("m")), slip: null, slipErr: "", slipBusy: false, editInfo: false };
   if (!TABS.some(t => t[0] === S.tab)) S.tab = "home";
   const say = (t, c) => { S.msg = t; S.cls = c || ""; const m = app.querySelector("#mmsg"); if (m) { m.textContent = t; m.className = "msg " + (c || ""); } };
 

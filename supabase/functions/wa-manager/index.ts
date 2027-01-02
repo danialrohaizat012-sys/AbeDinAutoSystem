@@ -222,9 +222,9 @@ async function hantarPermohonan() {
 }
 // Maklumat gaji/cuti staff: jangan masuk Inbox (staff lain boleh baca) atau bahan belajar AI.
 async function mesejPermohonan(chatId: string, body: string, fromMe: boolean) {
-  const lulus = /^(✅|❌) \*Permohonan (Cuti|Advance|Tuntutan) (Diluluskan|Ditolak)\*/u.test(body);
+  const lulus = /^((✅|❌) \*Permohonan (Cuti|Advance|Tuntutan) (Diluluskan|Ditolak)\*|💰 \*(Gaji Telah Dibayar|Slip Gaji Dikemaskini)\*)/u.test(body); // V280: notis gaji
   if (lulus && fromMe) return true;
-  if (!lulus && !/^(📋 \*Permohonan (Cuti|Advance|Tuntutan)\*|🚗 \*Booking Kereta Sewa Baharu\*)/u.test(body)) return false;
+  if (!lulus && !/^(📋 \*Permohonan (Cuti|Advance|Tuntutan)\*|🚗 \*Booking Kereta Sewa Baharu\*|⚠️ \*Notis Gaji Tidak Dihantar\*)/u.test(body)) return false;
   const ph = phoneOf(chatId); if (!ph) return false;
   const { data: st } = await admin.from("wa_settings").select("alert_phone").eq("id", 1).single();
   if (String(st?.alert_phone || "").replace(/\D/g, "") === ph) return true;
