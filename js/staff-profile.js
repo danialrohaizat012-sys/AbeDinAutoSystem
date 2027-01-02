@@ -78,7 +78,7 @@ const COMM = { none: "Tiada komisen", percent: "% daripada jualan", per_unit: "R
 const SOCSO = { tiada: "Tiada (tidak ambil PERKESO)", jenis1: "Jenis Pertama (Bencana + Ilat)", jenis2: "Jenis Kedua (Bencana sahaja, umur 60+)" };
 const STAT = { default: "Auto / Lalai", custom: "Custom (pilih potongan)" };
 const CHRONO = { lantikan: "Lantikan", pengesahan: "Pengesahan jawatan", kenaikan_gaji: "Kenaikan gaji", naik_pangkat: "Naik pangkat", tukar_jawatan: "Tukar jawatan", tukar_lokasi: "Tukar lokasi", amaran: "Surat amaran", disiplin: "Tindakan disiplin", penghargaan: "Penghargaan", berhenti: "Berhenti", lain: "Lain-lain" };
-export const LEAVE = { annual: "Cuti Tahunan", mc: "Cuti Sakit (MC)", hosp: "Hospitalisasi", unpaid: "Cuti Tanpa Gaji", paternity: "Cuti Paterniti", maternity: "Cuti Bersalin", emergency: "Cuti Kecemasan", other: "Lain-lain" };
+export const LEAVE = { annual: "Cuti Tahunan", mc: "Cuti Sakit (MC)", hosp: "Hospitalisasi", unpaid: "Cuti Tanpa Gaji", paternity: "Cuti Paterniti", maternity: "Cuti Bersalin", emergency: "Cuti Kecemasan", other: "Lain-lain (tanpa gaji)" };
 export const CLAIM = { minyak: "Minyak", tol: "Tol", parking: "Parking", makan: "Makan / Elaun makan", perjalanan: "Perjalanan / Penginapan", alat_ganti: "Alat ganti / Barang kerja", perubatan: "Perubatan", telefon: "Telefon / Internet", lain: "Lain-lain" };
 const LSTAT = { approved: "Lulus", pending: "Menunggu", rejected: "Ditolak" };
 const BANKS = ["Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "AmBank", "Bank Islam", "Bank Rakyat", "BSN", "Affin Bank", "Alliance Bank", "Bank Muamalat", "Agrobank", "OCBC Bank", "UOB", "HSBC", "Standard Chartered", "MBSB Bank", "Al Rajhi Bank", "Kuwait Finance House", "GXBank", "AEON Bank", "Boost Bank"];
@@ -409,7 +409,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     const month = P.slipMonth;
     P.slipBusy = true; P.slipErr = ""; P.slip = null; P.payroll = null; P.previousPayroll = null; render();
     try {
-      const [k, sl] = await Promise.all([import("./kehadiran.js?v=36"), import("./slip.js?v=2")]);
+      const [k, sl] = await Promise.all([import("./kehadiran.js?v=37"), import("./slip.js?v=2")]);
       const result = await loadPayrollSlip({client,profile:me,staffId:id,month,computeSlip:k.computeSlip});
       if (P.slipToken !== token) return;
       P.slipHtml = sl.slipHtml; P.printSlip = sl.printSlip; P.payroll = result; P.slip = result.kind === "estimate" ? result.slip : null; P.sigs = {};
@@ -421,7 +421,7 @@ export function mountProfile(app, ctx, staff, onBack) {
     if (P.slipBusy || me.role !== "owner" || P.payroll?.kind !== "recorded") return;
     const prev=P.payroll.record, month=P.slipMonth, token=(P.slipToken||0)+1; P.slipToken=token;
     P.slipBusy=true; P.slipErr=""; render();
-    try { const k=await import("./kehadiran.js?v=36"); const estimate=await k.computeSlip(client,me,id,month); if(P.slipToken!==token)return; P.previousPayroll=prev; P.payroll=null; P.slip=estimate; }
+    try { const k=await import("./kehadiran.js?v=37"); const estimate=await k.computeSlip(client,me,id,month); if(P.slipToken!==token)return; P.previousPayroll=prev; P.payroll=null; P.slip=estimate; }
     catch(e){if(P.slipToken!==token)return;P.slipErr=e?.message||String(e);}
     P.slipBusy=false;render();
   }

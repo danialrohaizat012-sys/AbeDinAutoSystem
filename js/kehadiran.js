@@ -423,7 +423,11 @@ function advanceFor(sid, m = S.month) {
   }
   return out;
 }
-const LEAVE_NAME = { annual:"Cuti Tahunan", mc:"Cuti Sakit", hosp:"Hospitalisasi", unpaid:"Cuti Tanpa Gaji", paternity:"Cuti Paterniti", maternity:"Cuti Bersalin", emergency:"Cuti Kecemasan", other:"Cuti" };
+const LEAVE_NAME = { annual:"Cuti Tahunan", mc:"Cuti Sakit", hosp:"Hospitalisasi", unpaid:"Cuti Tanpa Gaji", paternity:"Cuti Paterniti", maternity:"Cuti Bersalin", emergency:"Cuti Kecemasan", other:"Cuti Lain-lain" };
+// V281: cuti tanpa gaji = "Cuti Tanpa Gaji" dan "Lain-lain". Jenis lain berbayar.
+const unpaidKind = k => k === "unpaid" || k === "other";
+// V281: minit berbayar daripada cuti pada hari staff tetap hadir (cuti separuh hari berbayar = 4 jam; tanpa gaji = 0).
+const leaveCredit = d => d.leave && !unpaidKind(d.leave.kind) ? 480 * Math.min(1, d.leave.w) : 0;
 const LEAVE_CODE = { annual:"CT", mc:"MC", hosp:"HP", unpaid:"TG", paternity:"PT", maternity:"BS", emergency:"CK", other:"C" };
 // Peta tarikh → {kind, w}. Cuti separuh hari (satu tarikh, < 1 hari) diberi pemberat 0.5.
 function leaveMap(sid) {
@@ -460,7 +464,7 @@ function computePay(days, pay, sid, opts = {}) {
     const L = lm[d.key];
     if (L && d.type !== "work") continue;            // cuti jatuh pada hari rehat / cuti umum: tidak dikira
     if (!d.workday || d.future) { if (L) d.leave = L; continue; }
-    if (L && !d.present) { d.leave = L; if (L.kind === "unpaid") unpaidLeave += L.w; else { paidLeave += L.w; leaveMin += schedMin(d.sched) * L.w; } if (L.w < 1) absent += 1 - L.w; }
+    if (L && !d.present) { d.leave = L; if (unpaidKind(L.kind)) unpaidLeave += L.w; else { paidLeave += L.w; leaveMin += schedMin(d.sched) * L.w; } if (L.w < 1) absent += 1 - L.w; }
     else if (L && d.present) d.leave = L;
     else if (!d.present) absent++;
   }
@@ -497,8 +501,8 @@ function computePay(days, pay, sid, opts = {}) {
   const perMinOf = d => dayRateOf(d) / FULL_MIN;
   let shortMin = 0, shortDays = 0, latePayRate = 0;
   if (p.late_mode === "pay_rate") for (const d of days) {
-    if (!d.present || d.type !== "work" || d.future || d.open || d.leave) continue;
-    let sm = Math.max(0, FULL_MIN - Math.min(d.worked, FULL_MIN));
+    if (!d.present || d.type !== "work" || d.future || d.open) continue;
+    let sm = Math.max(0, FULL_MIN - Math.min(d.worked + leaveCredit(d), FULL_MIN));
     if (d.lateExcused) sm = Math.max(0, sm - d.lateRaw);
     sm = Math.round(sm); if (!sm) continue;
     shortMin += sm; shortDays++; latePayRate += sm * perMinOf(d);
@@ -525,13 +529,13 @@ function dayPay(d, sid) {
   const dayRate = p.pay_type === "daily" ? rate : p.pay_type === "monthly" ? rate / wd : p.pay_type === "weekly" ? rate / weekWorkdays(sid) : rate / 60 * FULL;
   if (p.pay_type === "daily") { if (d.present && (d.type === "work" || (d.type === "rest" && !st.ot_offday_all))) { res.base = rate; res.notes.push(`Gaji harian ${rm(rate)}`); } else if (d.type === "ph" && d.sched.normallyWork) { res.base = rate; res.notes.push("Cuti umum berbayar"); } }
   else if (p.pay_type === "hourly") { const m = p.late_mode === "pay_rate" ? Math.min(d.regular, FULL) : d.regular; res.base = m / 60 * rate; res.notes.push(`${(m / 60).toFixed(2)} jam × ${rm(rate)}`); }
-  else { if (d.workday && (d.present || (d.leave && d.leave.kind !== "unpaid"))) { res.base = dayRate; res.notes.push(p.pay_type === "weekly" ? `Gaji mingguan ÷ ${weekWorkdays(sid)} hari` : `Gaji bulanan ÷ ${wd} hari`); } else if (d.workday && !d.present) res.notes.push("Tidak hadir — tiada gaji"); }
-  if (!d.present && d.leave && !salaried(p) && d.leave.kind !== "unpaid" && d.workday) { res.base = p.pay_type === "daily" ? rate * d.leave.w : schedMin(d.sched) * d.leave.w / 60 * rate; res.notes.push("Cuti berbayar"); }
+  else { if (d.workday && (d.present || (d.leave && !unpaidKind(d.leave.kind)))) { res.base = dayRate; res.notes.push(p.pay_type === "weekly" ? `Gaji mingguan ÷ ${weekWorkdays(sid)} hari` : `Gaji bulanan ÷ ${wd} hari`); } else if (d.workday && !d.present) res.notes.push("Tidak hadir — tiada gaji"); }
+  if (!d.present && d.leave && !salaried(p) && !unpaidKind(d.leave.kind) && d.workday) { res.base = p.pay_type === "daily" ? rate * d.leave.w : schedMin(d.sched) * d.leave.w / 60 * rate; res.notes.push("Cuti berbayar"); }
   const or = +p.ot_rate || 0, mult = d.otKind === "rest" ? +st.ot_restday_mult || 1 : d.otKind === "ph" ? +st.ot_ph_mult || 1 : 1;
   res.ot = d.otPaid / 60 * or * mult; if (res.ot) res.notes.push(`OT ${fmtMin(d.otPaid)}`);
   if (d.otStatus === "pending" && !d.otPaid && d.ot) res.notes.push(`OT ${fmtMin(d.ot)} menunggu kelulusan`);
   if (p.late_mode === "pay_rate") {
-    if (d.present && d.type === "work" && !d.future && !d.open && !d.leave) { let sm = Math.max(0, FULL - Math.min(d.worked, FULL)); if (d.lateExcused) sm = Math.max(0, sm - d.lateRaw); sm = Math.round(sm); res.short = sm; res.ded = sm * dayRate / FULL; if (sm) res.notes.push(`Kurang ${fmtMin(sm)} daripada 8 jam`); }
+    if (d.present && d.type === "work" && !d.future && !d.open) { let sm = Math.max(0, FULL - Math.min(d.worked + leaveCredit(d), FULL)); if (d.lateExcused) sm = Math.max(0, sm - d.lateRaw); sm = Math.round(sm); res.short = sm; res.ded = sm * dayRate / FULL; if (sm) res.notes.push(`Kurang ${fmtMin(sm)} daripada 8 jam`); }
   } else if (p.late_mode === "per_minute") { res.ded = d.late * (+p.late_rate || 0); if (d.late) res.notes.push(`Lewat ${fmtMin(d.late)} × ${rm(p.late_rate)}`); }
   else if (p.late_mode === "per_late") { res.ded = d.late > 0 ? +p.late_rate || 0 : 0; if (d.late) res.notes.push("Potongan lewat"); }
   res.net = res.base + res.ot - res.ded;
@@ -659,7 +663,7 @@ function viewPunch() {
 }
 function dayChips(d) {
   return [d.sched.type === "ph" ? `<span class="chip pur">${esc(d.sched.ph.name)}</span>` : "",
-    d.leave ? `<span class="chip ${d.leave.kind === "unpaid" ? "warn" : "blue"}">${LEAVE_NAME[d.leave.kind] || "Cuti"}${d.leave.w < 1 ? " (½)" : ""}</span>` : "",
+    d.leave ? `<span class="chip ${unpaidKind(d.leave.kind) ? "warn" : "blue"}">${LEAVE_NAME[d.leave.kind] || "Cuti"}${d.leave.w < 1 ? " (½)" : ""}</span>` : "",
     !d.present && !d.leave && d.workday && !d.future ? `<span class="chip bad">Tidak hadir</span>` : "",
     d.late ? `<span class="chip bad">Lewat ${fmtMin(d.late)}</span>` : "", d.lateExcused ? `<span class="chip">Lewat ${fmtMin(d.lateRaw)} · dimaafkan</span>` : "",
     d.ot ? `<span class="chip ${d.otStatus === "rejected" ? "" : d.otStatus === "pending" && S.settings.ot_require_approval ? "warn" : "blue"}">OT ${fmtMin(d.otStatus === "approved" ? d.otPaid : d.ot)}${d.otKind !== "normal" ? (d.otKind === "ph" ? " · cuti umum" : " · hari rehat") : ""}${d.otStatus === "pending" && S.settings.ot_require_approval ? " · menunggu" : d.otStatus === "rejected" ? " · ditolak" : d.otStatus === "approved" && d.flag ? " ✓" : ""}</span>` : "",
@@ -825,7 +829,7 @@ function viewLulus() {
 
 /* --- Kalendar (Owner) --- */
 function cellOf(d) {
-  if (d.leave && !d.present) return [LEAVE_CODE[d.leave.kind] || "C", d.leave.kind === "unpaid" ? "c-tg" : "c-cuti", LEAVE_NAME[d.leave.kind]];
+  if (d.leave && !d.present) return [LEAVE_CODE[d.leave.kind] || "C", unpaidKind(d.leave.kind) ? "c-tg" : "c-cuti", LEAVE_NAME[d.leave.kind]];
   if (d.present) { const ot = d.ot > 0 ? "+" : ""; if (d.open && d.key < nowKey()) return ["?" + ot, "c-warn", "Tiada punch balik"]; if (d.type === "ph") return ["H" + ot, "c-umum", "Kerja cuti umum"]; if (d.type === "rest") return ["H" + ot, "c-rest h", "Kerja hari rehat"];
     return [(d.late ? "L" : "H") + ot, d.late ? "c-late" : "c-ok", d.late ? `Lewat ${fmtMin(d.late)}` : "Hadir"]; }
   if (d.type === "ph") return ["CU", "c-umum", d.sched.ph.name];
@@ -848,7 +852,7 @@ function viewKalendar() {
       <div class="legend"><span class="c-ok">H Hadir</span><span class="c-late">L Lewat</span><span class="c-abs">X Tidak hadir</span><span class="c-warn">? Tiada punch balik</span><span class="c-cuti">CT/MC/HP Cuti</span><span class="c-tg">TG Tanpa gaji</span><span class="c-umum">CU Cuti umum</span><span class="c-rest">· Rehat</span><span>+ OT</span></div>
       <div class="tw"><table class="mx"><thead><tr><th class="nm">Staff</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
       <p class="mute">Tekan mana-mana petak untuk lihat atau betulkan rekod hari itu.</p>${hol ? `<div>${hol}</div>` : ""}</div>
-    <div class="card"><h3>Kalendar cuti</h3>${leaves.length ? `<div class="tw"><table><thead><tr><th>Staff</th><th>Jenis</th><th>Tarikh</th><th class="n">Hari</th></tr></thead><tbody>${(globalThis.adaPg?globalThis.adaPg.rows("kh-leave",leaves,render):leaves).map(l => `<tr><td>${esc(nameOf(l.staff_id))}</td><td><span class="chip ${l.kind === "unpaid" ? "warn" : "blue"}">${LEAVE_NAME[l.kind]}</span></td><td>${dayLabel(l.date_from)}${l.date_to !== l.date_from ? " – " + dayLabel(l.date_to) : ""}</td><td class="n">${+l.days}</td></tr>`).join("")}</tbody></table></div>${(globalThis.adaPg?globalThis.adaPg.nav("kh-leave",leaves.length):"")}` : `<p class="mute">Tiada cuti diluluskan bulan ini.</p>`}</div>
+    <div class="card"><h3>Kalendar cuti</h3>${leaves.length ? `<div class="tw"><table><thead><tr><th>Staff</th><th>Jenis</th><th>Tarikh</th><th class="n">Hari</th></tr></thead><tbody>${(globalThis.adaPg?globalThis.adaPg.rows("kh-leave",leaves,render):leaves).map(l => `<tr><td>${esc(nameOf(l.staff_id))}</td><td><span class="chip ${unpaidKind(l.kind) ? "warn" : "blue"}">${LEAVE_NAME[l.kind]}</span></td><td>${dayLabel(l.date_from)}${l.date_to !== l.date_from ? " – " + dayLabel(l.date_to) : ""}</td><td class="n">${+l.days}</td></tr>`).join("")}</tbody></table></div>${(globalThis.adaPg?globalThis.adaPg.nav("kh-leave",leaves.length):"")}` : `<p class="mute">Tiada cuti diluluskan bulan ini.</p>`}</div>
     <div class="card"><h3>Kalendar advance (potongan gaji)</h3>${advRows ? `<div class="tw"><table><thead><tr><th>Staff</th>${advM.map(m => `<th class="n">${m.slice(5)}/${m.slice(2, 4)}</th>`).join("")}</tr></thead><tbody>${advRows}</tbody></table></div>` : `<p class="mute">Tiada potongan advance dalam 6 bulan ini.</p>`}</div>`;
 }
 
